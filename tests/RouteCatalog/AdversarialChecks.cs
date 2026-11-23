@@ -89,10 +89,10 @@ internal static class AdversarialChecks
         var respuesta = await new GeneracionServiciosController(Service(vacio)).Generar(fueraDeRango);
         check(respuesta.Result is BadRequestObjectResult && vacio.Saves == 0, "an undefined seat policy is rejected without saving");
 
-        // Crossing the end of the main block: Palmira–Colonia stops on 20/12, Carmelo–Mercedes keeps running.
+        // Crossing the former end of the main block (20/12): the team extended Palmira–Colonia to 31/12 (unverified).
         var fin = Repo();
         await Service(fin).GenerarAsync(Rango("2026-12-19", "2026-12-22"));
-        check(!fin.Servicios.Any(s => s.Salida.Date > new DateTime(2026, 12, 20) && Destino(fin, s) == "Colonia"), "no Colonia services after 20/12/26");
+        check(fin.Servicios.Any(s => s.Salida.Date == new DateTime(2026, 12, 21) && Destino(fin, s) == "Colonia"), "Colonia services continue after 20/12/26");
         check(fin.Servicios.Any(s => s.Salida.Date == new DateTime(2026, 12, 21) && Destino(fin, s) == "Mercedes"), "Carmelo–Mercedes services continue after 20/12/26");
         check(fin.Servicios.All(s => s.Salida >= new DateTime(2026, 12, 19) && s.Salida < new DateTime(2026, 12, 23) && s.Llegada > s.Salida && s.Llegada.Date == s.Salida.Date),
             "every generated service lies inside the requested range and arrives the same day");

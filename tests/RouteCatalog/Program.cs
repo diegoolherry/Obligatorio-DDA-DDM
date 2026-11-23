@@ -106,7 +106,8 @@ internal static class TranscriptionChecks
         check(nota.Nota == "Finaliza en Paraguay y Jacinto Laguna", "trip footnote (2) is preserved");
 
         var bloques = archivo.Bloques!.ToDictionary(b => b.Clave);
-        check(bloques["NP-COL"].VigenteDesde == "2026-03-02" && bloques["NP-COL"].VigenteHasta == "2026-12-20", "main block validity is 02/03/26–20/12/26");
+        check(bloques["NP-COL"].VigenteDesde == "2026-03-02" && bloques["NP-COL"].VigenteHasta == "2026-12-31", "main block validity is 02/03/26–31/12/26 (extended by the team)");
+        check(bloques["NP-COL"].NotaVigencia?.Contains("no verificada") == true && bloques["CAR-MER"].NotaVigencia is null, "only the main block extension is flagged as unverified");
         check(bloques["CAR-MER"].VigenteDesde == "2026-03-02" && bloques["CAR-MER"].VigenteHasta is null, "Carmelo–Mercedes does not inherit the end date");
         check(bloques["NP-CAR"].VigenteHasta is null && bloques["NP-AGR"].VigenteHasta is null, "other blocks do not inherit the main validity");
 
@@ -161,12 +162,12 @@ internal static class CalendarChecks
         check(Trips(Block(await Day("2026-07-18"), "NP-COL"), "NP-COL").SequenceEqual(["11:05", "17:15", "19:20"]), "Saturday holiday uses the Sundays-and-holidays schedule");
 
         var despues = await Day("2026-12-21");
-        check(Block(despues, "NP-COL").Estado == EstadoDia.FueraDeVigencia && Block(despues, "NP-COL").Salidas.Count == 0, "main block stops after 20/12/26");
-        check(Block(despues, "CAR-MER").Estado == EstadoDia.Opera && Block(despues, "CAR-MER").Salidas.Count == 4, "20/12/26 applies only to the main block");
+        check(Block(despues, "NP-COL").Estado == EstadoDia.Opera && Block(despues, "NP-COL").Salidas.Count > 0, "main block keeps running after 20/12/26 (unverified extension)");
+        check(Block(despues, "CAR-MER").Estado == EstadoDia.Opera && Block(despues, "CAR-MER").Salidas.Count == 4, "Carmelo–Mercedes keeps running after 20/12/26");
         var antes = await Day("2026-03-01");
         check(Block(antes, "NP-COL").Estado == EstadoDia.FueraDeVigencia && Block(antes, "CAR-MER").Estado == EstadoDia.FueraDeVigencia, "blocks do not run before 02/03/26");
         check(Block(antes, "NP-CAR").Estado == EstadoDia.Opera, "a block without published validity is not limited by another block");
-        check(Block(await Day("2026-03-02"), "NP-COL").Estado == EstadoDia.Opera && Block(await Day("2026-12-20"), "NP-COL").Estado == EstadoDia.Opera, "validity bounds are inclusive");
+        check(Block(await Day("2026-03-02"), "NP-COL").Estado == EstadoDia.Opera && Block(await Day("2026-12-31"), "NP-COL").Estado == EstadoDia.Opera, "validity bounds are inclusive");
 
         var mayo = await Day("2026-05-01");
         check(mayo.Bloques.All(b => b.Estado == EstadoDia.SinServicio && b.Salidas.Count == 0), "1 May has no service in any block");

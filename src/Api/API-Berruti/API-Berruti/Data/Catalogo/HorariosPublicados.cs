@@ -243,6 +243,8 @@ public class BloqueArchivo
     public string? Empresa { get; set; }
     public string? VigenteDesde { get; set; }
     public string? VigenteHasta { get; set; }
+    // Marks a validity the team decided without confirmation in the published source.
+    public string? NotaVigencia { get; set; }
     public List<RutaArchivo>? Rutas { get; set; }
 }
 
