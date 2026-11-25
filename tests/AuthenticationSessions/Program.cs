@@ -221,13 +221,17 @@ Prueba("identificador público: 32 bytes Base64url canónicos y distintos", () =
 });
 var ahora = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
 Prueba("reloj UTC conserva microsegundos MySQL", () => PoliticaSesion.AhoraUtc(new Reloj(ahora.AddTicks(1234567))) == ahora.AddTicks(1234560));
-Prueba("roles de servidor: valores del enum, sin duplicados", () =>
-    PoliticaSesion.Roles(new[] { "Pasajero", "Pasajero", "Administrador" }).SequenceEqual(new[] { RolIngreso.Pasajero, RolIngreso.Administrador }));
-Prueba("rol desconocido falla cerrado", () =>
-{
-    try { PoliticaSesion.Roles(new[] { "pasajero", "999" }); return false; }
-    catch (InvalidOperationException) { return true; }
-});
+foreach (var rolValido in Enum.GetValues<RolIngreso>())
+    Prueba($"rol único de servidor: {rolValido} se resuelve al valor del enum", () => PoliticaSesion.Rol(new[] { rolValido.ToString() }) == rolValido);
+foreach (var (nombre, nombres) in new (string, string[])[] {
+    ("sin roles", new string[0]), ("varios roles", new[] { "Pasajero", "Administrador" }),
+    ("el mismo rol repetido", new[] { "Pasajero", "Pasajero" }), ("nombre en minúscula", new[] { "pasajero" }),
+    ("nombre numérico", new[] { "999" }), ("un válido y uno desconocido", new[] { "Pasajero", "999" }) })
+    Prueba($"rol único de servidor: {nombre} falla cerrado", () =>
+    {
+        try { PoliticaSesion.Rol(nombres); return false; }
+        catch (InvalidOperationException) { return true; }
+    });
 foreach (var encabezado in new[] { "Bearer", "bEaReR abc", "Bearer\tabc" })
     Prueba("encabezado con esquema Bearer es sensible para HTTPS", () => EncabezadoBearer.EsBearer(encabezado));
 foreach (var encabezado in new[] { "", "Basic abc", "Bearerabc" })
@@ -346,15 +350,15 @@ Prueba("T1 hash: la contraseña guardada no es el texto plano y verifica con el 
         hasher.VerifyHashedPassword(cuentas.Usuario, guardada, "incorrecta") == PasswordVerificationResult.Failed;
 });
 RespuestaIngresoDto? ingreso = null;
-Prueba("T2 ingreso: respuesta conserva contrato {identificadorUsuario, roles, token, venceEnUtc} con JWT", () =>
+Prueba("T2 ingreso: respuesta conserva contrato {identificadorUsuario, rol, token, venceEnUtc} con JWT", () =>
 {
     ingreso = Ingresar(servicio, "prueba@example.invalid", "x");
     return ingreso != null && ingreso.IdentificadorUsuario == "publico-opaco" &&
-        ingreso.Roles.SequenceEqual(new[] { RolIngreso.Pasajero }) && ingreso.Token.Split('.').Length == 3 &&
+        ingreso.Rol == RolIngreso.Pasajero && ingreso.Token.Split('.').Length == 3 &&
         ingreso.VenceEnUtc.Length == 27 && ingreso.VenceEnUtc.EndsWith(".000000Z") &&
         JsonSerializer.Serialize(ingreso, new JsonSerializerOptions(JsonSerializerDefaults.Web)
             { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase, false) } })
-        .StartsWith("{\"identificadorUsuario\":\"publico-opaco\",\"roles\":[\"pasajero\"],\"token\":\"eyJ");
+        .StartsWith("{\"identificadorUsuario\":\"publico-opaco\",\"rol\":\"pasajero\",\"token\":\"eyJ");
 });
 Prueba("T2 JWT: HS256, sub = identificador público, un claim de rol, jti Guid y nada personal", () =>
 {
@@ -504,7 +508,7 @@ string Alterar(string token)
     partes[1] = Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     return string.Join('.', partes);
 }
-const string CuerpoPasajero = "{\"identificadorUsuario\":\"publico-opaco\",\"roles\":[\"pasajero\"]}";
+const string CuerpoPasajero = "{\"identificadorUsuario\":\"publico-opaco\",\"rol\":\"pasajero\"}";
 Prueba("T2 token emitido por el login atraviesa el pipeline: 200, sub como NameIdentifier y rol", () =>
 {
     var r = Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + TokenEmitido("Pasajero"));
@@ -514,12 +518,25 @@ Prueba("T2 token emitido por el login atraviesa el pipeline: 200, sub como NameI
 Prueba("T2 control: token forjado con los parámetros correctos también se acepta (aísla cada rechazo)", () =>
     Pipeline("PruebaPasajero", "prueba-pasajero", "GET",
         "Bearer " + Forjar(ClavePrueba, EmisorPrueba, AudienciaPrueba, new[] { "Pasajero" }, DateTime.UtcNow.AddHours(1))).Estado == 200);
-Prueba("S8 roles múltiples del servidor llegan como claims de rol (Cobrador y Pasajero)", () =>
+foreach (var (nombre, rolesServidor) in new (string, string[])[] {
+    ("varios roles", new[] { "Pasajero", "Cobrador" }), ("sin roles", new string[0]), ("rol desconocido", new[] { "Invitado" }) })
+    Prueba($"S2 ingreso sin exactamente un rol válido ({nombre}): falla y no emite token", () =>
+    {
+        var anterior = cuentas.Roles;
+        cuentas.Roles = rolesServidor;
+        try { Ingresar(servicio, cuentas.Usuario.Correo, "x"); return false; }
+        catch (InvalidOperationException) { return true; }
+        finally { cuentas.Roles = anterior; }
+    });
+Prueba("S2 token con dos claims de rol no obtiene identidad ni sondas: falla cerrado sin cuerpo 200", () =>
 {
-    var token = TokenEmitido("Pasajero", "Cobrador");
-    return Pipeline("PruebaCobrador", "prueba-cobrador", "GET", "Bearer " + token).Estado == 200 &&
-        Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + token).Cuerpo ==
-        "{\"identificadorUsuario\":\"publico-opaco\",\"roles\":[\"pasajero\",\"cobrador\"]}";
+    var token = "Bearer " + Forjar(ClavePrueba, EmisorPrueba, AudienciaPrueba, new[] { "Pasajero", "Cobrador" }, DateTime.UtcNow.AddHours(1));
+    foreach (var (metodo, ruta) in new[] { ("Identidad", "identidad"), ("PruebaPasajero", "prueba-pasajero"), ("PruebaCobrador", "prueba-cobrador") })
+    {
+        try { if (Pipeline(metodo, ruta, "GET", token).Estado == 200) return false; }
+        catch (Exception e) when (e is InvalidOperationException || e.InnerException is InvalidOperationException) { }
+    }
+    return true;
 });
 Prueba("S8 token válido sin el rol requerido: 403 sin WWW-Authenticate ni ejecutar la acción", () =>
 {
@@ -579,7 +596,7 @@ Prueba($"{sonda.Ruta}: solo su rol obtiene 200 con JWT real; otros 403; anónimo
 {
     foreach (var rol in new[] { "Cobrador", "Pasajero", "Administrador" })
     {
-        var esperado = rol == sonda.Rol ? (200, "", "no-store", $"{{\"identificadorUsuario\":\"publico-opaco\",\"roles\":[\"{sonda.Json}\"]}}", 1)
+        var esperado = rol == sonda.Rol ? (200, "", "no-store", $"{{\"identificadorUsuario\":\"publico-opaco\",\"rol\":\"{sonda.Json}\"}}", 1)
             : (403, "", "no-store", "", 0);
         if (Pipeline(sonda.Metodo, sonda.Ruta, "GET", "Bearer " + TokenEmitido(rol)) != esperado) return false;
     }

@@ -12,7 +12,7 @@ public class EmisorJwt
     public EmisorJwt(IConfiguration configuracion) { _configuracion = configuracion; }
 
     // El vencimiento se trunca a segundos enteros para que `exp` y venceEnUtc coincidan exactamente.
-    public (string Token, DateTime Vence) Emitir(string identificadorPublico, IEnumerable<RolIngreso> roles, DateTime ahoraUtc)
+    public (string Token, DateTime Vence) Emitir(string identificadorPublico, RolIngreso rol, DateTime ahoraUtc)
     {
         var parametros = ConfiguracionJwt.Leer(_configuracion);
         var vence = ahoraUtc.Add(ConfiguracionJwt.Vigencia);
@@ -21,9 +21,9 @@ public class EmisorJwt
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, identificadorPublico),
-            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new(ClaimTypes.Role, rol.ToString())
         };
-        claims.AddRange(roles.Select(rol => new Claim(ClaimTypes.Role, rol.ToString())));
         var credenciales = new SigningCredentials(parametros.Clave, SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(parametros.Emisor, parametros.Audiencia, claims, null, vence, credenciales);
         return (new JwtSecurityTokenHandler().WriteToken(token), vence);
