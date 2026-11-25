@@ -11,7 +11,7 @@ classDiagram
   class Usuario {
     identidad
     estado
-    roles
+    rol
   }
   class Parada {
     nombre
@@ -115,7 +115,7 @@ Los nombres y campos siguientes son **propuesta técnica**, no migración. `itin
 
 ```mermaid
 erDiagram
-  usuario ||--o{ usuario_rol : posee
+  usuario ||--o| usuario_rol : posee
   rol ||--o{ usuario_rol : asignado
   parada ||--o{ tramo : origen
   parada ||--o{ tramo : destino
@@ -182,7 +182,7 @@ El usuario aprobó una re-cotización autoritativa de la API antes de iniciar ca
 
 **Corte preparado de MVP-004 (2026-11-16):** `salida` usa `salida_id` prefijado `SA-` y una fecha local de viaje (`date`); `asiento_salida` identifica cada plaza mediante la PK compuesta (`salida_id`, `numero_asiento`) y no representa ocupación ni disponibilidad. `servicio.salida_id` es opcional y conserva aparte `salida_catalogo_id`. La fuente incluye inventario de demostración 1..46 para `SA-1`; el 46 es cantidad de ese escenario, no máximo global de la entidad. Se generaron la migración EF `InventarioSalidaDemo` y `scripts/database/20261116181813_InventarioSalidaDemo.sql`; permanecen preparados, no aplicados a ninguna base de datos. La asignación de IDs operativa queda fuera de este corte.
 
-**No se asigna un ID nuevo a cada concepto:** Itinerario no exige tabla propia; `usuario_rol` conserva la PK compuesta propuesta (`usuario_id`, `rol_id`), sin prefijo adicional. Los prefijos técnicos anteriores solo aplicarían si se mantienen las identidades propias del ER candidato. `IntentoCompra` ya tiene representación física en el corte backend MVP-004; tablas de Pago y conceptos posteriores siguen pendientes. Usuario queda incluido en la regla con `US-` por confirmación explícita del usuario; esto no incorpora Identity/OpenIddict. La ampliación final no recibe identidades nuevas por esta tabla.
+**No se asigna un ID nuevo a cada concepto:** Itinerario no exige tabla propia; `usuario_rol` conserva la PK compuesta propuesta (`usuario_id`, `rol_id`), sin prefijo adicional; un índice único sobre `usuario_id` limita cada usuario a un único rol (FIN-018). Los prefijos técnicos anteriores solo aplicarían si se mantienen las identidades propias del ER candidato. `IntentoCompra` ya tiene representación física en el corte backend MVP-004; tablas de Pago y conceptos posteriores siguen pendientes. Usuario queda incluido en la regla con `US-` por confirmación explícita del usuario; esto no incorpora Identity/OpenIddict. La ampliación final no recibe identidades nuevas por esta tabla.
 
 **Referencias y límites:** una FK hacia una identidad prefijada conservaría su valor `string` completo; no se reemplaza por el sufijo numérico. Los IDs no reemplazan QR opacos, credenciales de sesión ni referencias externas de pago y no conceden autorización. `Substring(3)` no valida el prefijo ni el número: antes de convertir el sufijo deben comprobarse formato y rango. La [referencia del ejemplo docente](../../.agents/skills/ctc-dda-blazor/references/prefixed-string-ids.md) explica la extracción y el máximo numérico, distintos del orden alfabético de strings.
 
@@ -207,7 +207,7 @@ El usuario aprobó una re-cotización autoritativa de la API antes de iniciar ca
 
 | Tabla | Identidad y referencias propuestas | Integridad / nulabilidad propuesta |
 | --- | --- | --- |
-| `usuario`, `rol`, `usuario_rol` | PK `usuario_id`, `rol_id`; puente PK (`usuario_id`, `rol_id`) y dos FK | Identidad académica única; credencial segura fuera de este diseño; estado requerido. |
+| `usuario`, `rol`, `usuario_rol` | PK `usuario_id`, `rol_id`; puente PK (`usuario_id`, `rol_id`), índice único sobre `usuario_id` y dos FK | Identidad académica única; un único rol por usuario; credencial segura fuera de este diseño; estado requerido. |
 | `parada`, `tramo` | PK respectivas; tramo FK `origen_id`, `destino_id` | Ambos extremos NOT NULL y distintos; unicidad direccional del par por decidir con rutas. |
 | `servicio` | PK `servicio_id`, FK `tramo_id` | Salida y llegada (`datetime(6)`, hora local de Uruguay, con `llegada > salida`), capacidad positiva y `requiere_asiento` NOT NULL. Sin cupos inferidos de la venta hasta definir política. |
 | `tarifa` | PK `tarifa_id`, FK `tramo_id` **provisional** | Importe no negativo, vigencia; aplicabilidad a tramo o servicio y solapamiento de vigencias pendientes. |

@@ -198,7 +198,7 @@ El [borrador canónico de modelado UML y ER MySQL](data-model.md) desarrolla est
 
 | Entidad | Responsabilidad y datos esenciales |
 | --- | --- |
-| Usuario | Identidad, credenciales académicas, estado y roles. |
+| Usuario | Identidad, credenciales académicas, estado y un único rol. |
 | Parada | Nombre y ubicación descriptiva. |
 | Tramo | Parada de origen y destino; el orden dentro de una ruta es provisional y está pendiente de definir frente al orden de servicios en el itinerario. |
 | Servicio | Tramo, fecha, horario, capacidad y política de asiento. |
