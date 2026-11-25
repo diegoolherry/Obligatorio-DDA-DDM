@@ -34,11 +34,11 @@ function periodicityText(publication: Publication): string {
 }
 
 export function LocationSharing({ session, service }: {
-  session: Pick<IAuthenticationService, 'getState' | 'getRoles'>;
+  session: Pick<IAuthenticationService, 'getState' | 'getRol'>;
   service: ILocationService;
 }) {
   const authenticated = session.getState().authenticated;
-  const isCollector = session.getRoles().includes('cobrador');
+  const isCollector = session.getRol() === 'cobrador';
   const allowed = authenticated && isCollector;
   const permission = useForegroundLocationPermission();
   const [services, setServices] = useState<ServicesState>({ status: 'loading' });

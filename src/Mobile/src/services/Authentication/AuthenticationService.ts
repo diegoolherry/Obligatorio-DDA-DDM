@@ -21,8 +21,8 @@ function record(value: unknown): value is Record<string, unknown> {
 function validIdentity(value: unknown): value is Record<string, unknown> {
   return record(value) && typeof value.identificadorUsuario === 'string'
     && /^[A-Za-z0-9_-]{43}$/.test(value.identificadorUsuario)
-    && Array.isArray(value.roles)
-    && value.roles.every(role => ['pasajero', 'cobrador', 'administrador'].includes(role));
+    && typeof value.rol === 'string'
+    && ['pasajero', 'cobrador', 'administrador'].includes(value.rol);
 }
 const maxJwtLength = 4096;
 /** Compact JWT shape only: three non-empty base64url segments. The payload is never decoded or trusted here. */
@@ -55,7 +55,7 @@ export class AuthenticationService implements IAuthenticationService {
   private timeoutMs: number;
   private token: string | undefined;
   private expiresAt = 0;
-  private roles: RolIngreso[] = [];
+  private rol: RolIngreso | undefined;
   private authorizedActive = new Set<AbortController>();
   private logoutPending = false;
   private active: AbortController | undefined;
@@ -73,15 +73,15 @@ export class AuthenticationService implements IAuthenticationService {
     return { authenticated: this.token !== undefined && !this.logoutPending, logoutPending: this.logoutPending };
   }
 
-  getRoles(): readonly RolIngreso[] {
+  getRol(): RolIngreso | undefined {
     this.getState(); // applies expiry
-    return this.token !== undefined && !this.logoutPending ? [...this.roles] : [];
+    return this.token !== undefined && !this.logoutPending ? this.rol : undefined;
   }
 
   discard(): void {
     this.generation++;
     this.token = undefined;
-    this.roles = [];
+    this.rol = undefined;
     for (const controller of this.authorizedActive) controller.abort();
     this.authorizedActive.clear();
     this.expiresAt = 0;
@@ -141,7 +141,7 @@ export class AuthenticationService implements IAuthenticationService {
           // a late 401 from an old request must not clear a newer session.
           if (this.token === token) {
             this.token = undefined;
-            this.roles = [];
+            this.rol = undefined;
             this.logoutPending = false;
           }
           return { outcome: 'unauthenticated', status };
@@ -235,7 +235,7 @@ export class AuthenticationService implements IAuthenticationService {
             || !Number.isFinite(expiresAt) || expiresAt <= this.clock()) return { ...invalid, status };
           this.token = body.token;
           this.expiresAt = expiresAt;
-          this.roles = (body.roles as RolIngreso[]).slice();
+          this.rol = body.rol as RolIngreso;
         }
         return { outcome: 'success', message: operation === 'ingreso' ? 'Sesión confirmada.'
           : operation === 'prueba-cobrador' ? 'Acceso de cobrador confirmado por la API.' : 'Acceso de pasajero confirmado por la API.', status };

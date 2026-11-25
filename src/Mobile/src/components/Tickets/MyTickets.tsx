@@ -12,13 +12,13 @@ import { TicketDetail } from './TicketDetail';
 const filters: TicketsFilter[] = ['vigentes', 'anteriores'];
 
 export function MyTickets({ session, service, onSearchTrip }: {
-  session: Pick<IAuthenticationService, 'getState' | 'getRoles'>;
+  session: Pick<IAuthenticationService, 'getState' | 'getRol'>;
   service: ITicketsService;
   /** Empty state action: takes the passenger to the trip search. */
   onSearchTrip: () => void;
 }) {
   const authenticated = session.getState().authenticated;
-  const isPassenger = session.getRoles().includes('pasajero');
+  const isPassenger = session.getRol() === 'pasajero';
   const allowed = authenticated && isPassenger;
   const [state, setState] = useState<TicketsViewState>({ status: 'loading' });
   const [filter, setFilter] = useState<TicketsFilter>('vigentes');

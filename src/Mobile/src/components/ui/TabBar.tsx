@@ -15,12 +15,12 @@ const TAB_ICONS: Record<TabRoute, LucideIcon> = {
 };
 
 /**
- * Pill tab bar drawn below the screens: an icon above each label. Shows only the tabs of the session roles;
+ * Pill tab bar drawn below the screens: an icon above each label. Shows only the tabs of the session rol;
  * it re-renders on every login or logout because the services context changes with the session.
  */
 export function TabBar({ state, descriptors, navigateToTab }: BottomTabBarProps) {
   const { authentication } = useAppServices();
-  const visible: readonly string[] = visibleTabs(authentication.getRoles());
+  const visible: readonly string[] = visibleTabs(authentication.getRol());
   const focused = state.routes[state.index];
   const ingreso = state.routes.find(route => route.name === 'ingreso');
 

@@ -33,7 +33,7 @@ function toInfo(permission: PermissionResponse): CameraPermissionInfo {
 const deniedInfo: CameraPermissionInfo = { status: 'denied', canAskAgain: false };
 
 export function TicketValidationScreen({ session, service, locations, active }: {
-  session: Pick<IAuthenticationService, 'getState' | 'getRoles'>;
+  session: Pick<IAuthenticationService, 'getState' | 'getRol'>;
   service: ITicketValidationService;
   /** Source of the collector's assigned services, the same one «Compartir ubicación» uses. */
   locations: Pick<ILocationService, 'listCollectorServices'>;
@@ -41,7 +41,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
   active: boolean;
 }) {
   const authenticated = session.getState().authenticated;
-  const isCollector = session.getRoles().includes('cobrador');
+  const isCollector = session.getRol() === 'cobrador';
   const allowed = authenticated && isCollector;
   const [flow] = useState(() => new TicketValidationFlow(service));
   const subscribe = useCallback((onChange: () => void) => flow.subscribe(() => onChange()), [flow]);

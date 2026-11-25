@@ -137,7 +137,7 @@ test('end to end with the real session: Bearer is attached by the session and 40
   const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3VhcmlvLV8tIn0.c2lnbmF0dXJlLV8';
   const calls = [];
   const replies = [
-    new Response(JSON.stringify({ identificadorUsuario: 'B'.repeat(43), roles: ['cobrador'], token, venceEnUtc: '2099-01-01T00:00:00.000000Z' }), { status: 200 }),
+    new Response(JSON.stringify({ identificadorUsuario: 'B'.repeat(43), rol: 'cobrador', token, venceEnUtc: '2099-01-01T00:00:00.000000Z' }), { status: 200 }),
     new Response(JSON.stringify([service]), { status: 200 }),
     new Response(null, { status: 403 }),
     new Response(null, { status: 401 }),

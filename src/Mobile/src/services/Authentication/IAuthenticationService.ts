@@ -6,8 +6,8 @@ import type {
 
 export interface IAuthenticationService {
   getState(): SessionState;
-  /** Roles of the confirmed session; they are not secret. Empty without a session. */
-  getRoles(): readonly RolIngreso[];
+  /** Single rol of the confirmed session; it is not secret. Undefined without a session. */
+  getRol(): RolIngreso | undefined;
   login(request: SolicitudIngresoDto): Promise<AuthenticationResult>;
   logout(): Promise<AuthenticationResult>;
   checkPassenger(): Promise<AuthenticationResult>;

@@ -9,7 +9,7 @@ const request = { correo: 'ficticio@example.invalid', contrasena: 'x' };
 const now = Date.parse('2026-01-01T00:00:00Z');
 // El token ahora es un JWT compacto (header.payload.firma); identificadorUsuario sigue siendo opaco de 43 caracteres.
 const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3VhcmlvLV8tIn0.c2lnbmF0dXJlLV8';
-const identity = { identificadorUsuario: 'B'.repeat(43), roles: ['pasajero'] };
+const identity = { identificadorUsuario: 'B'.repeat(43), rol: 'pasajero' };
 const success = { ...identity, token, venceEnUtc: '2026-01-08T00:00:00.000000Z' };
 const reply = (status, body) => new Response(body === undefined ? null : JSON.stringify(body), { status });
 function fixture(responses, url = 'https://api.example.invalid', timeout = 100) {
@@ -58,7 +58,7 @@ test('public interface: exact requests, confirmed session, logout and instance i
 });
 
 test('collector probe: exact GET, denial preserves session, retry and confirmed logout', async () => {
-  const collector = { ...identity, roles: ['cobrador'] };
+  const collector = { ...identity, rol: 'cobrador' };
   const { service, calls } = fixture([
     reply(200, { ...success, ...collector }), reply(403),
     reply(503), new Error('private offline detail'), reply(200, collector), reply(204),
@@ -132,10 +132,11 @@ test('errors never create session or expose raw errors', async () => {
   }
 });
 
-test('validate shape, roles, JWT-shaped token and future UTC expiry', async () => {
+test('validate shape, single rol, JWT-shaped token and future UTC expiry', async () => {
   for (const bad of [
     { ...success, token: 'US-1' }, { ...success, token: identity.identificadorUsuario },
-    { ...success, roles: [0] }, { ...success, roles: ['unknown'] }, { ...success, roles: null },
+    { ...success, rol: 0 }, { ...success, rol: 'unknown' }, { ...success, rol: null }, { ...success, rol: ['pasajero'] },
+    { ...success, rol: undefined }, { ...success, rol: undefined, roles: ['pasajero'] }, { ...success, rol: '' },
     { ...success, identificadorUsuario: '' }, { ...success, venceEnUtc: '2026-01-08T00:00:00+00:00' },
     { ...success, venceEnUtc: '2026-02-30T00:00:00.000000Z' },
     { ...success, venceEnUtc: '2026-01-01T00:00:00.000000Z' },
@@ -144,8 +145,9 @@ test('validate shape, roles, JWT-shaped token and future UTC expiry', async () =
     assert.equal((await service.login(request)).outcome, 'invalidResponse');
     assert.equal(service.getState().authenticated, false);
   }
-  const { service } = fixture([reply(200, { ...success, roles: [] })]);
-  assert.equal((await service.login(request)).outcome, 'success'); // no invented minimum role policy
+  const { service } = fixture([reply(200, { ...success, rol: 'administrador' })]);
+  assert.equal((await service.login(request)).outcome, 'success');
+  assert.equal(service.getRol(), 'administrador');
 });
 
 test('token must be a compact JWT shape: three non-empty base64url segments, no padding/whitespace, at most 4096 chars', async () => {
@@ -285,18 +287,16 @@ test('expiry clears local state without sending Bearer; redirects cannot succeed
   assert.equal((await redirected.service.login(request)).outcome, 'invalidResponse');
 });
 
-test('roles are exposed from the confirmed session only, never the token', async () => {
-  const collector = { ...identity, roles: ['cobrador'] };
+test('the rol is exposed from the confirmed session only, never the token', async () => {
+  const collector = { ...identity, rol: 'cobrador' };
   const { service } = fixture([reply(200, { ...success, ...collector }), reply(204)]);
-  assert.deepEqual(service.getRoles(), []);
+  assert.equal(service.getRol(), undefined);
   await service.login(request);
-  assert.deepEqual(service.getRoles(), ['cobrador']);
-  const copy = service.getRoles();
-  copy.push?.('administrador');
-  assert.deepEqual(service.getRoles(), ['cobrador']);
-  assert.equal(JSON.stringify(service.getRoles()).includes(token), false);
+  assert.equal(service.getRol(), 'cobrador');
+  assert.equal(JSON.stringify(service.getRol()).includes(token), false);
+  assert.equal(service.getRoles, undefined);
   await service.logout();
-  assert.deepEqual(service.getRoles(), []);
+  assert.equal(service.getRol(), undefined);
 });
 
 test('authorizedRequest: Bearer attached internally, exact request, token never returned', async () => {
@@ -348,7 +348,7 @@ test('authorizedRequest: 401 discards the session, 403 and 5xx preserve it, no b
   assert.deepEqual(service.getState(), { authenticated: true, logoutPending: false });
   assert.deepEqual(await service.authorizedRequest({ method: 'GET', path }), { outcome: 'unauthenticated', status: 401 });
   assert.deepEqual(service.getState(), { authenticated: false, logoutPending: false });
-  assert.deepEqual(service.getRoles(), []);
+  assert.equal(service.getRol(), undefined);
   assert.deepEqual(await service.authorizedRequest({ method: 'GET', path }), { outcome: 'unauthenticated' });
 });
 

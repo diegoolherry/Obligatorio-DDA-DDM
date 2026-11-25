@@ -77,7 +77,7 @@ test('end to end with the real session: Bearer header attached and 401 clears th
   const token = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3VhcmlvLV8tIn0.c2lnbmF0dXJlLV8';
   const calls = [];
   const replies = [
-    new Response(JSON.stringify({ identificadorUsuario: 'B'.repeat(43), roles: ['pasajero'], token, venceEnUtc: '2099-01-01T00:00:00.000000Z' }), { status: 200 }),
+    new Response(JSON.stringify({ identificadorUsuario: 'B'.repeat(43), rol: 'pasajero', token, venceEnUtc: '2099-01-01T00:00:00.000000Z' }), { status: 200 }),
     new Response(JSON.stringify(list), { status: 200 }),
     new Response(null, { status: 401 }),
   ];
