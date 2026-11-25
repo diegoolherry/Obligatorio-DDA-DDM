@@ -18,12 +18,12 @@ Design notes (agent-owned, not user requirements):
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 | S1, S4 | worker (API) | — |
-| T2 | S2, S4 | worker (API, same as T1) | — |
-| T3 | S2 | inline (Web) | — |
-| T4 | S2 | worker (Mobile) | — |
-| T5 | S3 | inline (Docs) | — |
-| T6 | S1–S4 | gentle-ai-verify (Risk items 1, 2, 3) | — |
+| T1 | S1, S4 | worker (API) | `b43dbf7` |
+| T2 | S2, S4 | worker (API, same as T1) | `62f8ab1` |
+| T3 | S2 | inline (Web) | `62f8ab1` |
+| T4 | S2 | worker (Mobile) | `b967fee` |
+| T5 | S3 | inline (Docs) | `495ce20` |
+| T6 | S1–S4 | gentle-ai-verify (Risk items 1, 2, 3) | review only |
 
 ## Log
 
@@ -35,3 +35,5 @@ Design notes (agent-owned, not user requirements):
 - L6 (T4 Mobile, worker): RED 26 failing node tests; GREEN 107/107 across six `tests/Mobile*` suites; `npm ci` + `npm run typecheck` exit 0.
 - L7 (T1/T2 API, worker): index `ux_usuario_rol_usuario_id`, migration `20261125132230_UsuarioRolUnico` + generated script (trailing blank line dropped for `git diff --check`). RED MySqlPersistence `--unit` index check and AuthenticationContracts 47/58; GREEN `--unit` 19 PASS, AuthenticationContracts 58/58, AuthenticationSessions 78/78, TicketValidation 73/73, DemoAdministratorPreparation 55/55, API build 0 warnings. RED not observed for AuthenticationSessions/TicketValidation. `--mysql` NOT executed: `.local/mysql-tests.json` is human-created and absent.
 - L8 (T5 Docs, inline): api.md, data-model.md, entities-explained.md, auth-contracts.md, mysql-persistence-checks.md, mobile-passenger-login.md, mvp.md; `create-auth-foundation.sql` gains `ux_usuario_rol_usuario_id` so fresh test fixtures match the migration.
+- L9 (T6 verify): S1 pass, S2 pass, S4 pass by reading for `--mysql`; S3 failed on a stale `roles` line in `docs/reference/auth-contracts.md:95`, fixed with the plural wording at :21, :37, :144 and a `visibleTabs.ts` comment. Re-run: all `tests/Mobile*` 107/107, WebPurchase 213/213.
+- L10 (commits): `b43dbf7` schema (1623 lines, ~1500 of them the generated `Designer.cs`), `62f8ab1` API + Web contract, `b967fee` Mobile, `495ce20` docs + backlog. One PR; the generated migration explains the size. Pending: `MySqlPersistence --mysql` run by Diego; FIN-018 stays `in_progress` until it passes and Enzo reviews.
