@@ -56,6 +56,17 @@ if (args.SequenceEqual(new[] { "--unit" }))
     valida.Password = "ficticia-solo-unit";
     valida.Port = 0;
     Comprobar(!valida.EsValida(), "rechaza puerto incorrecto");
+    // FIN-018: un usuario tiene un único rol; el modelo EF declara el índice único (sin abrir conexión).
+    using (var modelo = new BerrutiDbContext(new DbContextOptionsBuilder<BerrutiDbContext>()
+        .UseMySQL("Server=localhost;Database=berrutiauthtests;User ID=berruti_test;Password=ficticia-solo-unit").Options))
+    {
+        var membresia = modelo.Model.FindEntityType(typeof(UsuarioRol))!;
+        var indice = membresia.GetIndexes().SingleOrDefault(i => i.GetDatabaseName() == "ux_usuario_rol_usuario_id");
+        Comprobar(indice != null && indice.IsUnique && indice.Properties.Select(p => p.Name).SequenceEqual(new[] { nameof(UsuarioRol.UsuarioId) }),
+            "modelo: índice único ux_usuario_rol_usuario_id sobre usuario_id");
+        Comprobar(membresia.FindPrimaryKey()!.Properties.Select(p => p.Name).SequenceEqual(new[] { nameof(UsuarioRol.UsuarioId), nameof(UsuarioRol.RolId) }),
+            "modelo: conserva la clave primaria compuesta");
+    }
     Console.WriteLine("Unit no abre MySQL ni demuestra persistencia/atomicidad.");
     return fallos == 0 ? 0 : 1;
 }
@@ -231,6 +242,21 @@ try
     await contexto.Usuarios.Where(u => u.Identificador == usuario.Identificador).ExecuteDeleteAsync();
     var siguiente = await repositorio.CrearUsuarioAsync($"t1-{marca}-nuevo@example.invalid", "ficticia-local", rol.Identificador);
     Comprobar(siguiente.Identificador == correlativo.Siguiente("US-", previo.Ultimo), "no reutiliza identidad borrada");
+    // FIN-018: un segundo rol para el mismo usuario lo rechaza el índice único y no cambia la membresía almacenada.
+    var otroRol = await contexto.Roles.AsNoTracking().SingleOrDefaultAsync(r => r.Nombre == "Cobrador")
+        ?? await repositorio.CrearRolAsync(RolIngreso.Cobrador);
+    previo = await Estado();
+    var membresiasAntes = await contexto.UsuariosRoles.AsNoTracking().Where(m => m.UsuarioId == siguiente.Identificador)
+        .Select(m => m.RolId).ToArrayAsync();
+    var segundaMembresia = new UsuarioRol { UsuarioId = siguiente.Identificador, RolId = otroRol.Identificador };
+    contexto.UsuariosRoles.Add(segundaMembresia);
+    try { await contexto.SaveChangesAsync(); Comprobar(false, "índice único rechaza un segundo rol del usuario"); }
+    catch (DbUpdateException) { Comprobar(true, "índice único rechaza un segundo rol del usuario"); }
+    contexto.Entry(segundaMembresia).State = EntityState.Detached;
+    var membresiasDespues = await contexto.UsuariosRoles.AsNoTracking().Where(m => m.UsuarioId == siguiente.Identificador)
+        .Select(m => m.RolId).ToArrayAsync();
+    Comprobar(membresiasDespues.SequenceEqual(membresiasAntes) && membresiasAntes.Length == 1 &&
+        (await Estado()).Membresias == previo.Membresias, "segundo rol rechazado deja intacta la membresía almacenada");
     previo = await Estado();
     var salida = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     var altas = Enumerable.Range(0, 4).Select(async i =>

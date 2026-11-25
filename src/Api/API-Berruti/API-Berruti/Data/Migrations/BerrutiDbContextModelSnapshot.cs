@@ -148,6 +148,10 @@ namespace API_Berruti.Data.Migrations
 
                     b.HasIndex("RolId");
 
+                    b.HasIndex("UsuarioId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_usuario_rol_usuario_id");
+
                     b.ToTable("usuario_rol", (string)null);
                 });
 
