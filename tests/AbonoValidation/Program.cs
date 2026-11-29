@@ -203,8 +203,8 @@ await Caso("rechazos", async () =>
     Verificar(octubre.Resultado == ResultadoValidacionAbono.Vencido && octubre.VigenteHasta == new DateOnly(2026, 10, 31) && octubre.Saldo == 8,
         "S5: abono de un mes terminado → vencido, con su vigencia");
     var diciembre = await Escanear(qrDiciembre);
-    Verificar(diciembre.Resultado == ResultadoValidacionAbono.Vencido && diciembre.VigenteDesde == new DateOnly(2026, 12, 1) && diciembre.Saldo == 20,
-        "S5: abono de un mes que aún no comenzó → vencido, con su vigencia (desde 2026-12-01)");
+    Verificar(diciembre.Resultado == ResultadoValidacionAbono.NoVigente && diciembre.VigenteDesde == new DateOnly(2026, 12, 1) && diciembre.Saldo == 20,
+        "S5/L15: abono de un mes que aún no comenzó → noVigente, con vigenteDesde 2026-12-01 y sin cambiar el saldo");
     var reemplazado = await Escanear(qrReemplazado);
     Verificar(reemplazado.Resultado == ResultadoValidacionAbono.Vencido && reemplazado.Saldo == 12,
         "S5: abono de un conjunto reemplazado por una renovación → vencido");
@@ -234,6 +234,11 @@ await Caso("prioridad", async () =>
     var suspendidoEnVuelta = (await servicio.ValidarAsync(CobradorPublico, Escaneo(qrSuspAgotado, SvcRadialOmbues))).Abono!;
     Verificar(suspendidoEnVuelta.Resultado == ResultadoValidacionAbono.Suspendido,
         "prioridad: en el sentido contrario el par también coincide (suspendido, no tramoIncorrecto)");
+    var futuroYAjeno = (await servicio.ValidarAsync(CobradorPublico, Escaneo(qrDiciembre, SvcRadialColonia))).Abono!;
+    Verificar(futuroYAjeno.Resultado == ResultadoValidacionAbono.TramoIncorrecto, "prioridad: otro tramo y mes futuro → tramoIncorrecto");
+    abonos.Reemplazar(qrDiciembre);
+    var futuroReemplazado = (await servicio.ValidarAsync(CobradorPublico, Escaneo(qrDiciembre, SvcOmbuesRadial))).Abono!;
+    Verificar(futuroReemplazado.Resultado == ResultadoValidacionAbono.Vencido, "prioridad: conjunto reemplazado de un mes futuro → vencido (no noVigente)");
     Verificar(abonos.Descuentos == 0, "prioridad: nada se descontó");
 });
 
@@ -247,8 +252,8 @@ await Caso("mes-uruguay", async () =>
     Verificar(ultimoDia.Abono?.Resultado == ResultadoValidacionAbono.Valido,
         "mes: 23:30 del último día en Uruguay sigue vigente aunque UTC ya sea diciembre");
     var diciembre = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrDiciembre, SvcOmbuesRadial));
-    Verificar(diciembre.Abono?.Resultado == ResultadoValidacionAbono.Vencido,
-        "mes: el abono de diciembre todavía no comenzó para Uruguay a esa hora");
+    Verificar(diciembre.Abono?.Resultado == ResultadoValidacionAbono.NoVigente,
+        "mes: el abono de diciembre todavía no comenzó para Uruguay a esa hora (noVigente)");
     reloj.Definir(new DateTime(2026, 12, 1, 3, 30, 0, DateTimeKind.Utc)); // 00:30 del 1/12 en Montevideo
     var vencido = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono2, SvcRadialColonia));
     Verificar(vencido.Abono?.Resultado == ResultadoValidacionAbono.Vencido && abonos.Saldo(qrAbono2) == 20,
@@ -261,7 +266,7 @@ await Caso("mes-uruguay", async () =>
     Verificar(primerDiaNoviembre.Abono?.Resultado == ResultadoValidacionAbono.Valido, "mes: 00:00 del primer día en Uruguay ya es válido");
     reloj.Definir(new DateTime(2026, 11, 1, 2, 59, 0, DateTimeKind.Utc)); // 23:59 del 31/10
     var vispera = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial));
-    Verificar(vispera.Abono?.Resultado == ResultadoValidacionAbono.Vencido, "mes: 23:59 del día anterior al mes todavía no es válido");
+    Verificar(vispera.Abono?.Resultado == ResultadoValidacionAbono.NoVigente, "mes: 23:59 del día anterior al mes todavía no es válido (noVigente)");
 });
 
 // ---------- código inexistente, formato y mayúsculas ----------
@@ -428,7 +433,7 @@ await Caso("http", async () =>
             "HTTP: la respuesta no devuelve el QR ni datos del pasajero ni IDs internos de usuario");
         foreach (var (qr, servicioId, esperado) in new[]
         {
-            (qrAgotado, SvcOmbuesRadial, "sinSaldo"), (qrOctubre, SvcOmbuesRadial, "vencido"), (qrSuspendido, SvcOmbuesRadial, "suspendido"),
+            (qrAgotado, SvcOmbuesRadial, "sinSaldo"), (qrOctubre, SvcOmbuesRadial, "vencido"), (qrDiciembre, SvcOmbuesRadial, "noVigente"), (qrSuspendido, SvcOmbuesRadial, "suspendido"),
             (qrAbono1, SvcRadialColonia, "tramoIncorrecto")
         })
         {
@@ -474,8 +479,8 @@ await Caso("sql", () =>
 
 await Caso("contratos", () =>
 {
-    Verificar(Enum.GetNames<ResultadoValidacionAbono>().OrderBy(n => n).SequenceEqual(["SinSaldo", "Suspendido", "TramoIncorrecto", "Valido", "Vencido"]),
-        "contrato: cinco resultados de abono (sinSaldo, suspendido, vencido, tramoIncorrecto, valido)");
+    Verificar(Enum.GetNames<ResultadoValidacionAbono>().OrderBy(n => n).SequenceEqual(["NoVigente", "SinSaldo", "Suspendido", "TramoIncorrecto", "Valido", "Vencido"]),
+        "contrato: seis resultados de abono (valido, sinSaldo, vencido, noVigente, suspendido, tramoIncorrecto)");
     Verificar(Enum.GetNames<ResultadoValidacion>().Length == 5, "contrato: los cinco resultados de ticket no cambian");
     Verificar(Enum.GetNames<TipoCodigoValidado>().OrderBy(n => n).SequenceEqual(["Abono", "Ticket"]), "contrato: tipo ticket | abono");
     return Task.CompletedTask;

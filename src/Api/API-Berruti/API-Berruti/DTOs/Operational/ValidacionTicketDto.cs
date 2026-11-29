@@ -43,12 +43,14 @@ public enum TipoCodigoValidado
     Abono
 }
 
-// Resultado de un abono: sinSaldo (agotado), suspendido y vencido (fuera del mes, aún sin comenzar o reemplazado por una renovación).
+// Resultado de un abono: sinSaldo (agotado), suspendido, vencido (mes terminado o reemplazado por una renovación) y
+// noVigente (su mes calendario todavía no comenzó; L15: «Todavía no vigente», con vigenteDesde para mostrarlo).
 public enum ResultadoValidacionAbono
 {
     Valido,
     SinSaldo,
     Vencido,
+    NoVigente,
     Suspendido,
     TramoIncorrecto
 }

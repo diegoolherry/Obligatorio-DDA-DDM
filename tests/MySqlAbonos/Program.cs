@@ -167,11 +167,14 @@ static async Task ValidacionAsync(Fixture f)
 
     var pasado = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes.AddMonths(-1), 5);
     var futuro = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes.AddMonths(1), 5);
-    foreach (var (abono, nombre) in new[] { (pasado.Abonos[0], "previous month"), (futuro.Abonos[0], "future month") })
+    foreach (var (abono, nombre, esperado) in new[]
+    {
+        (pasado.Abonos[0], "previous month", ResultadoValidacionAbono.Vencido), (futuro.Abonos[0], "future month", ResultadoValidacionAbono.NoVigente)
+    })
     {
         var r = await f.EscanearAsync(abono.QrOpaco, f.ServicioP1P2);
-        Verificar(r.Abono?.Resultado == ResultadoValidacionAbono.Vencido && (await f.LeerAbonoAsync(abono.QrOpaco)).Saldo == 5,
-            $"{nombre}: reported vencido and the balance is unchanged");
+        Verificar(r.Abono?.Resultado == esperado && (await f.LeerAbonoAsync(abono.QrOpaco)).Saldo == 5,
+            $"{nombre}: reported {esperado} and the balance is unchanged");
     }
 
     var aReemplazar = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 5);

@@ -124,15 +124,16 @@ public sealed class TicketsService : ITicketsService
         throw new InvalidOperationException("El abono cumple las condiciones pero no se descontó.");
     }
 
-    // Prioridad: otro tramo > vencido (mes terminado, aún sin comenzar o conjunto reemplazado) > suspendido > sin saldo
-    // (el orden de EstadosAbono; el tramo ajeno manda primero, como en los tickets).
+    // Prioridad: otro tramo > vencido (mes terminado o conjunto reemplazado) > noVigente (mes aún sin comenzar) > suspendido
+    // > sin saldo (el tramo ajeno manda primero, como en los tickets; un conjunto reemplazado nunca será vigente: vencido).
     private static ResultadoValidacionAbono? MotivoDeRechazo(AbonoRegistroValidacion abono, ParDeTramo? tramo, DateTime hoy)
     {
         var mismoPar = tramo is not null
             && ((abono.ExtremoAId == tramo.OrigenId && abono.ExtremoBId == tramo.DestinoId)
                 || (abono.ExtremoAId == tramo.DestinoId && abono.ExtremoBId == tramo.OrigenId));
         if (!mismoPar) return ResultadoValidacionAbono.TramoIncorrecto;
-        if (!abono.Vigente || hoy.Date < abono.VigenteDesde.Date || hoy.Date > abono.VigenteHasta.Date) return ResultadoValidacionAbono.Vencido;
+        if (!abono.Vigente || hoy.Date > abono.VigenteHasta.Date) return ResultadoValidacionAbono.Vencido;
+        if (hoy.Date < abono.VigenteDesde.Date) return ResultadoValidacionAbono.NoVigente;
         if (abono.Suspendida) return ResultadoValidacionAbono.Suspendido;
         if (abono.Saldo <= 0) return ResultadoValidacionAbono.SinSaldo;
         return null;
