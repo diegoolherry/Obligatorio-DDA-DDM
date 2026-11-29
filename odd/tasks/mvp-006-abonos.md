@@ -10,6 +10,7 @@ High-risk units for later slices: atomic one-unit discount without negative bala
 - S3 (AC): "El pasajero puede consultar vigencia, saldo y QR de cada abono desde Blazor y React Native."
 - S4 (AC): "Una validación válida descuenta exactamente una unidad solo del abono del tramo actual."
 - S5 (AC): "Los abonos sin saldo, vencidos o suspendidos son rechazados sin permitir saldo negativo."
+- S2b (L3, L4): the admin picks origin, destination, calendar month and units; the API creates one abono per tramo of that itinerary, all with the same initial units and independent balances. Renewing creates a new set that replaces the previous one. The admin can suspend and reactivate. The collector uses the same «Validar» scanner; the API tells ticket from abono by the opaque QR.
 - S6 (description): "Implementar el flujo completo de abonos: el administrador asigna o renueva dos abonos relacionados para un itinerario; el pasajero los consulta y muestra su QR; el cobrador los valida y la API descuenta una unidad del abono del tramo correspondiente de forma atómica."
 
 ## Tasks
@@ -24,3 +25,6 @@ High-risk units for later slices: atomic one-unit discount without negative bala
 ## Log
 
 - L1 (Diego, 2026-11-29): «listo, mergeado. Puedo seguir yo con MVP-006.» → elegido: «Sí, ya lo hablé con Enzo; arrancá por los mockups».
+- L2 Exploration (gentle-ai-explore mx2cjsdi): next mockup is M28 (`design/fin-010/scripts/m3.js` pattern, `run.sh n2 <script>`, `design:refine` per root, `export-frames`); Web mockups live in `design/fin-010-03/berrutti-web.op`. No abono code exists in src/. Docs define states Activo/Agotado/Vencido/Suspendido (`mvp.md:233-239`), one QR per abono, both directions per stop pair (RN-13), `0 <= saldo <= iniciales`. Open in docs: renewal, vigencia format, collector flow, suspension, which route the admin picks.
+- L3 (Diego, 2026-11-29) decisions: renovar → «Par nuevo q remplaza el anterior, ademas de que tiene que poder haber abonos para cada ruta.»; vigencia → «Mes calendario»; cobrador → «Mismo escáner, la API distingue (recomendado)»; suspender → «Sí, suspender y reactivar (recomendado)».
+- L4 (Diego, 2026-11-29) on «cada ruta»: «Origen y destino; un abono por tramo del itinerario» — any stop pair of the catalog; one abono per tramo (two with one transfer, one if direct). The backlog AC (S2) still holds for the transfer itinerary; S2 is extended below, not replaced.
