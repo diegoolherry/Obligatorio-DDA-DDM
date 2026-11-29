@@ -127,13 +127,13 @@
         "Web",
         "Mobile"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-09-21T17:45:04-03:00",
       "startedAt": "2026-11-24T09:26:56-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-11-29T18:13:29-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "MVP-004"
       ],
@@ -143,7 +143,7 @@
         "El primer escaneo válido marca el ticket como utilizado y un segundo escaneo del mismo ticket es rechazado.",
         "Un ticket de otro tramo no se consume."
       ],
-      "evidence": "(1) PRs encadenados #134 (mockups), #135 (API) y #136 (Mobile), ramas feature/mvp-005-01-mockups, -02-api y -03-mobile; seguimiento odd/tasks/mvp-005-qr-validacion.md. Mockups antes de implementar (decisión de Diego del 2026-11-16). (2) TicketValidation 73/73, MySqlTicketValidation 27/27 en MySQL real, MobileTickets 13/13, MobileTicketValidation 22/22, typecheck OK; recorrido en iPhone con compra TEST y cámara OK; escaneo con dos celulares (2026-11-29, API main e27905d + túnel): válido, ya utilizado, tramo incorrecto sin consumir, código inexistente y ticket utilizado en «Anteriores» OK; vencido solo por pruebas automáticas. (3) Revisor: Enzo, pendiente."
+      "evidence": "(1) PRs encadenados #134 (mockups), #135 (API) y #136 (Mobile), ramas feature/mvp-005-01-mockups, -02-api y -03-mobile; seguimiento odd/tasks/mvp-005-qr-validacion.md. Mockups antes de implementar (decisión de Diego del 2026-11-16). (2) TicketValidation 73/73, MySqlTicketValidation 27/27 en MySQL real, MobileTickets 13/13, MobileTicketValidation 22/22, typecheck OK; recorrido en iPhone con compra TEST y cámara OK; escaneo con dos celulares (2026-11-29, API main e27905d + túnel): válido, ya utilizado, tramo incorrecto sin consumir, código inexistente y ticket utilizado en «Anteriores» OK; vencido solo por pruebas automáticas; evidencia en #141. (3) Revisor: Enzo; revisión cruzada fuera de GitHub, criterios confirmados por Diego el 2026-11-29."
     },
     {
       "id": "MVP-006",
