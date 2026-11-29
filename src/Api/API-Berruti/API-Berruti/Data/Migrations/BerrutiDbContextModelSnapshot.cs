@@ -649,7 +649,7 @@ namespace API_Berruti.Data.Migrations
 
                             t.HasCheckConstraint("ck_asignacion_abonos_vigencia", "vigente_hasta >= vigente_desde");
 
-                            t.HasCheckConstraint("ck_asignacion_abonos_vigente", "(vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
+                            t.HasCheckConstraint("ck_asignacion_abonos_vigente", "(vigente IS NOT NULL AND vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
                         });
                 });
 

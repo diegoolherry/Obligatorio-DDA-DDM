@@ -34,7 +34,7 @@ namespace API_Berruti.Data.Migrations
                     table.CheckConstraint("ck_asignacion_abonos_extremos", "origen_id <> destino_id");
                     table.CheckConstraint("ck_asignacion_abonos_generacion", "generacion >= 1");
                     table.CheckConstraint("ck_asignacion_abonos_vigencia", "vigente_hasta >= vigente_desde");
-                    table.CheckConstraint("ck_asignacion_abonos_vigente", "(vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
+                    table.CheckConstraint("ck_asignacion_abonos_vigente", "(vigente IS NOT NULL AND vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
                     table.ForeignKey(
                         name: "fk_asignacion_abonos_destino",
                         column: x => x.destino_id,

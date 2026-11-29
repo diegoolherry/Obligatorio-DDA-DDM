@@ -16,7 +16,7 @@ CREATE TABLE `asignacion_abonos` (
     CONSTRAINT `ck_asignacion_abonos_extremos` CHECK (origen_id <> destino_id),
     CONSTRAINT `ck_asignacion_abonos_generacion` CHECK (generacion >= 1),
     CONSTRAINT `ck_asignacion_abonos_vigencia` CHECK (vigente_hasta >= vigente_desde),
-    CONSTRAINT `ck_asignacion_abonos_vigente` CHECK ((vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)),
+    CONSTRAINT `ck_asignacion_abonos_vigente` CHECK ((vigente IS NOT NULL AND vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)),
     CONSTRAINT `fk_asignacion_abonos_destino` FOREIGN KEY (`destino_id`) REFERENCES `parada` (`parada_id`) ON DELETE RESTRICT,
     CONSTRAINT `fk_asignacion_abonos_origen` FOREIGN KEY (`origen_id`) REFERENCES `parada` (`parada_id`) ON DELETE RESTRICT,
     CONSTRAINT `fk_asignacion_abonos_pasajero` FOREIGN KEY (`pasajero_id`) REFERENCES `usuario` (`usuario_id`) ON DELETE RESTRICT
@@ -56,7 +56,7 @@ CREATE INDEX `IX_asignacion_abonos_origen_id` ON `asignacion_abonos` (`origen_id
 CREATE UNIQUE INDEX `uq_asignacion_abonos_vigente` ON `asignacion_abonos` (`pasajero_id`, `clave_itinerario`, `vigente_desde`, `vigente`);
 
 INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
-VALUES ('20261129224210_AbonosAsignacion', '10.0.11');
+VALUES ('20261129233430_AbonosAsignacion', '10.0.11');
 
 COMMIT;
 

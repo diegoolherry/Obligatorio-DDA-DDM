@@ -222,7 +222,7 @@ public class BerrutiDbContext : DbContext
             t.HasCheckConstraint("ck_asignacion_abonos_generacion", "generacion >= 1");
             t.HasCheckConstraint("ck_asignacion_abonos_extremos", "origen_id <> destino_id");
             t.HasCheckConstraint("ck_asignacion_abonos_vigente",
-                "(vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
+                "(vigente IS NOT NULL AND vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
         });
         asignacion.HasKey(a => a.Id);
         asignacion.Property(a => a.Id).HasColumnName("asignacion_id").HasMaxLength(36).ValueGeneratedNever();
