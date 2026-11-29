@@ -73,6 +73,31 @@ La suite ejecutada cubre aprobación con dos tickets (un tramo sin asiento y otr
 | Propiedad y sesión | Pasajero B no puede consultar ni conservar en UI la compra/selección en caché de A tras cerrar sesión e ingresar como B. | API/servicios tienen pruebas fake; invalidación de UI se verificó estructuralmente, no con render ni servidor integrado. |
 | Cotización cambiada | Mostrar precio actualizado, exigir nueva aceptación explícita y conservar el vencimiento original del intento. | Cliente/controlador cuentan con pruebas deterministas; el recorrido real queda pendiente. |
 
+## Suite MySQL de abonos (MVP-006, T2b)
+
+`tests/MySqlAbonos` comprueba contra MySQL real el descuento atómico de abonos del cobrador y los caminos reales de `AbonosRepository` (F-B de la verificación de T2a). Sigue el estilo de `tests/MySqlTicketValidation`: `--plan` (por defecto) no lee variables ni abre conexiones; `--prepare` y `--run` exigen `--allow-test-db-writes`; la conexión debe ser la pareja exacta de `PurchaseTests` (`berruticomprastests`, usuario no-root `berruti_purchase_test`, loopback:3306) y el arranque verifica `DATABASE()` y `CURRENT_USER()` antes de escribir. **No se ejecutó todavía**: hasta que alguien la corra con autorización, la evidencia contra MySQL real de abonos está pendiente.
+
+Qué usa: solo `BERUTI_MYSQL_PURCHASE_TEST_CONNECTION` y `DemoSeed__Contrasena` (para las cuentas de prueba). No necesita los identificadores de servicio de `MySqlPurchase`: crea sus propias paradas, tramos, servicios y cuentas con sufijos únicos. Las filas se conservan; no hay limpieza y no hay que repetirla para validar otra corrida (cada corrida usa filas nuevas).
+
+1. **Base.** Con una base `berruticomprastests` **nueva y vacía** (provisión DBA previa, como en la sección anterior), `tests/MySqlPurchase --prepare --allow-test-db-writes` aplica todas las migraciones, incluida `AbonosAsignacion`, y deja las cuentas y los contadores. La base ya usada en la corrida del 2026-11-25 se preparó antes de esa migración: sobre ella, el paso 2 aplica la única migración pendiente.
+2. **Solo si falta `AbonosAsignacion`:** `--prepare` aplica esa única migración pendiente; rehúsa si no hay migraciones aplicadas (hay que preparar la base con `MySqlPurchase`) o si hay otra pendiente.
+3. **Corrida.** Con las dos variables configuradas en el proceso (sin pegar valores en comandos, documentos ni chat):
+
+```powershell
+dotnet run --no-restore --project tests/MySqlAbonos/MySqlAbonos.csproj -- --plan
+dotnet run --no-restore --project tests/MySqlAbonos/MySqlAbonos.csproj -- --prepare --allow-test-db-writes
+dotnet run --no-restore --project tests/MySqlAbonos/MySqlAbonos.csproj -- --run --allow-test-db-writes
+```
+
+Qué comprueba `--run` (sale con código 0 si todo pasa, 1 ante el primer fallo y 2 si falta el opt-in):
+
+- **Descuento atómico.** Un escaneo válido descuenta una unidad solo de ese abono (también en el sentido contrario del tramo); tramo incorrecto, código inexistente, mayúsculas distintas y cobrador no asignado no cambian saldos; suspendido (y reactivado), mes pasado, mes futuro, conjunto reemplazado y agotado se rechazan sin cambios.
+- **(a) Concurrencia sobre una unidad.** Cinco rondas de ocho escaneos simultáneos sobre un abono con una unidad: exactamente un `valido`, siete `sinSaldo`, saldo final 0.
+- **(b) Concurrencia con saldo k.** Ocho escaneos con saldo 3 y doce con saldo 7: exactamente k `valido`, cada uno con su saldo restante distinto, saldo final 0; dos abonos del mismo conjunto escaneados a la vez consumen cada uno solo lo suyo; escaneos simultáneos con una suspensión dejan lo descontado igual al número de `valido`.
+- **(c) F-B, `AbonosRepository`.** Ocho asignaciones simultáneas del mismo pasajero, itinerario y mes guardan un único conjunto con sus dos abonos y sin huérfanos (también rechaza el sentido contrario); ocho renovaciones simultáneas del mismo conjunto: gana una y queda un único vigente; renovar un conjunto suspendido o hacia un mes ya ocupado no cambia nada; filas afectadas de la suspensión (una al suspender, idempotente al repetir, cero si el conjunto fue reemplazado o no existe); filtro de rol `Pasajero` y lectura de vigentes; `CHECK` de la base (`iniciales` 61 y 0, `saldo` −1 y mayor que `iniciales` rechazados con el error 3819; un decremento incondicional de un abono vacío rechazado; vigencia invertida y `vigente` incoherente) y único de QR (1062). Los `CHECK` exigen MySQL ≥ 8.0.16; en una versión anterior esta suite falla en vez de aceptar el esquema sin comprobarlo.
+
+Un bloqueo o interbloqueo de MySQL (1205/1213) en las asignaciones o renovaciones simultáneas se acepta como perdedor (nunca como escritura parcial); el descuento de abonos no lo tolera: ante un error de MySQL la suite falla.
+
 ## Comprobaciones SQL posteriores de solo lectura
 
 Ejecuta estas consultas únicamente con autorización de lectura al fixture y reemplaza `<IC>` y `<PG>` por identificadores observados. No selecciones ni copies `qr_opaco`; informa solo cantidades/identificadores de ticket. La suite ya se ejecutó; estas consultas son una comprobación posterior opcional, no autorizan cambios ni una nueva corrida. Las cantidades de una DB con datos retenidos no son un nuevo resultado limpio de suite.

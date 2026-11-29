@@ -19,12 +19,15 @@ public sealed class TicketsService : ITicketsService
     private const int LongitudMaximaQr = 128;
 
     private readonly ITicketsRepository _repositorio;
+    // MVP-006: opcional para no cambiar a quien solo valida tickets; con él, un código que no es de ticket se busca entre los abonos.
+    private readonly IAbonosValidacionRepository? _abonos;
     private readonly TimeProvider _reloj;
     private readonly TimeZoneInfo _zona;
 
-    public TicketsService(ITicketsRepository repositorio, TimeProvider reloj, ParametrosUbicacion parametros)
+    public TicketsService(ITicketsRepository repositorio, TimeProvider reloj, ParametrosUbicacion parametros, IAbonosValidacionRepository? abonos = null)
     {
         _repositorio = repositorio;
+        _abonos = abonos;
         _reloj = reloj;
         _zona = parametros.ZonaHoraria;
     }
@@ -81,7 +84,12 @@ public sealed class TicketsService : ITicketsService
         }
 
         // Prioridad de los rechazos: otro tramo, ya utilizado, vencido (el tramo ajeno manda aunque el ticket esté usado).
-        if (registro is null) return new ResultadoValidacionTicketDto { Resultado = ResultadoValidacion.CodigoInexistente };
+        if (registro is null)
+        {
+            // MVP-006: no es un ticket; el mismo escáner puede traer un abono. Sin repositorio de abonos o sin abono: inexistente.
+            var abono = _abonos is null ? null : await ValidarAbonoAsync(qr, servicioId, hoy, cancellationToken);
+            return abono ?? new ResultadoValidacionTicketDto { Resultado = ResultadoValidacion.CodigoInexistente };
+        }
         if (!string.Equals(registro.ServicioId, servicioId, StringComparison.OrdinalIgnoreCase))
             return new ResultadoValidacionTicketDto { Resultado = ResultadoValidacion.TramoIncorrecto, Ticket = Describir(registro) };
         if (registro.UsadoUtc is not null)
@@ -91,6 +99,61 @@ public sealed class TicketsService : ITicketsService
         // Sin uso, del tramo y vigente, pero el UPDATE no lo consumió: estado imposible; nunca se informa éxito.
         throw new InvalidOperationException("El ticket cumple las condiciones pero no se consumió.");
     }
+
+    // MVP-006 T2b. Nulo si el código no es de un abono. El descuento es la única decisión: una sentencia condicional que
+    // exige saldo > 0, conjunto vigente y sin suspender, día dentro del mes y el par de paradas del tramo elegido (en
+    // cualquier sentido, RN-13). Solo si no afecta ninguna fila se lee el abono para informar el motivo.
+    private async Task<ResultadoValidacionTicketDto?> ValidarAbonoAsync(string qr, string servicioId, DateTime hoy, CancellationToken cancellationToken)
+    {
+        var tramo = await _abonos!.BuscarParDelServicioAsync(servicioId, cancellationToken);
+        // Dos vueltas como máximo: si el descuento falla pero la lectura ya no encuentra motivo, el estado cambió entre las
+        // dos sentencias (por ejemplo, se reactivó el conjunto) y se vuelve a intentar una vez.
+        for (var intento = 0; intento < 2; intento++)
+        {
+            if (tramo is not null)
+            {
+                var descontado = await _abonos.DescontarAsync(qr, tramo, hoy, cancellationToken);
+                if (descontado is not null) return RespuestaAbono(ResultadoValidacionAbono.Valido, descontado);
+            }
+            var registro = await _abonos.BuscarPorQrAsync(qr, cancellationToken);
+            if (registro is null) return null;
+            var rechazo = MotivoDeRechazo(registro, tramo, hoy);
+            if (rechazo is not null) return RespuestaAbono(rechazo.Value, registro);
+        }
+        // Cumple todo y aun así no se descontó dos veces: estado imposible; nunca se informa éxito.
+        throw new InvalidOperationException("El abono cumple las condiciones pero no se descontó.");
+    }
+
+    // Prioridad: otro tramo > vencido (mes terminado, aún sin comenzar o conjunto reemplazado) > suspendido > sin saldo
+    // (el orden de EstadosAbono; el tramo ajeno manda primero, como en los tickets).
+    private static ResultadoValidacionAbono? MotivoDeRechazo(AbonoRegistroValidacion abono, ParDeTramo? tramo, DateTime hoy)
+    {
+        var mismoPar = tramo is not null
+            && ((abono.ExtremoAId == tramo.OrigenId && abono.ExtremoBId == tramo.DestinoId)
+                || (abono.ExtremoAId == tramo.DestinoId && abono.ExtremoBId == tramo.OrigenId));
+        if (!mismoPar) return ResultadoValidacionAbono.TramoIncorrecto;
+        if (!abono.Vigente || hoy.Date < abono.VigenteDesde.Date || hoy.Date > abono.VigenteHasta.Date) return ResultadoValidacionAbono.Vencido;
+        if (abono.Suspendida) return ResultadoValidacionAbono.Suspendido;
+        if (abono.Saldo <= 0) return ResultadoValidacionAbono.SinSaldo;
+        return null;
+    }
+
+    private static ResultadoValidacionTicketDto RespuestaAbono(ResultadoValidacionAbono resultado, AbonoRegistroValidacion abono) => new()
+    {
+        Tipo = TipoCodigoValidado.Abono,
+        Abono = new AbonoValidadoDto
+        {
+            Resultado = resultado,
+            AbonoId = abono.AbonoId,
+            Orden = abono.Orden,
+            OrigenNombre = abono.ExtremoANombre,
+            DestinoNombre = abono.ExtremoBNombre,
+            Iniciales = abono.Iniciales,
+            Saldo = abono.Saldo,
+            VigenteDesde = DateOnly.FromDateTime(abono.VigenteDesde),
+            VigenteHasta = DateOnly.FromDateTime(abono.VigenteHasta)
+        }
+    };
 
     // Día actual en Uruguay a las 00:00 (kind sin especificar: igual que Servicio.Salida).
     private DateTime HoyLocal() =>

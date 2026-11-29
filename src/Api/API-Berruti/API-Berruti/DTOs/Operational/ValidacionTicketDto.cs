@@ -36,11 +36,49 @@ public sealed class TicketValidadoDto
     public DateTime Llegada { get; set; }
 }
 
+// MVP-006: qué tipo de código era. «ticket» también cuando el código no existe (el cobrador no puede saberlo).
+public enum TipoCodigoValidado
+{
+    Ticket,
+    Abono
+}
+
+// Resultado de un abono: sinSaldo (agotado), suspendido y vencido (fuera del mes, aún sin comenzar o reemplazado por una renovación).
+public enum ResultadoValidacionAbono
+{
+    Valido,
+    SinSaldo,
+    Vencido,
+    Suspendido,
+    TramoIncorrecto
+}
+
+// Datos del abono escaneado; sin QR, pasajero ni IDs de usuario. Origen y destino son el par de paradas del abono
+// (sentido de la asignación; sirve en ambos sentidos, RN-13). Con «valido», Saldo ya descuenta este escaneo («17 de 20»).
+public sealed class AbonoValidadoDto
+{
+    public ResultadoValidacionAbono Resultado { get; set; }
+    public string AbonoId { get; set; } = string.Empty;
+    public int Orden { get; set; }
+    public string OrigenNombre { get; set; } = string.Empty;
+    public string DestinoNombre { get; set; } = string.Empty;
+    public int Iniciales { get; set; }
+    public int Saldo { get; set; }
+    // Mes calendario del abono, fechas locales de Uruguay.
+    public DateOnly VigenteDesde { get; set; }
+    public DateOnly VigenteHasta { get; set; }
+}
+
 public sealed class ResultadoValidacionTicketDto
 {
-    public ResultadoValidacion Resultado { get; set; }
-    // Nulo solo con «codigoInexistente».
+    // «ticket» (o código inexistente) o «abono». Aditivo: los campos de ticket no cambian.
+    public TipoCodigoValidado Tipo { get; set; } = TipoCodigoValidado.Ticket;
+    // Con «ticket»: siempre presente. Con «abono»: nulo; el resultado va en Abono.Resultado.
+    public ResultadoValidacion? Resultado { get; set; }
+    // Nulo con «codigoInexistente» y con «abono».
     public TicketValidadoDto? Ticket { get; set; }
-    // «valido»: hora UTC en que se consumió. «yaUtilizado»: hora UTC del primer uso. Nulo en los demás.
+    // «valido»: hora UTC en que se consumió. «yaUtilizado»: hora UTC del primer uso. Nulo en los demás y con «abono».
     public DateTime? UsadoUtc { get; set; }
+    // Solo con tipo «abono».
+    public AbonoValidadoDto? Abono { get; set; }
 }
