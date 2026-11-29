@@ -1,0 +1,111 @@
+using System.Linq.Expressions;
+using API_Berruti.Data;
+using API_Berruti.Models.Authentication;
+using API_Berruti.Models.Operational;
+using Microsoft.EntityFrameworkCore;
+
+namespace API_Berruti.Repositories.Operational;
+
+public sealed class AbonosRepository(BerrutiDbContext contexto) : IAbonosRepository
+{
+    public Task<PasajeroAbonos?> BuscarPasajeroPorCorreoAsync(string correo, CancellationToken cancellationToken = default) =>
+        BuscarPasajeroAsync(cuenta => cuenta.Correo == correo, cancellationToken);
+
+    public Task<PasajeroAbonos?> BuscarPasajeroPorIdentificadorPublicoAsync(string identificadorPublico, CancellationToken cancellationToken = default) =>
+        BuscarPasajeroAsync(cuenta => cuenta.IdentificadorPublico == identificadorPublico, cancellationToken);
+
+    private Task<PasajeroAbonos?> BuscarPasajeroAsync(Expression<Func<Usuario, bool>> filtro, CancellationToken cancellationToken) =>
+        (from cuenta in contexto.Usuarios.AsNoTracking().Where(filtro)
+         join membresia in contexto.UsuariosRoles.AsNoTracking() on cuenta.Identificador equals membresia.UsuarioId
+         join rol in contexto.Roles.AsNoTracking() on membresia.RolId equals rol.Identificador
+         where cuenta.Activo && rol.Nombre == "Pasajero"
+         select new PasajeroAbonos(cuenta.Identificador, cuenta.Correo))
+        .Cast<PasajeroAbonos?>().FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<Dictionary<string, string>> NombresDeParadasAsync(IEnumerable<string> paradaIds, CancellationToken cancellationToken = default)
+    {
+        var ids = paradaIds.Distinct(StringComparer.Ordinal).ToList();
+        return await contexto.Paradas.AsNoTracking().Where(p => ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => p.Nombre, StringComparer.Ordinal, cancellationToken);
+    }
+
+    public Task<AsignacionAbonos?> BuscarVigenteAsync(string pasajeroId, string claveItinerario, DateTime primerDiaDelMes, CancellationToken cancellationToken = default) =>
+        contexto.AsignacionesAbonos.AsNoTracking()
+            .Where(a => a.PasajeroId == pasajeroId && a.ClaveItinerario == claveItinerario && a.VigenteDesde == primerDiaDelMes && a.ReemplazadaUtc == null)
+            .FirstOrDefaultAsync(cancellationToken);
+
+    public async Task<AsignacionAbonosRegistro?> BuscarAsignacionAsync(string asignacionId, CancellationToken cancellationToken = default)
+    {
+        var asignacion = await contexto.AsignacionesAbonos.AsNoTracking().SingleOrDefaultAsync(a => a.Id == asignacionId, cancellationToken);
+        if (asignacion is null) return null;
+        var correo = await contexto.Usuarios.AsNoTracking().Where(u => u.Identificador == asignacion.PasajeroId)
+            .Select(u => u.Correo).SingleAsync(cancellationToken);
+        var abonos = await contexto.Abonos.AsNoTracking().Where(a => a.AsignacionId == asignacionId).OrderBy(a => a.Orden).ToListAsync(cancellationToken);
+        return new AsignacionAbonosRegistro(asignacion, correo, abonos);
+    }
+
+    public async Task<IReadOnlyList<AsignacionAbonosRegistro>> ListarVigentesDePasajeroAsync(PasajeroAbonos pasajero, CancellationToken cancellationToken = default)
+    {
+        var asignaciones = await contexto.AsignacionesAbonos.AsNoTracking()
+            .Where(a => a.PasajeroId == pasajero.Id && a.ReemplazadaUtc == null).ToListAsync(cancellationToken);
+        var ids = asignaciones.Select(a => a.Id).ToList();
+        var abonos = await contexto.Abonos.AsNoTracking().Where(a => ids.Contains(a.AsignacionId)).OrderBy(a => a.Orden).ToListAsync(cancellationToken);
+        return asignaciones
+            .Select(a => new AsignacionAbonosRegistro(a, pasajero.Correo, abonos.Where(b => b.AsignacionId == a.Id).ToList()))
+            .ToList();
+    }
+
+    // Un solo SaveChanges: el conjunto y sus abonos se guardan en una transacción o no se guarda nada.
+    public async Task<bool> CrearAsync(AsignacionAbonos asignacion, IReadOnlyList<Abono> abonos, CancellationToken cancellationToken = default)
+    {
+        contexto.AsignacionesAbonos.Add(asignacion);
+        contexto.Abonos.AddRange(abonos);
+        try
+        {
+            await contexto.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            contexto.ChangeTracker.Clear();
+            if (await ExisteGeneracionAsync(asignacion, cancellationToken)) return false;
+            throw;
+        }
+    }
+
+    public async Task<bool> ReemplazarAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos, DateTime ahoraUtc, CancellationToken cancellationToken = default)
+    {
+        await using var transaccion = await contexto.Database.BeginTransactionAsync(cancellationToken);
+        // Condicional: de dos renovaciones simultáneas solo una encuentra el conjunto todavía vigente.
+        var filas = await contexto.AsignacionesAbonos.Where(a => a.Id == asignacionId && a.ReemplazadaUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ReemplazadaUtc, (DateTime?)ahoraUtc), cancellationToken);
+        if (filas != 1)
+        {
+            await transaccion.RollbackAsync(cancellationToken);
+            return false;
+        }
+        contexto.AsignacionesAbonos.Add(nueva);
+        contexto.Abonos.AddRange(abonos);
+        try
+        {
+            await contexto.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException)
+        {
+            contexto.ChangeTracker.Clear();
+            await transaccion.RollbackAsync(cancellationToken);
+            if (await ExisteGeneracionAsync(nueva, cancellationToken)) return false;
+            throw;
+        }
+    }
+
+    public async Task EstablecerSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken = default) =>
+        await contexto.AsignacionesAbonos.Where(a => a.Id == asignacionId && a.ReemplazadaUtc == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Suspendida, suspendida), cancellationToken);
+
+    private Task<bool> ExisteGeneracionAsync(AsignacionAbonos a, CancellationToken cancellationToken) =>
+        contexto.AsignacionesAbonos.AsNoTracking().AnyAsync(x => x.PasajeroId == a.PasajeroId && x.ClaveItinerario == a.ClaveItinerario
+            && x.VigenteDesde == a.VigenteDesde && x.Generacion == a.Generacion, cancellationToken);
+}

@@ -35,6 +35,8 @@ public class BerrutiDbContext : DbContext
     public DbSet<HoraSalida> HorasSalida => Set<HoraSalida>();
     public DbSet<Feriado> Feriados => Set<Feriado>();
     public DbSet<ExcepcionCalendario> ExcepcionesCalendario => Set<ExcepcionCalendario>();
+    public DbSet<AsignacionAbonos> AsignacionesAbonos => Set<AsignacionAbonos>();
+    public DbSet<Abono> Abonos => Set<Abono>();
 
     // Mismas restricciones que el esquema aprobado en scripts/database/create-auth-demo.sql.
     private const string Ascii = "ascii_bin";
@@ -207,6 +209,69 @@ public class BerrutiDbContext : DbContext
         posicion.HasIndex(p => new { p.ServicioId, p.RecibidaUtc }).HasDatabaseName("ix_posicion_servicio_recibida");
 
         ConfigurarCatalogo(modelo);
+        ConfigurarAbonos(modelo);
+    }
+
+    // MVP-006: conjuntos de abonos y abonos. Ver docs/explanation/data-model.md (asignacion_abonos, abono).
+    private static void ConfigurarAbonos(ModelBuilder modelo)
+    {
+        var asignacion = modelo.Entity<AsignacionAbonos>();
+        asignacion.ToTable("asignacion_abonos", t =>
+        {
+            t.HasCheckConstraint("ck_asignacion_abonos_vigencia", "vigente_hasta >= vigente_desde");
+            t.HasCheckConstraint("ck_asignacion_abonos_generacion", "generacion >= 1");
+            t.HasCheckConstraint("ck_asignacion_abonos_extremos", "origen_id <> destino_id");
+        });
+        asignacion.HasKey(a => a.Id);
+        asignacion.Property(a => a.Id).HasColumnName("asignacion_id").HasMaxLength(36).ValueGeneratedNever();
+        asignacion.Property(a => a.PasajeroId).HasColumnName("pasajero_id").HasMaxLength(8)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        asignacion.Property(a => a.OrigenId).HasColumnName("origen_id").HasMaxLength(36).IsRequired();
+        asignacion.Property(a => a.DestinoId).HasColumnName("destino_id").HasMaxLength(36).IsRequired();
+        asignacion.Property(a => a.ClaveItinerario).HasColumnName("clave_itinerario").HasMaxLength(120)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        asignacion.Property(a => a.VigenteDesde).HasColumnName("vigente_desde").HasColumnType("date").IsRequired();
+        asignacion.Property(a => a.VigenteHasta).HasColumnName("vigente_hasta").HasColumnType("date").IsRequired();
+        asignacion.Property(a => a.Generacion).HasColumnName("generacion").IsRequired();
+        asignacion.Property(a => a.Suspendida).HasColumnName("suspendida").IsRequired();
+        ConfigurarUtc(asignacion.Property(a => a.CreadoUtc).HasColumnName("creado_utc").HasColumnType("datetime(6)").IsRequired());
+        ConfigurarUtcNullable(asignacion.Property(a => a.ReemplazadaUtc).HasColumnName("reemplazada_utc").HasColumnType("datetime(6)"));
+        asignacion.HasOne<Usuario>().WithMany().HasForeignKey(a => a.PasajeroId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_asignacion_abonos_pasajero");
+        asignacion.HasOne<Parada>().WithMany().HasForeignKey(a => a.OrigenId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_asignacion_abonos_origen");
+        asignacion.HasOne<Parada>().WithMany().HasForeignKey(a => a.DestinoId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_asignacion_abonos_destino");
+        // Una sola asignación inicial por pasajero + itinerario + mes (generación 1); cada renovación usa la siguiente.
+        asignacion.HasIndex(a => new { a.PasajeroId, a.ClaveItinerario, a.VigenteDesde, a.Generacion }).IsUnique()
+            .HasDatabaseName("uq_asignacion_abonos_generacion");
+
+        var abono = modelo.Entity<Abono>();
+        abono.ToTable("abono", t =>
+        {
+            t.HasCheckConstraint("ck_abono_orden", "orden >= 1");
+            t.HasCheckConstraint("ck_abono_extremos", "extremo_a_id <> extremo_b_id");
+            t.HasCheckConstraint("ck_abono_iniciales", "iniciales >= 1");
+            t.HasCheckConstraint("ck_abono_saldo", "saldo >= 0 AND saldo <= iniciales");
+        });
+        abono.HasKey(a => a.Id);
+        abono.Property(a => a.Id).HasColumnName("abono_id").HasMaxLength(36).ValueGeneratedNever();
+        abono.Property(a => a.AsignacionId).HasColumnName("asignacion_id").HasMaxLength(36).IsRequired();
+        abono.Property(a => a.Orden).HasColumnName("orden").IsRequired();
+        abono.Property(a => a.ExtremoAId).HasColumnName("extremo_a_id").HasMaxLength(36).IsRequired();
+        abono.Property(a => a.ExtremoBId).HasColumnName("extremo_b_id").HasMaxLength(36).IsRequired();
+        abono.Property(a => a.Iniciales).HasColumnName("iniciales").IsRequired();
+        abono.Property(a => a.Saldo).HasColumnName("saldo").IsRequired();
+        abono.Property(a => a.QrOpaco).HasColumnName("qr_opaco").HasMaxLength(128)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        abono.HasOne<AsignacionAbonos>().WithMany().HasForeignKey(a => a.AsignacionId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_abono_asignacion");
+        abono.HasOne<Parada>().WithMany().HasForeignKey(a => a.ExtremoAId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_abono_extremo_a");
+        abono.HasOne<Parada>().WithMany().HasForeignKey(a => a.ExtremoBId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_abono_extremo_b");
+        abono.HasIndex(a => new { a.AsignacionId, a.Orden }).IsUnique().HasDatabaseName("uq_abono_asignacion_orden");
+        abono.HasIndex(a => a.QrOpaco).IsUnique().HasDatabaseName("uq_abono_qr_opaco");
     }
 
     // FIN-001: catálogo de rutas dirigidas y calendarios transcripto del horario publicado.

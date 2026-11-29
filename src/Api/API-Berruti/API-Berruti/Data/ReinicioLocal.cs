@@ -3,6 +3,7 @@ using API_Berruti.DTOs.Authentication;
 using API_Berruti.Models.Authentication;
 using API_Berruti.Models.Location;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Services.Operational;
 using Microsoft.EntityFrameworkCore;
 
 namespace API_Berruti.Data;
@@ -46,11 +47,13 @@ public static class ReinicioLocal
 
         var cuentas = alcance.ServiceProvider.GetRequiredService<ICuentasRepository>();
         var cobradores = new List<string>();
+        string? pasajeroDemoId = null;
         foreach (var (correo, rolIngreso) in CuentasDemo)
         {
             var rol = await cuentas.CrearRolAsync(rolIngreso);
             var usuario = await cuentas.CrearUsuarioAsync(correo, contrasena!, rol.Identificador);
             if (rolIngreso == RolIngreso.Cobrador) cobradores.Add(usuario.Identificador);
+            if (rolIngreso == RolIngreso.Pasajero) pasajeroDemoId = usuario.Identificador;
             Console.WriteLine($"Reinicio local: cuenta {correo} ({rolIngreso}).");
         }
 
@@ -68,6 +71,14 @@ public static class ReinicioLocal
         contexto.AsignacionesCobrador.AddRange(cobradores.SelectMany(usuarioId =>
             escenario.Servicios.Select(s => new AsignacionCobrador { UsuarioId = usuarioId, ServicioId = s.Id })));
         await contexto.SaveChangesAsync();
+        // MVP-006: el pasajero demo tiene un conjunto de 20 unidades por tramo (Ombúes → Colonia, un transbordo) en el mes en curso.
+        var (conjuntoDemo, abonosDemo) = FabricaAbonos.Construir(pasajeroDemoId!,
+            escenario.Tramos.Select(t => (t.OrigenId, t.DestinoId)).ToList(),
+            new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), 20, 1, DateTime.UtcNow);
+        contexto.AsignacionesAbonos.Add(conjuntoDemo);
+        contexto.Abonos.AddRange(abonosDemo);
+        await contexto.SaveChangesAsync();
+        Console.WriteLine($"Reinicio local: abonos demo del pasajero ({abonosDemo.Count} abonos de 20 unidades, mes {conjuntoDemo.VigenteDesde:yyyy-MM}).");
         Console.WriteLine($"Reinicio local: escenario operativo {fecha:yyyy-MM-dd} ({escenario.Paradas.Count} paradas, {escenario.Tramos.Count} tramos, {escenario.Salidas.Count} salidas, {escenario.AsientosSalida.Count} asientos de salida, {escenario.Servicios.Count} servicios, {escenario.Tarifas.Count} tarifas, {cobradores.Count * escenario.Servicios.Count} asignaciones de cobrador).");
         // FIN-001: catálogo transcripto del horario publicado. Reutiliza las paradas del escenario por nombre.
         var catalogo = HorariosPublicados.Construir(HorariosPublicados.LeerRecurso(), escenario.Paradas);
