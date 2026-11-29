@@ -17,7 +17,7 @@ High-risk units for later slices: atomic one-unit discount without negative bala
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 Mockups in `design/fin-010`: passenger «Mis abonos» (Mobile and Blazor), abono QR detail, admin assign/renew, collector abono results (válido with remaining balance, sin saldo, vencido, suspendido) + README | S1, S3, S5, S6 | pending | — |
+| T1 Mockups in `design/fin-010`: passenger «Mis abonos» (Mobile and Blazor), abono QR detail, admin assign/renew, collector abono results (válido with remaining balance, sin saldo, vencido, suspendido) + README | S1, S3, S5, S6 | two parallel gentle-ai-worker: Mobile M28–M40 (`scripts/m4.js`, refine 13/13 no fixes, lint no contrast issues; saldo bar width fixed 295→311, M28 rechecked), Web W10–W16 in `design/fin-010-03` (refine 7/7, lint 28 style warnings, no contrast); parent viewed M28, M38, W11. Open questions: fin-010 README 7, fin-010-03 README 9–14. Slice boundary: mockups PR ends here (.op files are generated, large diff) | e8dc49a, 9816666 |
 | T2 API: abono model/state, assign or renew a related pair, passenger query, collector validation with atomic one-unit discount, migration + SQL script, tests, docs/reference/api.md | S2–S6 | pending (item 4, item 1) | — |
 | T3 Web (Blazor): admin assign/renew and passenger «Mis abonos» with QR | S2, S3, S6 | pending | — |
 | T4 Mobile: passenger «Mis abonos» with QR; collector validates abonos in «Validar» | S3–S6 | pending | — |
