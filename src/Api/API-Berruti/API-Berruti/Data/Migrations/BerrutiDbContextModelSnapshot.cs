@@ -539,7 +539,7 @@ namespace API_Berruti.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_abono_extremos", "extremo_a_id <> extremo_b_id");
 
-                            t.HasCheckConstraint("ck_abono_iniciales", "iniciales >= 1");
+                            t.HasCheckConstraint("ck_abono_iniciales", "iniciales >= 1 AND iniciales <= 60");
 
                             t.HasCheckConstraint("ck_abono_orden", "orden >= 1");
 
@@ -619,6 +619,10 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnType("tinyint(1)")
                         .HasColumnName("suspendida");
 
+                    b.Property<bool?>("Vigente")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("vigente");
+
                     b.Property<DateTime>("VigenteDesde")
                         .HasColumnType("date")
                         .HasColumnName("vigente_desde");
@@ -633,9 +637,9 @@ namespace API_Berruti.Data.Migrations
 
                     b.HasIndex("OrigenId");
 
-                    b.HasIndex("PasajeroId", "ClaveItinerario", "VigenteDesde", "Generacion")
+                    b.HasIndex("PasajeroId", "ClaveItinerario", "VigenteDesde", "Vigente")
                         .IsUnique()
-                        .HasDatabaseName("uq_asignacion_abonos_generacion");
+                        .HasDatabaseName("uq_asignacion_abonos_vigente");
 
                     b.ToTable("asignacion_abonos", null, t =>
                         {
@@ -644,6 +648,8 @@ namespace API_Berruti.Data.Migrations
                             t.HasCheckConstraint("ck_asignacion_abonos_generacion", "generacion >= 1");
 
                             t.HasCheckConstraint("ck_asignacion_abonos_vigencia", "vigente_hasta >= vigente_desde");
+
+                            t.HasCheckConstraint("ck_asignacion_abonos_vigente", "(vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
                         });
                 });
 

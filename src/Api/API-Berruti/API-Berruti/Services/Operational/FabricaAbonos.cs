@@ -9,9 +9,24 @@ public static class FabricaAbonos
 {
     public const char SeparadorClave = '|';
 
-    // Paradas del itinerario en orden: origen, [transbordo,] destino.
-    public static string Clave(IReadOnlyList<(string ExtremoA, string ExtremoB)> pares) =>
-        string.Join(SeparadorClave, pares.Select(p => p.ExtremoA).Append(pares[^1].ExtremoB));
+    // Identidad del itinerario: sus paradas en orden (origen, [transbordo,] destino) o en el orden inverso, la que sea
+    // menor. El sentido no cambia el itinerario (el par de paradas habilita ambos sentidos, RN-13): ida y vuelta
+    // comparten clave.
+    public static string Clave(IReadOnlyList<(string ExtremoA, string ExtremoB)> pares)
+    {
+        var paradas = pares.Select(p => p.ExtremoA).Append(pares[^1].ExtremoB).ToList();
+        var directa = string.Join(SeparadorClave, paradas);
+        paradas.Reverse();
+        var inversa = string.Join(SeparadorClave, paradas);
+        return string.CompareOrdinal(directa, inversa) <= 0 ? directa : inversa;
+    }
+
+    // Primer día del mes en curso en la zona horaria dada (la académica de Uruguay), no en la de la máquina ni en UTC.
+    public static DateTime PrimerDiaDelMes(DateTime ahoraUtc, TimeZoneInfo zona)
+    {
+        var local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(ahoraUtc, DateTimeKind.Utc), zona);
+        return new DateTime(local.Year, local.Month, 1);
+    }
 
     public static (AsignacionAbonos Asignacion, List<Abono> Abonos) Construir(
         string pasajeroId,

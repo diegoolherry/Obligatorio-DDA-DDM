@@ -61,6 +61,7 @@ var parametros = new ParametrosUbicacion { ZonaHoraria = zona };
 
 const string Ombues = "parada-ombues", Radial = "parada-radial", Colonia = "parada-colonia", Lejana = "parada-sin-servicio";
 const string T1 = "tramo-ombues-radial", T2 = "tramo-radial-colonia", T3 = "tramo-ombues-colonia-directo";
+const string R1 = "tramo-radial-ombues", R2 = "tramo-colonia-radial", R3 = "tramo-colonia-ombues-directo";
 const string CorreoPasajero1 = "pasajero1@example.test", CorreoPasajero2 = "pasajero2@example.test", CorreoCobrador = "cobrador@example.test";
 const string Publico1 = "pasajero-publico-1", Publico2 = "pasajero-publico-2", PublicoCobrador = "cobrador-publico-1";
 
@@ -83,9 +84,18 @@ FakeBusquedaItinerarios NuevaBusqueda() => new(
     // Ombúes→Radial 08:00–08:30, Radial→Colonia 08:45–10:00 (transbordo de 15 min), Ombúes→Colonia directo 09:00–11:00.
     plantillas: [(T1, new TimeSpan(8, 0, 0), TimeSpan.FromMinutes(30)), (T2, new TimeSpan(8, 45, 0), TimeSpan.FromMinutes(75)), (T3, new TimeSpan(9, 0, 0), TimeSpan.FromHours(2))]);
 
+// Con los tramos de vuelta (mismas paradas, sentido contrario) para probar que el sentido no cambia el itinerario.
+FakeBusquedaItinerarios BusquedaConReversos() => new(
+    paradas: [(Ombues, "Ombúes"), (Radial, "Radial de Conchillas"), (Colonia, "Colonia"), (Lejana, "Sin servicio")],
+    tramos: [(T1, Ombues, Radial), (T2, Radial, Colonia), (T3, Ombues, Colonia), (R1, Radial, Ombues), (R2, Colonia, Radial), (R3, Colonia, Ombues)],
+    plantillas: [(T1, new TimeSpan(8, 0, 0), TimeSpan.FromMinutes(30)), (T2, new TimeSpan(8, 45, 0), TimeSpan.FromMinutes(75)), (T3, new TimeSpan(9, 0, 0), TimeSpan.FromHours(2)),
+        (R2, new TimeSpan(8, 0, 0), TimeSpan.FromMinutes(75)), (R1, new TimeSpan(9, 30, 0), TimeSpan.FromMinutes(30)), (R3, new TimeSpan(9, 0, 0), TimeSpan.FromHours(2))]);
+
 AsignarAbonosRequestDto Pedido(string correo = CorreoPasajero1, string origen = Ombues, string destino = Colonia,
     string[]? tramos = null, string mes = "2026-12", int unidades = 20) =>
     new() { CorreoPasajero = correo, OrigenId = origen, DestinoId = destino, TramoIds = (tramos ?? [T1, T2]).ToList(), Mes = mes, Unidades = unidades };
+
+RenovarAbonosRequestDto Renov(int unidades, string mes = "2026-12") => new() { Mes = mes, Unidades = unidades };
 
 // Rechazo: el tipo de excepción esperado y la base idéntica a la de antes.
 async Task<bool> Rechaza<TExcepcion>(FakeAbonosRepository repo, Func<Task> accion) where TExcepcion : Exception
@@ -100,7 +110,7 @@ await Caso("opciones", async () =>
 {
     var busqueda = NuevaBusqueda();
     var servicio = NuevoServicio(NuevoRepo(), new RelojPrueba(ahora), busqueda);
-    var opciones = await servicio.ListarOpcionesAsync(Ombues, Colonia);
+    var opciones = await servicio.ListarOpcionesAsync(Ombues, Colonia, "2026-12");
     Verificar(opciones.Count == 2, "opciones: Ombúes→Colonia ofrece el directo y el de un transbordo");
     Verificar(opciones[0].Tramos.Select(t => t.TramoId).SequenceEqual([T3]) && opciones[0].Transbordo is null,
         "opciones: primero el directo (un tramo, sin transbordo)");
@@ -114,16 +124,16 @@ await Caso("opciones", async () =>
         "opciones: cada tramo trae su par de paradas con nombre");
     Verificar(busqueda.ConsultasDeServicios > 0, "opciones: sale de la búsqueda de itinerarios existente (consulta servicios y tarifas)");
 
-    var directo = await servicio.ListarOpcionesAsync(Ombues, Radial);
+    var directo = await servicio.ListarOpcionesAsync(Ombues, Radial, "2026-12");
     Verificar(directo.Count == 1 && directo[0].Tramos.Count == 1, "opciones: un par directo ofrece un único itinerario de un tramo");
 
-    var sinItinerario = await Capturar(() => servicio.ListarOpcionesAsync(Colonia, Ombues));
+    var sinItinerario = await Capturar(() => servicio.ListarOpcionesAsync(Colonia, Ombues, "2026-12"));
     Verificar(sinItinerario is KeyNotFoundException, "opciones: sin itinerario entre las paradas → KeyNotFoundException (404)");
-    var sinServicio = await Capturar(() => servicio.ListarOpcionesAsync(Ombues, Lejana));
+    var sinServicio = await Capturar(() => servicio.ListarOpcionesAsync(Ombues, Lejana, "2026-12"));
     Verificar(sinServicio is KeyNotFoundException, "opciones: una parada existente sin servicios tampoco tiene itinerario");
-    Verificar(await Capturar(() => servicio.ListarOpcionesAsync(Ombues, Ombues)) is ArgumentException, "opciones: origen igual al destino → ArgumentException (400)");
-    Verificar(await Capturar(() => servicio.ListarOpcionesAsync(null, Colonia)) is ArgumentException, "opciones: falta el origen → ArgumentException (400)");
-    Verificar(await Capturar(() => servicio.ListarOpcionesAsync(Ombues, "no-existe")) is KeyNotFoundException, "opciones: parada inexistente → KeyNotFoundException (404)");
+    Verificar(await Capturar(() => servicio.ListarOpcionesAsync(Ombues, Ombues, "2026-12")) is ArgumentException, "opciones: origen igual al destino → ArgumentException (400)");
+    Verificar(await Capturar(() => servicio.ListarOpcionesAsync(null, Colonia, "2026-12")) is ArgumentException, "opciones: falta el origen → ArgumentException (400)");
+    Verificar(await Capturar(() => servicio.ListarOpcionesAsync(Ombues, "no-existe", "2026-12")) is KeyNotFoundException, "opciones: parada inexistente → KeyNotFoundException (404)");
 });
 
 // ---------- S2: asignar crea un abono por tramo, mismas unidades, saldos independientes ----------
@@ -220,7 +230,7 @@ await Caso("duplicados", async () =>
 
     // Tras renovar sigue habiendo un conjunto vigente: asignar de nuevo sigue siendo un duplicado.
     var original = repo.Asignaciones.First(a => a.PasajeroId == "US-1" && a.Generacion == 1 && a.ClaveItinerario.Contains(Radial) && a.VigenteDesde.Month == 12);
-    await servicio.RenovarAsync(original.Id, new RenovarAbonosRequestDto { Unidades = 10 });
+    await servicio.RenovarAsync(original.Id, Renov(10));
     Verificar(await Rechaza<AbonoConflictoException>(repo, () => servicio.AsignarAsync(Pedido(mes: "2026-12"))),
         "L5: después de renovar, asignar el mismo itinerario y mes sigue siendo duplicado (se usa Renovar)");
 
@@ -243,7 +253,7 @@ await Caso("renovar", async () =>
     repo.Abonos.Single(a => a.Orden == 1).Saldo = 3; // sobrante que se pierde (L5)
     var qrViejos = repo.Abonos.Select(a => a.QrOpaco).ToList();
 
-    var nuevo = await servicio.RenovarAsync(original.Id, new RenovarAbonosRequestDto { Unidades = 10 });
+    var nuevo = await servicio.RenovarAsync(original.Id, Renov(10));
     Verificar(nuevo.Id != original.Id && nuevo.Generacion == 2 && nuevo.Mes == "2026-12" && nuevo.Abonos.Count == 2
         && nuevo.Abonos.All(a => a.Iniciales == 10 && a.Saldo == 10), "L3: renovar crea un conjunto nuevo del mismo itinerario y mes con saldo completo; el sobrante no se arrastra");
     var viejo = repo.Asignaciones.Single(a => a.Id == original.Id);
@@ -260,24 +270,28 @@ await Caso("renovar", async () =>
     Verificar(admin.Count == 1 && admin[0].Id == nuevo.Id, "L5: el administrador solo lista el conjunto vigente");
 
     // Rechazos sin cambios.
-    Verificar(await Rechaza<AbonoConflictoException>(repo, () => servicio.RenovarAsync(original.Id, new RenovarAbonosRequestDto { Unidades = 5 })),
+    Verificar(await Rechaza<AbonoConflictoException>(repo, () => servicio.RenovarAsync(original.Id, Renov(5))),
         "L3: renovar un conjunto ya reemplazado → AbonoConflictoException (409) sin cambios");
-    Verificar(await Rechaza<KeyNotFoundException>(repo, () => servicio.RenovarAsync("no-existe", new RenovarAbonosRequestDto { Unidades = 5 })),
+    Verificar(await Rechaza<KeyNotFoundException>(repo, () => servicio.RenovarAsync("no-existe", Renov(5))),
         "L3: renovar un conjunto inexistente → KeyNotFoundException (404) sin cambios");
-    Verificar(await Rechaza<ArgumentException>(repo, () => servicio.RenovarAsync(nuevo.Id, new RenovarAbonosRequestDto { Unidades = 0 })),
+    Verificar(await Rechaza<ArgumentException>(repo, () => servicio.RenovarAsync(nuevo.Id, Renov(0))),
         "L6: renovar con 0 unidades → ArgumentException sin cambios");
-    Verificar(await Rechaza<ArgumentException>(repo, () => servicio.RenovarAsync(nuevo.Id, new RenovarAbonosRequestDto { Unidades = 61 })),
+    Verificar(await Rechaza<ArgumentException>(repo, () => servicio.RenovarAsync(nuevo.Id, Renov(61))),
         "L6: renovar con 61 unidades → ArgumentException sin cambios");
 
-    // Un mes terminado ya no se renueva (se asigna uno vigente).
+    // L9: un conjunto de un mes ya terminado se renueva hacia el mes en curso o uno futuro; el mes viejo no se acepta.
     var enNoviembre = await servicio.AsignarAsync(Pedido(mes: "2026-11", tramos: [T3]));
     var enDiciembre = NuevoServicio(repo, new RelojPrueba(new DateTime(2026, 12, 2, 15, 0, 0, DateTimeKind.Utc)));
-    Verificar(await Rechaza<AbonoConflictoException>(repo, () => enDiciembre.RenovarAsync(enNoviembre.Id, new RenovarAbonosRequestDto { Unidades = 10 })),
-        "L6: renovar un conjunto de un mes ya terminado → AbonoConflictoException sin cambios");
+    Verificar(await Rechaza<ArgumentException>(repo, () => enDiciembre.RenovarAsync(enNoviembre.Id, Renov(10, "2026-11"))),
+        "L9: renovar hacia un mes pasado → ArgumentException (400) sin cambios");
+    var deNoviembreADiciembre = await enDiciembre.RenovarAsync(enNoviembre.Id, Renov(10, "2026-12"));
+    Verificar(deNoviembreADiciembre.Mes == "2026-12" && deNoviembreADiciembre.Generacion == 2 && deNoviembreADiciembre.Abonos.Count == 1
+        && deNoviembreADiciembre.Abonos[0].Iniciales == 10 && repo.Asignaciones.Single(a => a.Id == enNoviembre.Id).ReemplazadaUtc is not null,
+        "L9: un conjunto de un mes terminado se renueva hacia el mes en curso y deja de usarse");
 
     // Renovar conserva el itinerario aunque la búsqueda ya no lo ofrezca (los pares salen del conjunto reemplazado).
     var sinServicios = NuevoServicio(repo, new RelojPrueba(ahora), new FakeBusquedaItinerarios([], [], []));
-    var otra = await sinServicios.RenovarAsync(nuevo.Id, new RenovarAbonosRequestDto { Unidades = 7 });
+    var otra = await sinServicios.RenovarAsync(nuevo.Id, Renov(7));
     Verificar(otra.Generacion == 3 && otra.Abonos.Select(a => a.Origen.Id).SequenceEqual([Ombues, Radial]), "L3: renovar reutiliza los pares de paradas del conjunto reemplazado");
 
     // Dos renovaciones simultáneas: solo una reemplaza.
@@ -285,8 +299,8 @@ await Caso("renovar", async () =>
     var s = NuevoServicio(carrera, new RelojPrueba(ahora));
     var base1 = await s.AsignarAsync(Pedido());
     carrera.ExigirLlegadaSimultanea = true;
-    var resultados = await Task.WhenAll(Capturar(() => s.RenovarAsync(base1.Id, new RenovarAbonosRequestDto { Unidades = 9 })),
-        Capturar(() => s.RenovarAsync(base1.Id, new RenovarAbonosRequestDto { Unidades = 8 })));
+    var resultados = await Task.WhenAll(Capturar(() => s.RenovarAsync(base1.Id, Renov(9))),
+        Capturar(() => s.RenovarAsync(base1.Id, Renov(8))));
     Verificar(resultados.Count(r => r is null) == 1 && resultados.Count(r => r is AbonoConflictoException) == 1
         && carrera.Asignaciones.Count == 2 && carrera.Asignaciones.Count(a => a.ReemplazadaUtc is null) == 1 && carrera.Abonos.Count == 4,
         "L3: dos renovaciones simultáneas → una gana y la otra es conflicto; queda un único conjunto vigente");
@@ -321,10 +335,171 @@ await Caso("suspension", async () =>
 
     Verificar(await Rechaza<KeyNotFoundException>(repo, () => servicio.SuspenderAsync("no-existe")), "L5: suspender un conjunto inexistente → KeyNotFoundException sin cambios");
     Verificar(await Rechaza<KeyNotFoundException>(repo, () => servicio.ReactivarAsync("no-existe")), "L5: reactivar un conjunto inexistente → KeyNotFoundException sin cambios");
-    var renovado = await servicio.RenovarAsync(conjunto.Id, new RenovarAbonosRequestDto { Unidades = 4 });
+    var renovado = await servicio.RenovarAsync(conjunto.Id, Renov(4));
     Verificar(await Rechaza<AbonoConflictoException>(repo, () => servicio.SuspenderAsync(conjunto.Id)), "L5: suspender un conjunto reemplazado → AbonoConflictoException sin cambios");
     Verificar(await Rechaza<AbonoConflictoException>(repo, () => servicio.ReactivarAsync(conjunto.Id)), "L5: reactivar un conjunto reemplazado → AbonoConflictoException sin cambios");
     Verificar(!renovado.Suspendida, "L5: un conjunto renovado nace sin suspensión");
+});
+
+// ---------- L9: renovar eligiendo el mes ----------
+await Caso("renovar-mes", async () =>
+{
+    var repo = NuevoRepo();
+    var servicio = NuevoServicio(repo, new RelojPrueba(ahora));
+    var dic = await servicio.AsignarAsync(Pedido(mes: "2026-12", unidades: 20));
+    repo.Abonos.Single(a => a.AsignacionId == dic.Id && a.Orden == 1).Saldo = 4; // sobrante que se pierde
+    var qrViejos = repo.Abonos.Select(a => a.QrOpaco).ToList();
+
+    var ene = await servicio.RenovarAsync(dic.Id, Renov(15, "2027-01"));
+    Verificar(ene.Mes == "2027-01" && ene.VigenteDesde == new DateOnly(2027, 1, 1) && ene.VigenteHasta == new DateOnly(2027, 1, 31) && ene.Generacion == 2
+        && ene.Origen.Id == Ombues && ene.Destino.Id == Colonia && ene.Abonos.Select(a => (a.Origen.Id, a.Destino.Id)).SequenceEqual([(Ombues, Radial), (Radial, Colonia)])
+        && ene.Abonos.All(a => a.Iniciales == 15 && a.Saldo == 15),
+        "L9: renovar con otro mes crea el conjunto del mes elegido, mismo itinerario, unidades nuevas y saldo completo");
+    var viejo = repo.Asignaciones.Single(a => a.Id == dic.Id);
+    Verificar(viejo.ReemplazadaUtc == ahora && viejo.Vigente is null && repo.Asignaciones.Count(a => a.Vigente == true) == 1,
+        "L9: el conjunto anterior deja de usarse (reemplazado, sin saldo arrastrado) y queda uno solo vigente");
+    var propios = await servicio.ListarPropiosAsync(Publico1);
+    Verificar(propios.Conjuntos.Single().AsignacionId == ene.Id && !propios.Conjuntos.Single().Abonos.Any(a => qrViejos.Contains(a.QrOpaco ?? "")),
+        "L9: el pasajero solo ve el conjunto nuevo");
+
+    var feb = await servicio.AsignarAsync(Pedido(mes: "2027-02"));
+    Verificar(await Rechaza<AbonoConflictoException>(repo, () => servicio.RenovarAsync(ene.Id, Renov(5, "2027-02"))),
+        "L9: renovar hacia un mes donde ese itinerario ya tiene conjunto → AbonoConflictoException (409) sin cambios");
+    await servicio.AsignarAsync(Pedido(mes: "2027-03", tramos: [T3]));
+    var mar = await servicio.RenovarAsync(ene.Id, Renov(5, "2027-03"));
+    Verificar(mar.Mes == "2027-03" && mar.Abonos.Count == 2, "L9: otro itinerario en el mes elegido no impide renovar");
+    Verificar(await Rechaza<ArgumentException>(repo, () => servicio.RenovarAsync(mar.Id, Renov(5, "2026-10"))), "L9: renovar hacia un mes pasado → ArgumentException sin cambios");
+    Verificar(await Rechaza<ArgumentException>(repo, () => servicio.RenovarAsync(mar.Id, Renov(5, ""))), "L9: renovar sin mes → ArgumentException sin cambios");
+    Verificar(await Rechaza<ArgumentException>(repo, () => servicio.RenovarAsync(mar.Id, Renov(5, "marzo"))), "L9: renovar con mes mal formado → ArgumentException sin cambios");
+    Verificar(await Rechaza<ArgumentException>(repo, () => servicio.RenovarAsync(mar.Id, Renov(61, "2027-04"))), "L9: renovar con 61 unidades → ArgumentException sin cambios");
+    Verificar(feb.Id != mar.Id, "L9: el conjunto de febrero no se tocó");
+
+    // Garantía en la base: dos renovaciones simultáneas de conjuntos distintos hacia el mismo mes (ninguna ve a la otra
+    // en el chequeo previo) → una gana y la otra es conflicto; nunca dos vigentes del mismo itinerario y mes.
+    var carrera = NuevoRepo();
+    var s = NuevoServicio(carrera, new RelojPrueba(ahora));
+    var a1 = await s.AsignarAsync(Pedido(mes: "2026-12"));
+    var a2 = await s.AsignarAsync(Pedido(mes: "2027-01"));
+    carrera.ExigirLlegadaSimultanea = true;
+    var resultados = await Task.WhenAll(Capturar(() => s.RenovarAsync(a1.Id, Renov(9, "2027-05"))), Capturar(() => s.RenovarAsync(a2.Id, Renov(8, "2027-05"))));
+    Verificar(resultados.Count(r => r is null) == 1 && resultados.Count(r => r is AbonoConflictoException) == 1
+        && carrera.Asignaciones.Count(a => a.Vigente == true && a.VigenteDesde == new DateTime(2027, 5, 1)) == 1
+        && carrera.Asignaciones.Count(a => a.Vigente == true) == 2 && carrera.Abonos.Count == 6,
+        "L9: dos renovaciones simultáneas hacia el mismo mes → una gana y la otra es conflicto, sin abonos huérfanos ni reemplazos a medias");
+
+    // Una asignación y una renovación hacia el mismo itinerario y mes, a la vez.
+    var mixta = NuevoRepo();
+    var m = NuevoServicio(mixta, new RelojPrueba(ahora));
+    var origen = await m.AsignarAsync(Pedido(mes: "2026-12"));
+    mixta.ExigirLlegadaSimultanea = true;
+    var mezcla = await Task.WhenAll(Capturar(() => m.AsignarAsync(Pedido(mes: "2027-06"))), Capturar(() => m.RenovarAsync(origen.Id, Renov(3, "2027-06"))));
+    Verificar(mezcla.Count(r => r is null) == 1 && mezcla.Count(r => r is AbonoConflictoException) == 1
+        && mixta.Asignaciones.Count(a => a.Vigente == true && a.VigenteDesde == new DateTime(2027, 6, 1)) == 1,
+        "L9: asignar y renovar a la vez hacia el mismo itinerario y mes → una sola queda vigente en ese mes y la otra es conflicto");
+});
+
+// ---------- L9: renovar un conjunto suspendido ----------
+await Caso("renovar-suspendido", async () =>
+{
+    var repo = NuevoRepo();
+    var servicio = NuevoServicio(repo, new RelojPrueba(ahora));
+    var conjunto = await servicio.AsignarAsync(Pedido(mes: "2026-12"));
+    await servicio.SuspenderAsync(conjunto.Id);
+    var antes = repo.Estado();
+    var error = await Capturar(() => servicio.RenovarAsync(conjunto.Id, Renov(10, "2027-01")));
+    Verificar(error is AbonoConflictoException && error.Message.Contains("reactivar") && repo.Estado() == antes,
+        "L9: renovar un conjunto suspendido → AbonoConflictoException que pide reactivar primero, sin cambios");
+    await servicio.ReactivarAsync(conjunto.Id);
+    var renovado = await servicio.RenovarAsync(conjunto.Id, Renov(10, "2027-01"));
+    Verificar(!renovado.Suspendida && renovado.Abonos.All(a => a.Estado == EstadoAbono.Activo), "L9: reactivado, el conjunto se renueva y el nuevo nace activo");
+});
+
+// ---------- L9/F6: el sentido del itinerario no lo cambia ----------
+await Caso("sentido", async () =>
+{
+    var repo = NuevoRepo();
+    var servicio = NuevoServicio(repo, new RelojPrueba(ahora), BusquedaConReversos());
+    var ida = await servicio.AsignarAsync(Pedido(mes: "2026-12"));
+    Verificar(await Rechaza<AbonoConflictoException>(repo, () => servicio.AsignarAsync(Pedido(origen: Colonia, destino: Ombues, tramos: [R2, R1], mes: "2026-12"))),
+        "L9: el itinerario de vuelta (mismos tramos al revés) es el mismo itinerario → AbonoConflictoException sin cambios");
+    var vuelta = await servicio.AsignarAsync(Pedido(origen: Colonia, destino: Ombues, tramos: [R2, R1], mes: "2027-01"));
+    Verificar(repo.Asignaciones.Select(a => a.ClaveItinerario).Distinct().Count() == 1 && vuelta.Abonos.Count == 2,
+        "L9: ida y vuelta comparten la misma identidad de itinerario guardada; en otro mes se permite");
+    var directo = await servicio.AsignarAsync(Pedido(tramos: [T3], mes: "2026-12"));
+    Verificar(await Rechaza<AbonoConflictoException>(repo, () => servicio.AsignarAsync(Pedido(origen: Colonia, destino: Ombues, tramos: [R3], mes: "2026-12"))),
+        "L9: el directo de vuelta también es el mismo itinerario");
+    Verificar(directo.Abonos.Count == 1, "L9: la ida directa, distinta del itinerario con transbordo, se permite");
+    // Renovar hacia un mes donde ya existe el sentido contrario también es duplicado.
+    Verificar(await Rechaza<AbonoConflictoException>(repo, () => servicio.RenovarAsync(vuelta.Id, Renov(5, "2026-12"))),
+        "L9: renovar la vuelta hacia un mes donde ya está la ida → AbonoConflictoException sin cambios");
+    Verificar(ida.Mes == "2026-12", "L9: la ida original sigue vigente");
+});
+
+// ---------- L9/F3: opciones de itinerario según los servicios del mes elegido ----------
+await Caso("opciones-mes", async () =>
+{
+    var ventanas = new Dictionary<string, (DateTime, DateTime)>
+    {
+        [T1] = (new DateTime(2026, 12, 1), new DateTime(2027, 1, 31)),
+        [T2] = (new DateTime(2026, 12, 1), new DateTime(2027, 1, 31)),
+        [T3] = (new DateTime(2027, 1, 1), new DateTime(2027, 1, 31))
+    };
+    FakeBusquedaItinerarios Busqueda() => new(
+        paradas: [(Ombues, "Ombúes"), (Radial, "Radial de Conchillas"), (Colonia, "Colonia"), (Lejana, "Sin servicio")],
+        tramos: [(T1, Ombues, Radial), (T2, Radial, Colonia), (T3, Ombues, Colonia)],
+        plantillas: [(T1, new TimeSpan(8, 0, 0), TimeSpan.FromMinutes(30)), (T2, new TimeSpan(8, 45, 0), TimeSpan.FromMinutes(75)), (T3, new TimeSpan(9, 0, 0), TimeSpan.FromHours(2))],
+        ventanas: ventanas);
+    var busqueda = Busqueda();
+    var servicio = NuevoServicio(NuevoRepo(), new RelojPrueba(ahora), busqueda);
+    var diciembre = await servicio.ListarOpcionesAsync(Ombues, Colonia, "2026-12");
+    Verificar(diciembre.Count == 1 && diciembre[0].Tramos.Select(t => t.TramoId).SequenceEqual([T1, T2]), "L9: en diciembre solo hay el itinerario con transbordo");
+    Verificar(busqueda.ConsultasDeServicios == 1 && busqueda.ConsultasDeTarifas == 1,
+        "L9: las opciones del mes salen de una sola consulta de servicios y una de tarifas, no de una búsqueda por día");
+    var enero = await servicio.ListarOpcionesAsync(Ombues, Colonia, "2027-01");
+    Verificar(enero.Count == 2 && enero[0].Tramos.Select(t => t.TramoId).SequenceEqual([T3]), "L9: en enero (más allá de los próximos 14 días) aparece también el directo");
+    var sinServicios = await Capturar(() => servicio.ListarOpcionesAsync(Ombues, Colonia, "2027-02"));
+    Verificar(sinServicios is KeyNotFoundException && sinServicios.Message == "No hay itinerarios entre las paradas indicadas en ese mes.",
+        "L9: un mes sin servicios para esa ruta → KeyNotFoundException (404) con un mensaje claro");
+    Verificar(await Capturar(() => servicio.ListarOpcionesAsync(Ombues, Colonia, null)) is ArgumentException, "L9: opciones sin mes → ArgumentException (400)");
+    Verificar(await Capturar(() => servicio.ListarOpcionesAsync(Ombues, Colonia, "enero")) is ArgumentException, "L9: opciones con mes mal formado → ArgumentException (400)");
+    Verificar(await Capturar(() => servicio.ListarOpcionesAsync(Ombues, Colonia, "2026-10")) is ArgumentException, "L9: opciones de un mes pasado → ArgumentException (400)");
+
+    var repo = NuevoRepo();
+    var asignador = NuevoServicio(repo, new RelojPrueba(ahora), Busqueda());
+    Verificar(await Rechaza<ArgumentException>(repo, () => asignador.AsignarAsync(Pedido(tramos: [T3], mes: "2026-12"))),
+        "L9: asignar un itinerario sin servicios ese mes → ArgumentException sin cambios");
+    var enEnero = await asignador.AsignarAsync(Pedido(tramos: [T3], mes: "2027-01", unidades: 4));
+    Verificar(enEnero.Abonos.Count == 1 && enEnero.Mes == "2027-01", "L9: asignar el directo en enero, donde sí tiene servicios");
+});
+
+// ---------- F4b: suspender / reactivar con el conjunto reemplazado entre la lectura y la escritura ----------
+await Caso("suspension-concurrente", async () =>
+{
+    var repo = NuevoRepo();
+    var servicio = NuevoServicio(repo, new RelojPrueba(ahora));
+    var conjunto = await servicio.AsignarAsync(Pedido(mes: "2026-12"));
+    repo.AntesDeSuspender = () => repo.Asignaciones.Single(a => a.Id == conjunto.Id).ReemplazadaUtc = ahora;
+    var error = await Capturar(() => servicio.SuspenderAsync(conjunto.Id));
+    Verificar(error is AbonoConflictoException && !repo.Asignaciones.Single(a => a.Id == conjunto.Id).Suspendida,
+        "F4b: suspender un conjunto reemplazado a mitad de la operación → AbonoConflictoException, sin devolver una suspensión falsa");
+
+    var otro = NuevoRepo();
+    var s2 = NuevoServicio(otro, new RelojPrueba(ahora));
+    var c2 = await s2.AsignarAsync(Pedido(mes: "2026-12"));
+    await s2.SuspenderAsync(c2.Id);
+    otro.AntesDeSuspender = () => otro.Asignaciones.Single(a => a.Id == c2.Id).ReemplazadaUtc = ahora;
+    Verificar(await Capturar(() => s2.ReactivarAsync(c2.Id)) is AbonoConflictoException, "F4b: reactivar un conjunto reemplazado a mitad de la operación → AbonoConflictoException");
+});
+
+// ---------- F7: mes de siembra en hora de Uruguay ----------
+await Caso("siembra", () =>
+{
+    Verificar(FabricaAbonos.PrimerDiaDelMes(new DateTime(2026, 12, 1, 2, 30, 0, DateTimeKind.Utc), zona) == new DateTime(2026, 11, 1),
+        "F7: a las 23:30 del 30/11 en Uruguay el mes de siembra sigue siendo noviembre aunque UTC ya sea diciembre");
+    Verificar(FabricaAbonos.PrimerDiaDelMes(new DateTime(2026, 12, 1, 3, 0, 0, DateTimeKind.Utc), zona) == new DateTime(2026, 12, 1),
+        "F7: pasada la medianoche de Uruguay el mes de siembra es diciembre");
+    Verificar(FabricaAbonos.PrimerDiaDelMes(ahora, zona) == new DateTime(2026, 11, 1), "F7: a mitad de mes el mes de siembra es el mes en curso");
+    return Task.CompletedTask;
 });
 
 // ---------- S3: consulta del pasajero ----------
@@ -426,6 +601,7 @@ await Caso("http", async () =>
     builder.Services.AddSingleton<IAbonosRepository>(repo);
     builder.Services.AddSingleton<IBusquedaItinerariosRepository>(NuevaBusqueda());
     builder.Services.AddScoped<IItinerariosService, ItinerariosService>();
+    builder.Services.AddScoped<IItinerariosPeriodoService, ItinerariosService>();
     builder.Services.AddScoped<IAbonosService, AbonosService>();
     await using var app = builder.Build();
     app.UseAuthentication();
@@ -444,10 +620,10 @@ await Caso("http", async () =>
             if (cuerpo is not null) pedido.Content = JsonContent.Create(cuerpo);
             return pedido;
         }
-        async Task<(HttpStatusCode Estado, string Texto)> Llamar(HttpMethod metodo, string ruta, string? token, object? cuerpo = null)
+        async Task<(HttpStatusCode Estado, string Texto, string? Location)> Llamar(HttpMethod metodo, string ruta, string? token, object? cuerpo = null)
         {
             using var respuesta = await http.SendAsync(Solicitud(metodo, ruta, token, cuerpo));
-            return (respuesta.StatusCode, await respuesta.Content.ReadAsStringAsync());
+            return (respuesta.StatusCode, await respuesta.Content.ReadAsStringAsync(), respuesta.Headers.Location?.ToString());
         }
         var admin = Token("admin-publico", RolIngreso.Administrador);
         var pasajero1 = Token(Publico1, RolIngreso.Pasajero);
@@ -458,10 +634,10 @@ await Caso("http", async () =>
         // 401 / 403: la autorización decide antes de llegar al repositorio.
         var rutasAdmin = new (HttpMethod Metodo, string Ruta, object? Cuerpo)[]
         {
-            (HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Ombues}&destinoId={Colonia}", null),
+            (HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Ombues}&destinoId={Colonia}&mes=2026-12", null),
             (HttpMethod.Get, $"/api/administracion/abonos/asignaciones?correoPasajero={CorreoPasajero1}", null),
             (HttpMethod.Post, "/api/administracion/abonos/asignaciones", cuerpoAsignar),
-            (HttpMethod.Post, "/api/administracion/abonos/asignaciones/x/renovar", new { unidades = 5 }),
+            (HttpMethod.Post, "/api/administracion/abonos/asignaciones/x/renovar", new { mes = "2026-12", unidades = 5 }),
             (HttpMethod.Post, "/api/administracion/abonos/asignaciones/x/suspender", null),
             (HttpMethod.Post, "/api/administracion/abonos/asignaciones/x/reactivar", null)
         };
@@ -479,7 +655,7 @@ await Caso("http", async () =>
         Verificar((await Llamar(HttpMethod.Get, "/api/abonos", cobrador)).Estado == HttpStatusCode.Forbidden, "auth: /api/abonos un cobrador → 403");
 
         // Opciones.
-        var opciones = await Llamar(HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Ombues}&destinoId={Colonia}", admin);
+        var opciones = await Llamar(HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Ombues}&destinoId={Colonia}&mes=2026-12", admin);
         using (var json = JsonDocument.Parse(opciones.Texto))
         {
             var lista = json.RootElement;
@@ -490,14 +666,16 @@ await Caso("http", async () =>
                 && lista[0].GetProperty("transbordo").ValueKind == JsonValueKind.Null,
                 "opciones: administrador → 200 con las opciones, sus tramos y el transbordo (JSON camelCase)");
         }
-        var sinOpciones = await Llamar(HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Colonia}&destinoId={Ombues}", admin);
-        Verificar(sinOpciones.Estado == HttpStatusCode.NotFound && sinOpciones.Texto == "No hay itinerarios entre las paradas indicadas.",
+        var sinOpciones = await Llamar(HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Colonia}&destinoId={Ombues}&mes=2026-12", admin);
+        Verificar(sinOpciones.Estado == HttpStatusCode.NotFound && sinOpciones.Texto == "No hay itinerarios entre las paradas indicadas en ese mes.",
             "opciones: sin itinerario → 404 con un mensaje claro");
-        Verificar((await Llamar(HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Ombues}&destinoId={Ombues}", admin)).Estado == HttpStatusCode.BadRequest,
+        Verificar((await Llamar(HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Ombues}&destinoId={Ombues}&mes=2026-12", admin)).Estado == HttpStatusCode.BadRequest,
             "opciones: origen igual al destino → 400");
         Verificar((await Llamar(HttpMethod.Get, "/api/administracion/abonos/opciones-itinerario", admin)).Estado == HttpStatusCode.BadRequest,
             "opciones: sin paradas → 400");
-        Verificar((await Llamar(HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Ombues}&destinoId=inexistente", admin)).Estado == HttpStatusCode.NotFound,
+        Verificar((await Llamar(HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Ombues}&destinoId={Colonia}", admin)).Estado == HttpStatusCode.BadRequest,
+            "opciones: sin mes → 400");
+        Verificar((await Llamar(HttpMethod.Get, $"/api/administracion/abonos/opciones-itinerario?origenId={Ombues}&destinoId=inexistente&mes=2026-12", admin)).Estado == HttpStatusCode.NotFound,
             "opciones: parada inexistente → 404");
 
         // Rechazos de la asignación: código, mensaje y datos intactos.
@@ -517,7 +695,7 @@ await Caso("http", async () =>
             (new { correoPasajero = CorreoPasajero1, origenId = Ombues, destinoId = Colonia, tramoIds = new[] { T2, T1 }, mes = "2026-12", unidades = 5 },
                 HttpStatusCode.BadRequest, "El itinerario elegido no es una opción entre las paradas indicadas.", "itinerario inválido"),
             (new { correoPasajero = CorreoPasajero1, origenId = Colonia, destinoId = Ombues, tramoIds = new[] { T3 }, mes = "2026-12", unidades = 5 },
-                HttpStatusCode.NotFound, "No hay itinerarios entre las paradas indicadas.", "sin itinerario")
+                HttpStatusCode.NotFound, "No hay itinerarios entre las paradas indicadas en ese mes.", "sin itinerario")
         };
         foreach (var (cuerpo, esperado, texto, nombre) in casos)
         {
@@ -542,6 +720,8 @@ await Caso("http", async () =>
         }
         Verificar(!repo.Abonos.Any(a => creado.Texto.Contains(a.QrOpaco)) && !creado.Texto.Contains("US-") && !creado.Texto.Contains("qrOpaco"),
             "S2: la respuesta del administrador no incluye QR ni identificadores internos de usuario");
+        var ubicacionEsperada = "/api/administracion/abonos/asignaciones?correoPasajero=" + CorreoPasajero1;
+        Verificar(creado.Location == ubicacionEsperada, "F7: asignar → 201 con Location al listado del pasajero");
         var duplicado = await Llamar(HttpMethod.Post, "/api/administracion/abonos/asignaciones", admin, cuerpoAsignar);
         Verificar(duplicado.Estado == HttpStatusCode.Conflict && duplicado.Texto.Contains("Renovar") && repo.Asignaciones.Count == 1,
             "L5: duplicado → 409 que indica usar Renovar, sin cambios");
@@ -557,11 +737,19 @@ await Caso("http", async () =>
         var antesRechazos = repo.Estado();
         Verificar((await Llamar(HttpMethod.Post, "/api/administracion/abonos/asignaciones/no-existe/suspender", admin)).Estado == HttpStatusCode.NotFound, "L5: suspender inexistente → 404");
         Verificar((await Llamar(HttpMethod.Post, "/api/administracion/abonos/asignaciones/no-existe/reactivar", admin)).Estado == HttpStatusCode.NotFound, "L5: reactivar inexistente → 404");
-        Verificar((await Llamar(HttpMethod.Post, "/api/administracion/abonos/asignaciones/no-existe/renovar", admin, new { unidades = 5 })).Estado == HttpStatusCode.NotFound, "L3: renovar inexistente → 404");
-        Verificar((await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/renovar", admin, new { unidades = 61 })).Estado == HttpStatusCode.BadRequest, "L6: renovar con 61 → 400");
+        Verificar((await Llamar(HttpMethod.Post, "/api/administracion/abonos/asignaciones/no-existe/renovar", admin, new { mes = "2026-12", unidades = 5 })).Estado == HttpStatusCode.NotFound, "L3: renovar inexistente → 404");
+        Verificar((await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/renovar", admin, new { mes = "2026-12", unidades = 61 })).Estado == HttpStatusCode.BadRequest, "L6: renovar con 61 → 400");
         Verificar(repo.Estado() == antesRechazos, "L3/L5: los rechazos de renovar, suspender y reactivar no cambiaron datos");
 
-        var renovado = await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/renovar", admin, new { unidades = 12 });
+        var suspenderParaRenovar = await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/suspender", admin);
+        var renovarSuspendido = await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/renovar", admin, new { mes = "2027-01", unidades = 12 });
+        Verificar(suspenderParaRenovar.Estado == HttpStatusCode.OK && renovarSuspendido.Estado == HttpStatusCode.Conflict && renovarSuspendido.Texto.Contains("reactivar"),
+            "L9: renovar un conjunto suspendido → 409 que pide reactivar primero");
+        await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/reactivar", admin);
+        Verificar((await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/renovar", admin, new { unidades = 12 })).Estado == HttpStatusCode.BadRequest,
+            "L9: renovar sin mes → 400");
+        var renovado = await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/renovar", admin, new { mes = "2026-12", unidades = 12 });
+        Verificar(renovado.Location == ubicacionEsperada, "F7: renovar → 201 con el mismo Location que asignar");
         string nuevoId;
         using (var json = JsonDocument.Parse(renovado.Texto))
         {
@@ -569,7 +757,7 @@ await Caso("http", async () =>
             Verificar(renovado.Estado == HttpStatusCode.Created && nuevoId != conjuntoId && json.RootElement.GetProperty("generacion").GetInt32() == 2
                 && json.RootElement.GetProperty("abonos")[0].GetProperty("saldo").GetInt32() == 12, "L3: renovar → 201 con un conjunto nuevo y saldo completo");
         }
-        var reemplazado = await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/renovar", admin, new { unidades = 5 });
+        var reemplazado = await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/renovar", admin, new { mes = "2026-12", unidades = 5 });
         Verificar(reemplazado.Estado == HttpStatusCode.Conflict && (await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/suspender", admin)).Estado == HttpStatusCode.Conflict,
             "L3: renovar o suspender un conjunto reemplazado → 409");
 
@@ -638,13 +826,26 @@ await Caso("contratos", () =>
     var abono = modelo.FindEntityType(typeof(Abono))!;
     var asignacion = modelo.FindEntityType(typeof(AsignacionAbonos))!;
     var checks = abono.GetCheckConstraints().Select(c => c.Sql).ToList();
-    Verificar(checks.Contains("saldo >= 0 AND saldo <= iniciales") && checks.Contains("iniciales >= 1") && checks.Contains("extremo_a_id <> extremo_b_id"),
-        "S2: el esquema impone 0 <= saldo <= iniciales, iniciales positivas y extremos distintos");
+    Verificar(checks.Contains("saldo >= 0 AND saldo <= iniciales") && checks.Contains("iniciales >= 1 AND iniciales <= 60") && checks.Contains("extremo_a_id <> extremo_b_id"),
+        "S2/F5: el esquema impone 0 <= saldo <= iniciales, 1 <= iniciales <= 60 y extremos distintos");
     Verificar(abono.GetIndexes().Any(i => i.IsUnique && i.Properties.Select(p => p.Name).SequenceEqual([nameof(Abono.QrOpaco)])),
         "S2: el QR opaco del abono es único en el esquema");
     Verificar(asignacion.GetIndexes().Any(i => i.IsUnique && i.Properties.Select(p => p.Name)
-        .SequenceEqual([nameof(AsignacionAbonos.PasajeroId), nameof(AsignacionAbonos.ClaveItinerario), nameof(AsignacionAbonos.VigenteDesde), nameof(AsignacionAbonos.Generacion)])),
-        "L5: el esquema impide dos conjuntos del mismo pasajero + itinerario + mes + generación");
+        .SequenceEqual([nameof(AsignacionAbonos.PasajeroId), nameof(AsignacionAbonos.ClaveItinerario), nameof(AsignacionAbonos.VigenteDesde), nameof(AsignacionAbonos.Vigente)])),
+        "L9: el índice único (pasajero, itinerario, mes, vigente) impide dos conjuntos vigentes del mismo itinerario y mes (los reemplazados llevan vigente NULL)");
+    Verificar(!asignacion.GetIndexes().Any(i => i.IsUnique && i.Properties.Any(p => p.Name == nameof(AsignacionAbonos.Generacion))),
+        "L9: la generación ya no es parte de la unicidad");
+    Verificar(asignacion.FindProperty(nameof(AsignacionAbonos.Vigente))!.IsNullable
+        && asignacion.GetCheckConstraints().Any(c => c.Sql.Contains("vigente") && c.Sql.Contains("reemplazada_utc")),
+        "L9: `vigente` admite NULL y un CHECK lo mantiene coherente con `reemplazada_utc`");
+
+    // El script SQL versionado refleja el mismo esquema (la migración no se aplicó a ninguna base compartida).
+    var raiz = AppContext.BaseDirectory;
+    while (raiz is not null && !Directory.Exists(Path.Combine(raiz, "scripts", "database"))) raiz = Path.GetDirectoryName(raiz);
+    var scripts = Directory.GetFiles(Path.Combine(raiz!, "scripts", "database"), "*_AbonosAsignacion*.sql");
+    var sql = scripts.Length == 1 ? File.ReadAllText(scripts[0]) : string.Empty;
+    Verificar(scripts.Length == 1 && sql.Contains("iniciales >= 1 AND iniciales <= 60") && sql.Contains("`uq_asignacion_abonos_vigente`") && !sql.Contains("uq_asignacion_abonos_generacion"),
+        "F5/L9: el script SQL generado trae el CHECK de 60 unidades y el índice único de conjuntos vigentes");
     Verificar(!asignacion.GetProperties().Concat(abono.GetProperties()).Any(p => p.Name.Contains("Estado")), "S2: el estado no se guarda (se deriva de suspensión, fecha y saldo)");
     return Task.CompletedTask;
 });
@@ -662,9 +863,10 @@ sealed class RelojPrueba(DateTime inicial) : TimeProvider
 
 // Repositorio de la búsqueda de itinerarios de MVP-003 con servicios que se repiten todos los días.
 sealed class FakeBusquedaItinerarios((string Id, string Nombre)[] paradas, (string Id, string Origen, string Destino)[] tramos,
-    (string TramoId, TimeSpan Salida, TimeSpan Duracion)[] plantillas) : IBusquedaItinerariosRepository
+    (string TramoId, TimeSpan Salida, TimeSpan Duracion)[] plantillas, Dictionary<string, (DateTime Desde, DateTime Hasta)>? ventanas = null) : IBusquedaItinerariosRepository
 {
     public int ConsultasDeServicios { get; private set; }
+    public int ConsultasDeTarifas { get; private set; }
     public Task<List<Parada>> ListarParadasAsync() => Task.FromResult(paradas.Select(p => new Parada { Id = p.Id, Nombre = p.Nombre }).ToList());
     public Task<List<Tramo>> ListarTramosAsync() => Task.FromResult(tramos.Select(t => new Tramo { Id = t.Id, OrigenId = t.Origen, DestinoId = t.Destino }).ToList());
     public Task<List<Servicio>> ListarServiciosAsync(DateTime desde, DateTime hasta)
@@ -672,7 +874,7 @@ sealed class FakeBusquedaItinerarios((string Id, string Nombre)[] paradas, (stri
         ConsultasDeServicios++;
         var servicios = new List<Servicio>();
         for (var dia = desde.Date; dia < hasta; dia = dia.AddDays(1))
-            foreach (var plantilla in plantillas)
+            foreach (var plantilla in plantillas.Where(p => ventanas is null || !ventanas.TryGetValue(p.TramoId, out var v) || (dia >= v.Desde && dia <= v.Hasta)))
                 servicios.Add(new Servicio
                 {
                     Id = $"srv-{plantilla.TramoId}-{dia:yyyyMMdd}", TramoId = plantilla.TramoId, Salida = dia + plantilla.Salida,
@@ -680,7 +882,17 @@ sealed class FakeBusquedaItinerarios((string Id, string Nombre)[] paradas, (stri
                 });
         return Task.FromResult(servicios);
     }
-    public Task<List<Tarifa>> ListarTarifasVigentesAsync(DateTime dia) =>
+    public Task<List<Tarifa>> ListarTarifasVigentesAsync(DateTime dia)
+    {
+        ConsultasDeTarifas++;
+        return ListarTarifas();
+    }
+    public Task<List<Tarifa>> ListarTarifasDelPeriodoAsync(DateTime desde, DateTime hasta)
+    {
+        ConsultasDeTarifas++;
+        return ListarTarifas();
+    }
+    private Task<List<Tarifa>> ListarTarifas() =>
         Task.FromResult(tramos.Select(t => new Tarifa { TramoId = t.Id, Importe = 100m, VigenteDesde = new DateTime(2020, 1, 1), VigenteHasta = new DateTime(2099, 12, 31) }).ToList());
 }
 
@@ -711,7 +923,7 @@ sealed class FakeAbonosRepository : IAbonosRepository
     {
         Id = a.Id, PasajeroId = a.PasajeroId, OrigenId = a.OrigenId, DestinoId = a.DestinoId, ClaveItinerario = a.ClaveItinerario,
         VigenteDesde = a.VigenteDesde, VigenteHasta = a.VigenteHasta, Generacion = a.Generacion, Suspendida = a.Suspendida,
-        CreadoUtc = a.CreadoUtc, ReemplazadaUtc = a.ReemplazadaUtc
+        CreadoUtc = a.CreadoUtc, ReemplazadaUtc = a.ReemplazadaUtc, Vigente = a.Vigente
     };
 
     private static Abono Copia(Abono a) => new()
@@ -778,8 +990,9 @@ sealed class FakeAbonosRepository : IAbonosRepository
         }
     }
 
-    private bool ExisteClave(AsignacionAbonos a) => Asignaciones.Any(x => x.PasajeroId == a.PasajeroId && x.ClaveItinerario == a.ClaveItinerario
-        && x.VigenteDesde == a.VigenteDesde && x.Generacion == a.Generacion);
+    // Emula el índice único (pasajero, itinerario, mes, vigente): vigente es 1 o NULL, y los NULL no chocan entre sí.
+    private bool ExisteVigente(AsignacionAbonos a, string? exceptoId = null) => Asignaciones.Any(x => x.Id != exceptoId && x.Vigente == true
+        && x.PasajeroId == a.PasajeroId && x.ClaveItinerario == a.ClaveItinerario && x.VigenteDesde == a.VigenteDesde);
 
     private async Task Llegar()
     {
@@ -793,7 +1006,7 @@ sealed class FakeAbonosRepository : IAbonosRepository
         await Llegar();
         lock (_gate)
         {
-            if (ExisteClave(asignacion)) return false;
+            if (ExisteVigente(asignacion)) return false;
             Asignaciones.Add(Copia(asignacion));
             Abonos.AddRange(abonos.Select(Copia));
             Escrituras++;
@@ -801,28 +1014,37 @@ sealed class FakeAbonosRepository : IAbonosRepository
         }
     }
 
-    public async Task<bool> ReemplazarAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos, DateTime ahoraUtc, CancellationToken cancellationToken = default)
+    public async Task<ResultadoReemplazo> ReemplazarAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos, DateTime ahoraUtc, CancellationToken cancellationToken = default)
     {
         await Llegar();
         lock (_gate)
         {
-            var actual = Asignaciones.FirstOrDefault(a => a.Id == asignacionId && a.ReemplazadaUtc is null);
-            if (actual is null || ExisteClave(nueva)) return false;
+            var actual = Asignaciones.FirstOrDefault(a => a.Id == asignacionId && a.ReemplazadaUtc is null && !a.Suspendida);
+            if (actual is null) return ResultadoReemplazo.YaReemplazado;
+            // La transacción real marca el viejo (vigente = NULL) antes de insertar; el reemplazado no cuenta como duplicado.
+            if (ExisteVigente(nueva, asignacionId)) return ResultadoReemplazo.ItinerarioDuplicado;
             actual.ReemplazadaUtc = ahoraUtc;
+            actual.Vigente = null;
             Asignaciones.Add(Copia(nueva));
             Abonos.AddRange(abonos.Select(Copia));
             Escrituras++;
-            return true;
+            return ResultadoReemplazo.Reemplazado;
         }
     }
 
-    public Task EstablecerSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken = default)
+    // Si otra operación reemplazó el conjunto entre la lectura y la escritura, no hay filas afectadas.
+    public Action? AntesDeSuspender { get; set; }
+
+    public Task<bool> EstablecerSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken = default)
     {
+        AntesDeSuspender?.Invoke();
         lock (_gate)
         {
             var a = Asignaciones.FirstOrDefault(x => x.Id == asignacionId && x.ReemplazadaUtc is null);
-            if (a is not null) { a.Suspendida = suspendida; Escrituras++; }
+            if (a is null) return Task.FromResult(false);
+            a.Suspendida = suspendida;
+            Escrituras++;
+            return Task.FromResult(true);
         }
-        return Task.CompletedTask;
     }
 }

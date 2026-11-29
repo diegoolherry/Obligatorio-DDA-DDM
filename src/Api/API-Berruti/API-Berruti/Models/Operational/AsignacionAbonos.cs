@@ -15,12 +15,17 @@ public class AsignacionAbonos
     // Mes calendario completo (L3): primer y último día, fechas locales de Uruguay.
     public DateTime VigenteDesde { get; set; }
     public DateTime VigenteHasta { get; set; }
-    // 1 en la asignación inicial; cada renovación suma 1. El índice único impide dos conjuntos con la misma generación.
+    // 1 en la asignación inicial; cada renovación suma 1 (informativo: cuenta cuántas veces se renovó).
     public int Generacion { get; set; } = 1;
     // L5: suspender y reactivar afectan al conjunto entero.
     public bool Suspendida { get; set; }
+    // Verdadero mientras el conjunto está vigente; NULL cuando una renovación lo reemplazó. MySQL no tiene índices
+    // parciales: el índice único (pasajero, itinerario, mes, vigente) deja pasar muchos NULL pero un solo «verdadero»,
+    // y así la base garantiza «a lo sumo un conjunto vigente por pasajero + itinerario + mes». Un CHECK lo mantiene
+    // coherente con ReemplazadaUtc.
+    public bool? Vigente { get; set; } = true;
     public DateTime CreadoUtc { get; set; }
-    // Nulo = conjunto vigente. Con valor, una renovación lo reemplazó: el saldo sobrante se pierde (L5) y ya no se usa
+    // Nulo = conjunto vigente (Vigente = verdadero). Con valor, una renovación lo reemplazó: el saldo sobrante se pierde (L5) y ya no se usa
     // ni se muestra. No es un quinto estado del abono: el estado sigue siendo Activo/Agotado/Vencido/Suspendido.
     public DateTime? ReemplazadaUtc { get; set; }
 }

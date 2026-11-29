@@ -9,12 +9,14 @@ CREATE TABLE `asignacion_abonos` (
     `vigente_hasta` date NOT NULL,
     `generacion` int NOT NULL,
     `suspendida` tinyint(1) NOT NULL,
+    `vigente` tinyint(1) NULL,
     `creado_utc` datetime(6) NOT NULL,
     `reemplazada_utc` datetime(6) NULL,
     PRIMARY KEY (`asignacion_id`),
     CONSTRAINT `ck_asignacion_abonos_extremos` CHECK (origen_id <> destino_id),
     CONSTRAINT `ck_asignacion_abonos_generacion` CHECK (generacion >= 1),
     CONSTRAINT `ck_asignacion_abonos_vigencia` CHECK (vigente_hasta >= vigente_desde),
+    CONSTRAINT `ck_asignacion_abonos_vigente` CHECK ((vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)),
     CONSTRAINT `fk_asignacion_abonos_destino` FOREIGN KEY (`destino_id`) REFERENCES `parada` (`parada_id`) ON DELETE RESTRICT,
     CONSTRAINT `fk_asignacion_abonos_origen` FOREIGN KEY (`origen_id`) REFERENCES `parada` (`parada_id`) ON DELETE RESTRICT,
     CONSTRAINT `fk_asignacion_abonos_pasajero` FOREIGN KEY (`pasajero_id`) REFERENCES `usuario` (`usuario_id`) ON DELETE RESTRICT
@@ -31,7 +33,7 @@ CREATE TABLE `abono` (
     `qr_opaco` varchar(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     PRIMARY KEY (`abono_id`),
     CONSTRAINT `ck_abono_extremos` CHECK (extremo_a_id <> extremo_b_id),
-    CONSTRAINT `ck_abono_iniciales` CHECK (iniciales >= 1),
+    CONSTRAINT `ck_abono_iniciales` CHECK (iniciales >= 1 AND iniciales <= 60),
     CONSTRAINT `ck_abono_orden` CHECK (orden >= 1),
     CONSTRAINT `ck_abono_saldo` CHECK (saldo >= 0 AND saldo <= iniciales),
     CONSTRAINT `fk_abono_asignacion` FOREIGN KEY (`asignacion_id`) REFERENCES `asignacion_abonos` (`asignacion_id`) ON DELETE RESTRICT,
@@ -51,9 +53,10 @@ CREATE INDEX `IX_asignacion_abonos_destino_id` ON `asignacion_abonos` (`destino_
 
 CREATE INDEX `IX_asignacion_abonos_origen_id` ON `asignacion_abonos` (`origen_id`);
 
-CREATE UNIQUE INDEX `uq_asignacion_abonos_generacion` ON `asignacion_abonos` (`pasajero_id`, `clave_itinerario`, `vigente_desde`, `generacion`);
+CREATE UNIQUE INDEX `uq_asignacion_abonos_vigente` ON `asignacion_abonos` (`pasajero_id`, `clave_itinerario`, `vigente_desde`, `vigente`);
 
 INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
-VALUES ('20261129221112_AbonosAsignacion', '10.0.11');
+VALUES ('20261129224210_AbonosAsignacion', '10.0.11');
 
 COMMIT;
+

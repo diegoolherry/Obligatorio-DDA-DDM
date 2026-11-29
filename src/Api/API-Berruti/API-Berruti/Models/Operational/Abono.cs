@@ -4,6 +4,10 @@ namespace API_Berruti.Models.Operational;
 // descuentan su propio saldo. El par de paradas habilita ambos sentidos (RN-13).
 public class Abono
 {
+    // L6: unidades iniciales entre 1 y 60 (también como CHECK en la base).
+    public const int UnidadesMinimas = 1;
+    public const int UnidadesMaximas = 60;
+
     public string Id { get; set; } = Guid.NewGuid().ToString("D");
     public string AsignacionId { get; set; } = string.Empty;
     // Posición del tramo dentro del itinerario, desde 1.

@@ -24,6 +24,7 @@ namespace API_Berruti.Data.Migrations
                     vigente_hasta = table.Column<DateTime>(type: "date", nullable: false),
                     generacion = table.Column<int>(type: "int", nullable: false),
                     suspendida = table.Column<bool>(type: "tinyint(1)", nullable: false),
+                    vigente = table.Column<bool>(type: "tinyint(1)", nullable: true),
                     creado_utc = table.Column<DateTime>(type: "datetime(6)", nullable: false),
                     reemplazada_utc = table.Column<DateTime>(type: "datetime(6)", nullable: true)
                 },
@@ -33,6 +34,7 @@ namespace API_Berruti.Data.Migrations
                     table.CheckConstraint("ck_asignacion_abonos_extremos", "origen_id <> destino_id");
                     table.CheckConstraint("ck_asignacion_abonos_generacion", "generacion >= 1");
                     table.CheckConstraint("ck_asignacion_abonos_vigencia", "vigente_hasta >= vigente_desde");
+                    table.CheckConstraint("ck_asignacion_abonos_vigente", "(vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
                     table.ForeignKey(
                         name: "fk_asignacion_abonos_destino",
                         column: x => x.destino_id,
@@ -71,7 +73,7 @@ namespace API_Berruti.Data.Migrations
                 {
                     table.PrimaryKey("PK_abono", x => x.abono_id);
                     table.CheckConstraint("ck_abono_extremos", "extremo_a_id <> extremo_b_id");
-                    table.CheckConstraint("ck_abono_iniciales", "iniciales >= 1");
+                    table.CheckConstraint("ck_abono_iniciales", "iniciales >= 1 AND iniciales <= 60");
                     table.CheckConstraint("ck_abono_orden", "orden >= 1");
                     table.CheckConstraint("ck_abono_saldo", "saldo >= 0 AND saldo <= iniciales");
                     table.ForeignKey(
@@ -128,9 +130,9 @@ namespace API_Berruti.Data.Migrations
                 column: "origen_id");
 
             migrationBuilder.CreateIndex(
-                name: "uq_asignacion_abonos_generacion",
+                name: "uq_asignacion_abonos_vigente",
                 table: "asignacion_abonos",
-                columns: new[] { "pasajero_id", "clave_itinerario", "vigente_desde", "generacion" },
+                columns: new[] { "pasajero_id", "clave_itinerario", "vigente_desde", "vigente" },
                 unique: true);
         }
 

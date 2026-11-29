@@ -31,7 +31,7 @@ public sealed class AbonosRepository(BerrutiDbContext contexto) : IAbonosReposit
 
     public Task<AsignacionAbonos?> BuscarVigenteAsync(string pasajeroId, string claveItinerario, DateTime primerDiaDelMes, CancellationToken cancellationToken = default) =>
         contexto.AsignacionesAbonos.AsNoTracking()
-            .Where(a => a.PasajeroId == pasajeroId && a.ClaveItinerario == claveItinerario && a.VigenteDesde == primerDiaDelMes && a.ReemplazadaUtc == null)
+            .Where(a => a.PasajeroId == pasajeroId && a.ClaveItinerario == claveItinerario && a.VigenteDesde == primerDiaDelMes && a.Vigente == true)
             .FirstOrDefaultAsync(cancellationToken);
 
     public async Task<AsignacionAbonosRegistro?> BuscarAsignacionAsync(string asignacionId, CancellationToken cancellationToken = default)
@@ -47,7 +47,7 @@ public sealed class AbonosRepository(BerrutiDbContext contexto) : IAbonosReposit
     public async Task<IReadOnlyList<AsignacionAbonosRegistro>> ListarVigentesDePasajeroAsync(PasajeroAbonos pasajero, CancellationToken cancellationToken = default)
     {
         var asignaciones = await contexto.AsignacionesAbonos.AsNoTracking()
-            .Where(a => a.PasajeroId == pasajero.Id && a.ReemplazadaUtc == null).ToListAsync(cancellationToken);
+            .Where(a => a.PasajeroId == pasajero.Id && a.Vigente == true).ToListAsync(cancellationToken);
         var ids = asignaciones.Select(a => a.Id).ToList();
         var abonos = await contexto.Abonos.AsNoTracking().Where(a => ids.Contains(a.AsignacionId)).OrderBy(a => a.Orden).ToListAsync(cancellationToken);
         return asignaciones
@@ -56,6 +56,7 @@ public sealed class AbonosRepository(BerrutiDbContext contexto) : IAbonosReposit
     }
 
     // Un solo SaveChanges: el conjunto y sus abonos se guardan en una transacción o no se guarda nada.
+    // La unicidad la garantiza el índice único (pasajero, itinerario, mes, vigente): si otra asignación ganó, falso.
     public async Task<bool> CrearAsync(AsignacionAbonos asignacion, IReadOnlyList<Abono> abonos, CancellationToken cancellationToken = default)
     {
         contexto.AsignacionesAbonos.Add(asignacion);
@@ -68,21 +69,23 @@ public sealed class AbonosRepository(BerrutiDbContext contexto) : IAbonosReposit
         catch (DbUpdateException)
         {
             contexto.ChangeTracker.Clear();
-            if (await ExisteGeneracionAsync(asignacion, cancellationToken)) return false;
+            if (await ExisteVigenteAsync(asignacion, null, cancellationToken)) return false;
             throw;
         }
     }
 
-    public async Task<bool> ReemplazarAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos, DateTime ahoraUtc, CancellationToken cancellationToken = default)
+    public async Task<ResultadoReemplazo> ReemplazarAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos, DateTime ahoraUtc, CancellationToken cancellationToken = default)
     {
         await using var transaccion = await contexto.Database.BeginTransactionAsync(cancellationToken);
-        // Condicional: de dos renovaciones simultáneas solo una encuentra el conjunto todavía vigente.
-        var filas = await contexto.AsignacionesAbonos.Where(a => a.Id == asignacionId && a.ReemplazadaUtc == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ReemplazadaUtc, (DateTime?)ahoraUtc), cancellationToken);
+        // Condicional: de dos renovaciones simultáneas solo una encuentra el conjunto todavía vigente, y un conjunto
+        // suspendido entre la lectura y la escritura tampoco se reemplaza (L9). Vigente pasa a NULL antes del alta, así
+        // una renovación dentro del mismo mes no choca con el índice único.
+        var filas = await contexto.AsignacionesAbonos.Where(a => a.Id == asignacionId && a.Vigente == true && !a.Suspendida)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.ReemplazadaUtc, (DateTime?)ahoraUtc).SetProperty(a => a.Vigente, (bool?)null), cancellationToken);
         if (filas != 1)
         {
             await transaccion.RollbackAsync(cancellationToken);
-            return false;
+            return ResultadoReemplazo.YaReemplazado;
         }
         contexto.AsignacionesAbonos.Add(nueva);
         contexto.Abonos.AddRange(abonos);
@@ -90,22 +93,24 @@ public sealed class AbonosRepository(BerrutiDbContext contexto) : IAbonosReposit
         {
             await contexto.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
-            return true;
+            return ResultadoReemplazo.Reemplazado;
         }
         catch (DbUpdateException)
         {
             contexto.ChangeTracker.Clear();
             await transaccion.RollbackAsync(cancellationToken);
-            if (await ExisteGeneracionAsync(nueva, cancellationToken)) return false;
+            // Tras el rollback el conjunto reemplazado vuelve a estar vigente: se excluye de la comprobación.
+            if (await ExisteVigenteAsync(nueva, asignacionId, cancellationToken)) return ResultadoReemplazo.ItinerarioDuplicado;
             throw;
         }
     }
 
-    public async Task EstablecerSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken = default) =>
-        await contexto.AsignacionesAbonos.Where(a => a.Id == asignacionId && a.ReemplazadaUtc == null)
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Suspendida, suspendida), cancellationToken);
+    // Falso si el conjunto ya no es vigente (otra renovación lo reemplazó): ninguna fila afectada.
+    public async Task<bool> EstablecerSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken = default) =>
+        await contexto.AsignacionesAbonos.Where(a => a.Id == asignacionId && a.Vigente == true)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Suspendida, suspendida), cancellationToken) == 1;
 
-    private Task<bool> ExisteGeneracionAsync(AsignacionAbonos a, CancellationToken cancellationToken) =>
-        contexto.AsignacionesAbonos.AsNoTracking().AnyAsync(x => x.PasajeroId == a.PasajeroId && x.ClaveItinerario == a.ClaveItinerario
-            && x.VigenteDesde == a.VigenteDesde && x.Generacion == a.Generacion, cancellationToken);
+    private Task<bool> ExisteVigenteAsync(AsignacionAbonos a, string? exceptoId, CancellationToken cancellationToken) =>
+        contexto.AsignacionesAbonos.AsNoTracking().AnyAsync(x => x.Id != exceptoId && x.Vigente == true && x.PasajeroId == a.PasajeroId
+            && x.ClaveItinerario == a.ClaveItinerario && x.VigenteDesde == a.VigenteDesde, cancellationToken);
 }

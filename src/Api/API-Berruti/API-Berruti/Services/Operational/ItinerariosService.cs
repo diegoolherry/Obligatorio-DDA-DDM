@@ -7,12 +7,38 @@ namespace API_Berruti.Services.Operational;
 // Arma itinerarios directos y de dos tramos para una fecha local. Reglas acordadas para MVP-003:
 // ambos servicios salen en la fecha buscada, el transbordo es de 5 a 30 minutos en la misma parada
 // y cada tramo necesita una tarifa vigente (la de VigenteDesde más reciente); si falta, no se ofrece.
-public class ItinerariosService(IBusquedaItinerariosRepository repository) : IItinerariosService
+public class ItinerariosService(IBusquedaItinerariosRepository repository) : IItinerariosService, IItinerariosPeriodoService
 {
     public const int TransbordoMinimoMinutos = 5;
     public const int TransbordoMaximoMinutos = 30;
 
     public async Task<IReadOnlyList<ItinerarioDto>> BuscarAsync(string? origenId, string? destinoId, DateOnly fecha)
+    {
+        var paradas = await ListarParadasValidadasAsync(origenId, destinoId);
+        var dia = fecha.ToDateTime(TimeOnly.MinValue);
+        var tramos = (await repository.ListarTramosAsync()).ToDictionary(t => t.Id);
+        var tarifas = await repository.ListarTarifasVigentesAsync(dia);
+        var servicios = await repository.ListarServiciosAsync(dia, dia.AddDays(1));
+        return Combinar(paradas, tramos, tarifas, servicios, origenId!, destinoId!, dia);
+    }
+
+    // Itinerarios ofrecidos en cualquier día de [desde, hasta]: una consulta de servicios y una de tarifas para todo el
+    // período; las reglas de combinación son las mismas de BuscarAsync, aplicadas día por día en memoria.
+    public async Task<IReadOnlyList<ItinerarioDto>> BuscarEnPeriodoAsync(string? origenId, string? destinoId, DateOnly desde, DateOnly hasta)
+    {
+        var paradas = await ListarParadasValidadasAsync(origenId, destinoId);
+        var primero = desde.ToDateTime(TimeOnly.MinValue);
+        var ultimo = hasta.ToDateTime(TimeOnly.MinValue);
+        var tramos = (await repository.ListarTramosAsync()).ToDictionary(t => t.Id);
+        var tarifas = await repository.ListarTarifasDelPeriodoAsync(primero, ultimo);
+        var servicios = await repository.ListarServiciosAsync(primero, ultimo.AddDays(1));
+        var itinerarios = new List<ItinerarioDto>();
+        for (var dia = primero; dia <= ultimo; dia = dia.AddDays(1))
+            itinerarios.AddRange(Combinar(paradas, tramos, tarifas, servicios, origenId!, destinoId!, dia));
+        return itinerarios;
+    }
+
+    private async Task<Dictionary<string, Parada>> ListarParadasValidadasAsync(string? origenId, string? destinoId)
     {
         if (string.IsNullOrWhiteSpace(origenId) || string.IsNullOrWhiteSpace(destinoId))
             throw new ArgumentException("El origen y el destino son obligatorios.");
@@ -21,17 +47,20 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
         var paradas = (await repository.ListarParadasAsync()).ToDictionary(p => p.Id);
         if (!paradas.ContainsKey(origenId) || !paradas.ContainsKey(destinoId))
             throw new KeyNotFoundException("La parada de origen o de destino no existe.");
+        return paradas;
+    }
 
-        var dia = fecha.ToDateTime(TimeOnly.MinValue);
+    // Los servicios y las tarifas pueden abarcar más de un día: la regla de cada día se aplica aquí, no en la consulta.
+    private static List<ItinerarioDto> Combinar(Dictionary<string, Parada> paradas, Dictionary<string, Tramo> tramos,
+        IEnumerable<Tarifa> tarifasCandidatas, IEnumerable<Servicio> servicios, string origenId, string destinoId, DateTime dia)
+    {
         var hasta = dia.AddDays(1);
-        var tramos = (await repository.ListarTramosAsync()).ToDictionary(t => t.Id);
-        var tarifas = (await repository.ListarTarifasVigentesAsync(dia))
+        var tarifas = tarifasCandidatas
             .Where(t => t.VigenteDesde.Date <= dia && t.VigenteHasta.Date >= dia)
             .GroupBy(t => t.TramoId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(t => t.VigenteDesde).ThenBy(t => t.Id, StringComparer.Ordinal).First());
 
-        // El repositorio ya filtra por fecha; se repite aquí para que la regla no dependa de la consulta.
-        var tramosOfrecibles = (await repository.ListarServiciosAsync(dia, hasta))
+        var tramosOfrecibles = servicios
             .Where(s => s.Salida >= dia && s.Salida < hasta && tramos.ContainsKey(s.TramoId) && tarifas.ContainsKey(s.TramoId))
             .Select(s => (Servicio: s, Tramo: tramos[s.TramoId], Tarifa: tarifas[s.TramoId]))
             .ToList();

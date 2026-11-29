@@ -36,6 +36,9 @@ public sealed class AsignarAbonosRequestDto
 
 public sealed class RenovarAbonosRequestDto
 {
+    // Mes calendario «yyyy-MM» del conjunto nuevo: el actual o uno futuro, hora de Uruguay.
+    public string Mes { get; set; } = string.Empty;
+    // Unidades iniciales de cada abono nuevo, de 1 a 60.
     public int Unidades { get; set; }
 }
 

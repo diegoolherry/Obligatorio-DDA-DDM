@@ -13,8 +13,8 @@ public sealed class AbonosAdministracionController(IAbonosService service) : Con
 {
     [HttpGet("opciones-itinerario")]
     public Task<ActionResult<IReadOnlyList<OpcionItinerarioAbonoDto>>> Opciones(
-        [FromQuery] string? origenId, [FromQuery] string? destinoId, CancellationToken cancellationToken = default) =>
-        Ejecutar(() => service.ListarOpcionesAsync(origenId, destinoId, cancellationToken), cancellationToken);
+        [FromQuery] string? origenId, [FromQuery] string? destinoId, [FromQuery] string? mes, CancellationToken cancellationToken = default) =>
+        Ejecutar(() => service.ListarOpcionesAsync(origenId, destinoId, mes, cancellationToken), cancellationToken);
 
     [HttpGet("asignaciones")]
     public Task<ActionResult<IReadOnlyList<AsignacionAbonosDto>>> Listar(
@@ -24,12 +24,12 @@ public sealed class AbonosAdministracionController(IAbonosService service) : Con
     [HttpPost("asignaciones")]
     public Task<ActionResult<AsignacionAbonosDto>> Asignar(
         [FromBody] AsignarAbonosRequestDto solicitud, CancellationToken cancellationToken = default) =>
-        Ejecutar(() => service.AsignarAsync(solicitud, cancellationToken), cancellationToken, StatusCodes.Status201Created);
+        Ejecutar(() => service.AsignarAsync(solicitud, cancellationToken), cancellationToken, Creado);
 
     [HttpPost("asignaciones/{id}/renovar")]
     public Task<ActionResult<AsignacionAbonosDto>> Renovar(
         string id, [FromBody] RenovarAbonosRequestDto solicitud, CancellationToken cancellationToken = default) =>
-        Ejecutar(() => service.RenovarAsync(id, solicitud, cancellationToken), cancellationToken, StatusCodes.Status201Created);
+        Ejecutar(() => service.RenovarAsync(id, solicitud, cancellationToken), cancellationToken, Creado);
 
     [HttpPost("asignaciones/{id}/suspender")]
     public Task<ActionResult<AsignacionAbonosDto>> Suspender(string id, CancellationToken cancellationToken = default) =>
@@ -39,12 +39,17 @@ public sealed class AbonosAdministracionController(IAbonosService service) : Con
     public Task<ActionResult<AsignacionAbonosDto>> Reactivar(string id, CancellationToken cancellationToken = default) =>
         Ejecutar(() => service.ReactivarAsync(id, cancellationToken), cancellationToken);
 
-    private async Task<ActionResult<T>> Ejecutar<T>(Func<Task<T>> accion, CancellationToken cancellationToken, int estado = StatusCodes.Status200OK)
+    // 201 con Location al listado del pasajero, que incluye el conjunto nuevo (no hay consulta por identificador).
+    // Asignar y renovar usan la misma respuesta.
+    private ActionResult<AsignacionAbonosDto> Creado(AsignacionAbonosDto conjunto) =>
+        Created(Url.Action(nameof(Listar), new { correoPasajero = conjunto.CorreoPasajero })!, conjunto);
+
+    private async Task<ActionResult<T>> Ejecutar<T>(Func<Task<T>> accion, CancellationToken cancellationToken, Func<T, ActionResult<T>>? exito = null)
     {
         try
         {
             var resultado = await accion();
-            return estado == StatusCodes.Status200OK ? Ok(resultado) : StatusCode(estado, resultado);
+            return exito is null ? Ok(resultado) : exito(resultado);
         }
         catch (ArgumentException e) { return BadRequest(e.Message); }
         catch (KeyNotFoundException e) { return NotFound(e.Message); }

@@ -7,22 +7,22 @@ using API_Berruti.Services.Location;
 namespace API_Berruti.Services.Operational;
 
 // MVP-006 T2a. El administrador asigna, renueva, suspende y reactiva conjuntos de abonos; el pasajero consulta los suyos.
-// Los itinerarios candidatos salen de IItinerariosService (la misma búsqueda de MVP-003), sin repetir su lógica.
+// Los itinerarios candidatos salen de la búsqueda de MVP-003 (IItinerariosPeriodoService), sobre los servicios del mes
+// elegido, sin repetir su lógica.
 // Meses y «hoy» se calculan en la zona horaria académica de la sección "Ubicacion".
 public sealed class AbonosService : IAbonosService
 {
-    public const int UnidadesMinimas = 1;
-    public const int UnidadesMaximas = 60;
-    // La búsqueda de itinerarios es por fecha y solo ve servicios existentes: se consultan los próximos días para
-    // recoger todas las combinaciones que se repiten (dos semanas cubren todos los días de la semana).
-    public const int DiasDeBusquedaDeOpciones = 14;
+    public const int UnidadesMinimas = Abono.UnidadesMinimas;
+    public const int UnidadesMaximas = Abono.UnidadesMaximas;
+
+    private const string MensajeItinerarioDuplicado = "El pasajero ya tiene abonos de ese itinerario en ese mes. Usá Renovar para reemplazarlos.";
 
     private readonly IAbonosRepository _repositorio;
-    private readonly IItinerariosService _itinerarios;
+    private readonly IItinerariosPeriodoService _itinerarios;
     private readonly TimeProvider _reloj;
     private readonly TimeZoneInfo _zona;
 
-    public AbonosService(IAbonosRepository repositorio, IItinerariosService itinerarios, TimeProvider reloj, ParametrosUbicacion parametros)
+    public AbonosService(IAbonosRepository repositorio, IItinerariosPeriodoService itinerarios, TimeProvider reloj, ParametrosUbicacion parametros)
     {
         _repositorio = repositorio;
         _itinerarios = itinerarios;
@@ -30,29 +30,28 @@ public sealed class AbonosService : IAbonosService
         _zona = parametros.ZonaHoraria;
     }
 
-    public async Task<IReadOnlyList<OpcionItinerarioAbonoDto>> ListarOpcionesAsync(string? origenId, string? destinoId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<OpcionItinerarioAbonoDto>> ListarOpcionesAsync(string? origenId, string? destinoId, string? mes, CancellationToken cancellationToken = default)
     {
-        var hoy = HoyLocal();
+        var primerDia = ExigirMesVigenteOFuturo(mes);
         var opciones = new Dictionary<string, OpcionItinerarioAbonoDto>(StringComparer.Ordinal);
-        for (var dia = 0; dia < DiasDeBusquedaDeOpciones; dia++)
+        // ArgumentException (paradas faltantes o iguales) y KeyNotFoundException (parada inexistente) suben tal cual.
+        // Una sola consulta de servicios para todo el mes; las opciones son los itinerarios de cualquiera de sus días.
+        var ultimoDia = primerDia.AddMonths(1).AddDays(-1);
+        foreach (var itinerario in await _itinerarios.BuscarEnPeriodoAsync(origenId, destinoId, DateOnly.FromDateTime(primerDia), DateOnly.FromDateTime(ultimoDia)))
         {
             cancellationToken.ThrowIfCancellationRequested();
-            // ArgumentException (paradas faltantes o iguales) y KeyNotFoundException (parada inexistente) suben tal cual.
-            foreach (var itinerario in await _itinerarios.BuscarAsync(origenId, destinoId, DateOnly.FromDateTime(hoy.AddDays(dia))))
+            var clave = string.Join(FabricaAbonos.SeparadorClave, itinerario.Tramos.Select(t => t.TramoId));
+            if (opciones.ContainsKey(clave)) continue;
+            opciones[clave] = new OpcionItinerarioAbonoDto
             {
-                var clave = string.Join(FabricaAbonos.SeparadorClave, itinerario.Tramos.Select(t => t.TramoId));
-                if (opciones.ContainsKey(clave)) continue;
-                opciones[clave] = new OpcionItinerarioAbonoDto
+                Transbordo = itinerario.Transbordo?.Parada,
+                Tramos = itinerario.Tramos.OrderBy(t => t.Orden).Select((t, i) => new TramoAbonoDto
                 {
-                    Transbordo = itinerario.Transbordo?.Parada,
-                    Tramos = itinerario.Tramos.OrderBy(t => t.Orden).Select((t, i) => new TramoAbonoDto
-                    {
-                        Orden = i + 1, TramoId = t.TramoId, Origen = t.Origen, Destino = t.Destino
-                    }).ToList()
-                };
-            }
+                    Orden = i + 1, TramoId = t.TramoId, Origen = t.Origen, Destino = t.Destino
+                }).ToList()
+            };
         }
-        if (opciones.Count == 0) throw new KeyNotFoundException("No hay itinerarios entre las paradas indicadas.");
+        if (opciones.Count == 0) throw new KeyNotFoundException("No hay itinerarios entre las paradas indicadas en ese mes.");
         return opciones.Values
             .OrderBy(o => o.Tramos.Count)
             .ThenBy(o => string.Join(FabricaAbonos.SeparadorClave, o.Tramos.Select(t => t.TramoId)), StringComparer.Ordinal)
@@ -72,35 +71,43 @@ public sealed class AbonosService : IAbonosService
         var pasajero = await _repositorio.BuscarPasajeroPorCorreoAsync(correo, cancellationToken)
             ?? throw new KeyNotFoundException("No existe un pasajero activo con ese correo.");
 
-        var opciones = await ListarOpcionesAsync(solicitud.OrigenId, solicitud.DestinoId, cancellationToken);
+        var opciones = await ListarOpcionesAsync(solicitud.OrigenId, solicitud.DestinoId, solicitud.Mes, cancellationToken);
         var elegida = opciones.FirstOrDefault(o => o.Tramos.Select(t => t.TramoId).SequenceEqual(tramoIds, StringComparer.Ordinal))
             ?? throw new ArgumentException("El itinerario elegido no es una opción entre las paradas indicadas.");
         var pares = elegida.Tramos.Select(t => (ExtremoA: t.Origen.Id!, ExtremoB: t.Destino.Id!)).ToList();
 
         if (await _repositorio.BuscarVigenteAsync(pasajero.Id, FabricaAbonos.Clave(pares), mes, cancellationToken) is not null)
-            throw new AbonoConflictoException("El pasajero ya tiene abonos de ese itinerario en ese mes. Usá Renovar para reemplazarlos.");
+            throw new AbonoConflictoException(MensajeItinerarioDuplicado);
 
         var (asignacion, abonos) = FabricaAbonos.Construir(pasajero.Id, pares, mes, solicitud.Unidades, 1, _reloj.GetUtcNow().UtcDateTime);
         if (!await _repositorio.CrearAsync(asignacion, abonos, cancellationToken))
-            throw new AbonoConflictoException("El pasajero ya tiene abonos de ese itinerario en ese mes. Usá Renovar para reemplazarlos.");
+            throw new AbonoConflictoException(MensajeItinerarioDuplicado);
         return await MapearAdministracionAsync(new AsignacionAbonosRegistro(asignacion, pasajero.Correo, abonos), cancellationToken);
     }
 
     public async Task<AsignacionAbonosDto> RenovarAsync(string asignacionId, RenovarAbonosRequestDto solicitud, CancellationToken cancellationToken = default)
     {
         if (solicitud is null) throw new ArgumentException("La solicitud es obligatoria.");
+        var mes = ExigirMesVigenteOFuturo(solicitud.Mes);
         ExigirUnidades(solicitud.Unidades);
         var actual = await BuscarVigenteORechazarAsync(asignacionId, cancellationToken);
-        if (HoyLocal() > actual.Asignacion.VigenteHasta.Date)
-            throw new AbonoConflictoException("El mes de esos abonos ya terminó. Asigná abonos de un mes en curso o futuro.");
+        // L9: un conjunto suspendido no se renueva; el administrador lo reactiva primero.
+        if (actual.Asignacion.Suspendida)
+            throw new AbonoConflictoException("Ese conjunto de abonos está suspendido. Hay que reactivar el conjunto antes de renovarlo.");
 
-        // Mismo itinerario y mes: se reutilizan los pares de paradas del conjunto que se reemplaza.
+        // Mismo itinerario (los pares de paradas salen del conjunto que se reemplaza), mes y unidades nuevos.
         var pares = actual.Abonos.OrderBy(a => a.Orden).Select(a => (a.ExtremoAId, a.ExtremoBId)).ToList();
+        var existente = await _repositorio.BuscarVigenteAsync(actual.Asignacion.PasajeroId, FabricaAbonos.Clave(pares), mes, cancellationToken);
+        if (existente is not null && existente.Id != actual.Asignacion.Id)
+            throw new AbonoConflictoException(MensajeItinerarioDuplicado);
+
         var ahoraUtc = _reloj.GetUtcNow().UtcDateTime;
-        var (nueva, abonos) = FabricaAbonos.Construir(actual.Asignacion.PasajeroId, pares, actual.Asignacion.VigenteDesde,
-            solicitud.Unidades, actual.Asignacion.Generacion + 1, ahoraUtc);
-        if (!await _repositorio.ReemplazarAsync(actual.Asignacion.Id, nueva, abonos, ahoraUtc, cancellationToken))
-            throw new AbonoConflictoException("Esos abonos ya fueron reemplazados por otra operación.");
+        var (nueva, abonos) = FabricaAbonos.Construir(actual.Asignacion.PasajeroId, pares, mes, solicitud.Unidades, actual.Asignacion.Generacion + 1, ahoraUtc);
+        var resultado = await _repositorio.ReemplazarAsync(actual.Asignacion.Id, nueva, abonos, ahoraUtc, cancellationToken);
+        if (resultado == ResultadoReemplazo.YaReemplazado)
+            throw new AbonoConflictoException("Esos abonos ya fueron reemplazados o suspendidos por otra operación. Volvé a consultarlos.");
+        if (resultado == ResultadoReemplazo.ItinerarioDuplicado)
+            throw new AbonoConflictoException(MensajeItinerarioDuplicado);
         return await MapearAdministracionAsync(new AsignacionAbonosRegistro(nueva, actual.CorreoPasajero, abonos), cancellationToken);
     }
 
@@ -139,7 +146,9 @@ public sealed class AbonosService : IAbonosService
         var actual = await BuscarVigenteORechazarAsync(asignacionId, cancellationToken);
         if (actual.Asignacion.Suspendida != suspendida)
         {
-            await _repositorio.EstablecerSuspensionAsync(actual.Asignacion.Id, suspendida, cancellationToken);
+            // Sin filas afectadas: una renovación reemplazó el conjunto entre la lectura y la escritura.
+            if (!await _repositorio.EstablecerSuspensionAsync(actual.Asignacion.Id, suspendida, cancellationToken))
+                throw new AbonoConflictoException("Ese conjunto de abonos fue reemplazado por una renovación y ya no está vigente.");
             actual.Asignacion.Suspendida = suspendida;
         }
         return await MapearAdministracionAsync(actual, cancellationToken);

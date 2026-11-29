@@ -221,6 +221,8 @@ public class BerrutiDbContext : DbContext
             t.HasCheckConstraint("ck_asignacion_abonos_vigencia", "vigente_hasta >= vigente_desde");
             t.HasCheckConstraint("ck_asignacion_abonos_generacion", "generacion >= 1");
             t.HasCheckConstraint("ck_asignacion_abonos_extremos", "origen_id <> destino_id");
+            t.HasCheckConstraint("ck_asignacion_abonos_vigente",
+                "(vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
         });
         asignacion.HasKey(a => a.Id);
         asignacion.Property(a => a.Id).HasColumnName("asignacion_id").HasMaxLength(36).ValueGeneratedNever();
@@ -234,6 +236,7 @@ public class BerrutiDbContext : DbContext
         asignacion.Property(a => a.VigenteHasta).HasColumnName("vigente_hasta").HasColumnType("date").IsRequired();
         asignacion.Property(a => a.Generacion).HasColumnName("generacion").IsRequired();
         asignacion.Property(a => a.Suspendida).HasColumnName("suspendida").IsRequired();
+        asignacion.Property(a => a.Vigente).HasColumnName("vigente");
         ConfigurarUtc(asignacion.Property(a => a.CreadoUtc).HasColumnName("creado_utc").HasColumnType("datetime(6)").IsRequired());
         ConfigurarUtcNullable(asignacion.Property(a => a.ReemplazadaUtc).HasColumnName("reemplazada_utc").HasColumnType("datetime(6)"));
         asignacion.HasOne<Usuario>().WithMany().HasForeignKey(a => a.PasajeroId).OnDelete(DeleteBehavior.Restrict)
@@ -242,16 +245,17 @@ public class BerrutiDbContext : DbContext
             .HasConstraintName("fk_asignacion_abonos_origen");
         asignacion.HasOne<Parada>().WithMany().HasForeignKey(a => a.DestinoId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_asignacion_abonos_destino");
-        // Una sola asignación inicial por pasajero + itinerario + mes (generación 1); cada renovación usa la siguiente.
-        asignacion.HasIndex(a => new { a.PasajeroId, a.ClaveItinerario, a.VigenteDesde, a.Generacion }).IsUnique()
-            .HasDatabaseName("uq_asignacion_abonos_generacion");
+        // A lo sumo un conjunto vigente por pasajero + itinerario + mes: `vigente` es 1 o NULL y los NULL (reemplazados)
+        // no chocan entre sí, de modo que el historial se conserva y dos escrituras simultáneas no pueden duplicar.
+        asignacion.HasIndex(a => new { a.PasajeroId, a.ClaveItinerario, a.VigenteDesde, a.Vigente }).IsUnique()
+            .HasDatabaseName("uq_asignacion_abonos_vigente");
 
         var abono = modelo.Entity<Abono>();
         abono.ToTable("abono", t =>
         {
             t.HasCheckConstraint("ck_abono_orden", "orden >= 1");
             t.HasCheckConstraint("ck_abono_extremos", "extremo_a_id <> extremo_b_id");
-            t.HasCheckConstraint("ck_abono_iniciales", "iniciales >= 1");
+            t.HasCheckConstraint("ck_abono_iniciales", $"iniciales >= {Abono.UnidadesMinimas} AND iniciales <= {Abono.UnidadesMaximas}");
             t.HasCheckConstraint("ck_abono_saldo", "saldo >= 0 AND saldo <= iniciales");
         });
         abono.HasKey(a => a.Id);

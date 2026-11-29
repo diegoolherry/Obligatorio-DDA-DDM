@@ -3,6 +3,7 @@ using API_Berruti.DTOs.Authentication;
 using API_Berruti.Models.Authentication;
 using API_Berruti.Models.Location;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Services.Location;
 using API_Berruti.Services.Operational;
 using Microsoft.EntityFrameworkCore;
 
@@ -71,10 +72,10 @@ public static class ReinicioLocal
         contexto.AsignacionesCobrador.AddRange(cobradores.SelectMany(usuarioId =>
             escenario.Servicios.Select(s => new AsignacionCobrador { UsuarioId = usuarioId, ServicioId = s.Id })));
         await contexto.SaveChangesAsync();
-        // MVP-006: el pasajero demo tiene un conjunto de 20 unidades por tramo (Ombúes → Colonia, un transbordo) en el mes en curso.
+        // MVP-006: el pasajero demo tiene un conjunto de 20 unidades por tramo (Ombúes → Colonia, un transbordo) en el mes en curso de Uruguay.
         var (conjuntoDemo, abonosDemo) = FabricaAbonos.Construir(pasajeroDemoId!,
             escenario.Tramos.Select(t => (t.OrigenId, t.DestinoId)).ToList(),
-            new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), 20, 1, DateTime.UtcNow);
+            FabricaAbonos.PrimerDiaDelMes(DateTime.UtcNow, alcance.ServiceProvider.GetRequiredService<ParametrosUbicacion>().ZonaHoraria), 20, 1, DateTime.UtcNow);
         contexto.AsignacionesAbonos.Add(conjuntoDemo);
         contexto.Abonos.AddRange(abonosDemo);
         await contexto.SaveChangesAsync();
