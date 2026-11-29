@@ -15,6 +15,7 @@ public sealed class AbonosService : IAbonosService
     public const int UnidadesMinimas = Abono.UnidadesMinimas;
     public const int UnidadesMaximas = Abono.UnidadesMaximas;
 
+    private const string MensajeEscrituraConcurrente = "Hay otro cambio en curso sobre esos abonos. Reintentá en unos segundos.";
     private const string MensajeItinerarioDuplicado = "El pasajero ya tiene abonos de ese itinerario en ese mes. Usá Renovar para reemplazarlos.";
 
     private readonly IAbonosRepository _repositorio;
@@ -97,13 +98,21 @@ public sealed class AbonosService : IAbonosService
 
         // Mismo itinerario (los pares de paradas salen del conjunto que se reemplaza), mes y unidades nuevos.
         var pares = actual.Abonos.OrderBy(a => a.Orden).Select(a => (a.ExtremoAId, a.ExtremoBId)).ToList();
-        var existente = await _repositorio.BuscarVigenteAsync(actual.Asignacion.PasajeroId, FabricaAbonos.Clave(pares), mes, cancellationToken);
+        // L12: igual que al asignar, el itinerario tiene que seguir siendo una opción de los servicios del mes elegido.
+        // Un mes sin servicios entre las paradas lanza KeyNotFoundException (404), la misma salida que la asignación.
+        var opciones = await ListarOpcionesAsync(actual.Asignacion.OrigenId, actual.Asignacion.DestinoId, solicitud.Mes, cancellationToken);
+        var clave = FabricaAbonos.Clave(pares);
+        if (!opciones.Any(o => FabricaAbonos.Clave(o.Tramos.Select(t => (ExtremoA: t.Origen.Id!, ExtremoB: t.Destino.Id!)).ToList()) == clave))
+            throw new ArgumentException("El itinerario elegido no es una opción entre las paradas indicadas.");
+        var existente = await _repositorio.BuscarVigenteAsync(actual.Asignacion.PasajeroId, clave, mes, cancellationToken);
         if (existente is not null && existente.Id != actual.Asignacion.Id)
             throw new AbonoConflictoException(MensajeItinerarioDuplicado);
 
         var ahoraUtc = _reloj.GetUtcNow().UtcDateTime;
         var (nueva, abonos) = FabricaAbonos.Construir(actual.Asignacion.PasajeroId, pares, mes, solicitud.Unidades, actual.Asignacion.Generacion + 1, ahoraUtc);
-        var resultado = await _repositorio.ReemplazarAsync(actual.Asignacion.Id, nueva, abonos, ahoraUtc, cancellationToken);
+        ResultadoReemplazo resultado;
+        try { resultado = await _repositorio.ReemplazarAsync(actual.Asignacion.Id, nueva, abonos, ahoraUtc, cancellationToken); }
+        catch (AbonosEscrituraConcurrenteException) { throw new AbonoConflictoException(MensajeEscrituraConcurrente); }
         if (resultado == ResultadoReemplazo.YaReemplazado)
             throw new AbonoConflictoException("Esos abonos ya fueron reemplazados o suspendidos por otra operación. Volvé a consultarlos.");
         if (resultado == ResultadoReemplazo.ItinerarioDuplicado)
@@ -147,7 +156,10 @@ public sealed class AbonosService : IAbonosService
         if (actual.Asignacion.Suspendida != suspendida)
         {
             // Sin filas afectadas: una renovación reemplazó el conjunto entre la lectura y la escritura.
-            if (!await _repositorio.EstablecerSuspensionAsync(actual.Asignacion.Id, suspendida, cancellationToken))
+            bool escrita;
+            try { escrita = await _repositorio.EstablecerSuspensionAsync(actual.Asignacion.Id, suspendida, cancellationToken); }
+            catch (AbonosEscrituraConcurrenteException) { throw new AbonoConflictoException(MensajeEscrituraConcurrente); }
+            if (!escrita)
                 throw new AbonoConflictoException("Ese conjunto de abonos fue reemplazado por una renovación y ya no está vigente.");
             actual.Asignacion.Suspendida = suspendida;
         }

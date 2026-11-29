@@ -97,6 +97,10 @@ AsignarAbonosRequestDto Pedido(string correo = CorreoPasajero1, string origen = 
 
 RenovarAbonosRequestDto Renov(int unidades, string mes = "2026-12") => new() { Mes = mes, Unidades = unidades };
 
+// MySqlException no tiene constructor público: se crea por reflexión con el número de error de MySQL.
+Exception ErrorMySql(string mensaje, int numero) => (Exception)typeof(MySql.Data.MySqlClient.MySqlException)
+    .GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, [typeof(string), typeof(int)])!.Invoke([mensaje, numero]);
+
 // Rechazo: el tipo de excepción esperado y la base idéntica a la de antes.
 async Task<bool> Rechaza<TExcepcion>(FakeAbonosRepository repo, Func<Task> accion) where TExcepcion : Exception
 {
@@ -289,10 +293,29 @@ await Caso("renovar", async () =>
         && deNoviembreADiciembre.Abonos[0].Iniciales == 10 && repo.Asignaciones.Single(a => a.Id == enNoviembre.Id).ReemplazadaUtc is not null,
         "L9: un conjunto de un mes terminado se renueva hacia el mes en curso y deja de usarse");
 
-    // Renovar conserva el itinerario aunque la búsqueda ya no lo ofrezca (los pares salen del conjunto reemplazado).
-    var sinServicios = NuevoServicio(repo, new RelojPrueba(ahora), new FakeBusquedaItinerarios([], [], []));
-    var otra = await sinServicios.RenovarAsync(nuevo.Id, Renov(7));
-    Verificar(otra.Generacion == 3 && otra.Abonos.Select(a => a.Origen.Id).SequenceEqual([Ombues, Radial]), "L3: renovar reutiliza los pares de paradas del conjunto reemplazado");
+    // L12/F-A: renovar hacia un mes sin servicios para ese itinerario se bloquea igual que asignar (404, mismo mensaje).
+    // Mismas paradas y tramos, pero sin servicios en el mes elegido (solo hubo en 2026-01).
+    var enero2026 = (new DateTime(2026, 1, 1), new DateTime(2026, 1, 31));
+    var sinServicios = NuevoServicio(repo, new RelojPrueba(ahora), new FakeBusquedaItinerarios(
+        [(Ombues, "Ombúes"), (Radial, "Radial de Conchillas"), (Colonia, "Colonia"), (Lejana, "Sin servicio")],
+        [(T1, Ombues, Radial), (T2, Radial, Colonia), (T3, Ombues, Colonia)],
+        [(T1, new TimeSpan(8, 0, 0), TimeSpan.FromMinutes(30)), (T2, new TimeSpan(8, 45, 0), TimeSpan.FromMinutes(75)), (T3, new TimeSpan(9, 0, 0), TimeSpan.FromHours(2))],
+        new Dictionary<string, (DateTime, DateTime)> { [T1] = enero2026, [T2] = enero2026, [T3] = enero2026 }));
+    var antesSinServicios = repo.Estado();
+    var errorSinServicios = await Capturar(() => sinServicios.RenovarAsync(nuevo.Id, Renov(7)));
+    var errorAsignar = await Capturar(() => sinServicios.AsignarAsync(Pedido(unidades: 7)));
+    Verificar(errorSinServicios is KeyNotFoundException && errorAsignar is KeyNotFoundException && errorSinServicios.Message == errorAsignar.Message
+        && errorSinServicios.Message == "No hay itinerarios entre las paradas indicadas en ese mes." && repo.Estado() == antesSinServicios,
+        "L12/F-A: renovar hacia un mes sin servicios → KeyNotFoundException con el mismo mensaje que asignar, sin cambios (el conjunto sigue vigente, no hay conjunto nuevo)");
+    Verificar(repo.Asignaciones.Single(a => a.Id == nuevo.Id).ReemplazadaUtc is null && repo.Asignaciones.Count(a => a.ReemplazadaUtc is null) == 2,
+        "L12/F-A: tras el rechazo el conjunto actual sigue activo y no se creó otro");
+    // Hay servicios del mes pero ya no ofrecen este itinerario: tampoco se renueva (debe seguir siendo una opción del mes).
+    var soloDirecto = NuevoServicio(repo, new RelojPrueba(ahora), new FakeBusquedaItinerarios(
+        [(Ombues, "Ombúes"), (Radial, "Radial de Conchillas"), (Colonia, "Colonia")], [(T3, Ombues, Colonia)], [(T3, new TimeSpan(9, 0, 0), TimeSpan.FromHours(2))]));
+    Verificar(await Rechaza<ArgumentException>(repo, () => soloDirecto.RenovarAsync(nuevo.Id, Renov(7))),
+        "L12/F-A: renovar un itinerario que ese mes ya no es una opción → ArgumentException (400) sin cambios, como al asignar");
+    var otra = await NuevoServicio(repo, new RelojPrueba(ahora)).RenovarAsync(nuevo.Id, Renov(7));
+    Verificar(otra.Generacion == 3 && otra.Abonos.Select(a => a.Origen.Id).SequenceEqual([Ombues, Radial]), "L3: renovar reutiliza los pares de paradas del conjunto reemplazado cuando el mes los ofrece");
 
     // Dos renovaciones simultáneas: solo una reemplaza.
     var carrera = NuevoRepo();
@@ -489,6 +512,34 @@ await Caso("suspension-concurrente", async () =>
     await s2.SuspenderAsync(c2.Id);
     otro.AntesDeSuspender = () => otro.Asignaciones.Single(a => a.Id == c2.Id).ReemplazadaUtc = ahora;
     Verificar(await Capturar(() => s2.ReactivarAsync(c2.Id)) is AbonoConflictoException, "F4b: reactivar un conjunto reemplazado a mitad de la operación → AbonoConflictoException");
+});
+
+// ---------- F-C: bloqueo o interbloqueo de MySQL → mismo conflicto que una escritura simultánea ----------
+await Caso("bloqueo-mysql", async () =>
+{
+    var bloqueo = new AbonosEscrituraConcurrenteException(new Exception("1205"));
+    var repo = NuevoRepo();
+    var servicio = NuevoServicio(repo, new RelojPrueba(ahora));
+    var conjunto = await servicio.AsignarAsync(Pedido());
+    repo.FalloAlReemplazar = bloqueo;
+    var errorRenovar = await Capturar(() => servicio.RenovarAsync(conjunto.Id, Renov(5)));
+    Verificar(errorRenovar is AbonoConflictoException && errorRenovar.Message.Contains("Reintent"),
+        "F-C: un bloqueo de MySQL al renovar → AbonoConflictoException con mensaje de reintento");
+    repo.FalloAlReemplazar = new InvalidOperationException("otro error");
+    Verificar(await Capturar(() => servicio.RenovarAsync(conjunto.Id, Renov(5))) is InvalidOperationException, "F-C: cualquier otra excepción al renovar se relanza");
+    repo.FalloAlReemplazar = null;
+    repo.FalloAlSuspender = bloqueo;
+    var errorSuspender = await Capturar(() => servicio.SuspenderAsync(conjunto.Id));
+    Verificar(errorSuspender is AbonoConflictoException && errorSuspender.Message.Contains("Reintent") && !repo.Asignaciones.Single(a => a.Id == conjunto.Id).Suspendida,
+        "F-C: un bloqueo de MySQL al suspender → AbonoConflictoException con mensaje de reintento, sin suspender");
+    repo.FalloAlSuspender = new InvalidOperationException("otro error");
+    Verificar(await Capturar(() => servicio.SuspenderAsync(conjunto.Id)) is InvalidOperationException, "F-C: cualquier otra excepción al suspender se relanza");
+
+    Verificar(AbonosEscrituraConcurrenteException.EsBloqueoOInterbloqueo(ErrorMySql("Lock wait timeout exceeded", 1205))
+        && AbonosEscrituraConcurrenteException.EsBloqueoOInterbloqueo(new DbUpdateException("x", ErrorMySql("Deadlock found", 1213)))
+        && !AbonosEscrituraConcurrenteException.EsBloqueoOInterbloqueo(ErrorMySql("Duplicate entry", 1062))
+        && !AbonosEscrituraConcurrenteException.EsBloqueoOInterbloqueo(new InvalidOperationException("x")),
+        "F-C: el repositorio reconoce 1205 y 1213 (también dentro de DbUpdateException) y no otros códigos de MySQL");
 });
 
 // ---------- F7: mes de siembra en hora de Uruguay ----------
@@ -761,6 +812,22 @@ await Caso("http", async () =>
         Verificar(reemplazado.Estado == HttpStatusCode.Conflict && (await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{conjuntoId}/suspender", admin)).Estado == HttpStatusCode.Conflict,
             "L3: renovar o suspender un conjunto reemplazado → 409");
 
+        // F-C: un bloqueo de MySQL simulado en el repositorio llega como 409 con mensaje de reintento, no como 500.
+        var antesBloqueo = repo.Estado();
+        repo.FalloAlReemplazar = new AbonosEscrituraConcurrenteException(new Exception("1213"));
+        var renovarBloqueado = await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{nuevoId}/renovar", admin, new { mes = "2026-12", unidades = 5 });
+        repo.FalloAlReemplazar = null;
+        repo.FalloAlSuspender = new AbonosEscrituraConcurrenteException(new Exception("1205"));
+        var suspenderBloqueado = await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{nuevoId}/suspender", admin);
+        repo.FalloAlSuspender = null;
+        Verificar(renovarBloqueado.Estado == HttpStatusCode.Conflict && renovarBloqueado.Texto.Contains("Reintent")
+            && suspenderBloqueado.Estado == HttpStatusCode.Conflict && suspenderBloqueado.Texto.Contains("Reintent") && repo.Estado() == antesBloqueo,
+            "F-C: bloqueo o interbloqueo al renovar o suspender → 409 con mensaje de reintento, sin cambios");
+        repo.FalloAlSuspender = new InvalidOperationException("otro error");
+        Verificar((await Llamar(HttpMethod.Post, $"/api/administracion/abonos/asignaciones/{nuevoId}/suspender", admin)).Estado == HttpStatusCode.InternalServerError,
+            "F-C: cualquier otro error del repositorio sigue siendo 500");
+        repo.FalloAlSuspender = null;
+
         var listado = await Llamar(HttpMethod.Get, $"/api/administracion/abonos/asignaciones?correoPasajero={CorreoPasajero1}", admin);
         using (var json = JsonDocument.Parse(listado.Texto))
             Verificar(listado.Estado == HttpStatusCode.OK && json.RootElement.GetArrayLength() == 2 && json.RootElement.EnumerateArray().All(c => c.GetProperty("id").GetString() != conjuntoId),
@@ -1017,6 +1084,7 @@ sealed class FakeAbonosRepository : IAbonosRepository
     public async Task<ResultadoReemplazo> ReemplazarAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos, DateTime ahoraUtc, CancellationToken cancellationToken = default)
     {
         await Llegar();
+        if (FalloAlReemplazar is not null) throw FalloAlReemplazar;
         lock (_gate)
         {
             var actual = Asignaciones.FirstOrDefault(a => a.Id == asignacionId && a.ReemplazadaUtc is null && !a.Suspendida);
@@ -1034,10 +1102,14 @@ sealed class FakeAbonosRepository : IAbonosRepository
 
     // Si otra operación reemplazó el conjunto entre la lectura y la escritura, no hay filas afectadas.
     public Action? AntesDeSuspender { get; set; }
+    // Simula un error de escritura del repositorio real (p. ej. bloqueo o interbloqueo de MySQL).
+    public Exception? FalloAlReemplazar { get; set; }
+    public Exception? FalloAlSuspender { get; set; }
 
     public Task<bool> EstablecerSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken = default)
     {
         AntesDeSuspender?.Invoke();
+        if (FalloAlSuspender is not null) throw FalloAlSuspender;
         lock (_gate)
         {
             var a = Asignaciones.FirstOrDefault(x => x.Id == asignacionId && x.ReemplazadaUtc is null);

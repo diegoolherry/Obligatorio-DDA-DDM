@@ -76,6 +76,21 @@ public sealed class AbonosRepository(BerrutiDbContext contexto) : IAbonosReposit
 
     public async Task<ResultadoReemplazo> ReemplazarAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos, DateTime ahoraUtc, CancellationToken cancellationToken = default)
     {
+        try
+        {
+            return await ReemplazarEnTransaccionAsync(asignacionId, nueva, abonos, ahoraUtc, cancellationToken);
+        }
+        // Espera de bloqueo vencida (1205) o interbloqueo (1213): la transacción ya se descartó al salir; el servicio lo
+        // responde como conflicto. Cualquier otra excepción se relanza sin cambios.
+        catch (Exception e) when (AbonosEscrituraConcurrenteException.EsBloqueoOInterbloqueo(e))
+        {
+            contexto.ChangeTracker.Clear();
+            throw new AbonosEscrituraConcurrenteException(e);
+        }
+    }
+
+    private async Task<ResultadoReemplazo> ReemplazarEnTransaccionAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos, DateTime ahoraUtc, CancellationToken cancellationToken)
+    {
         await using var transaccion = await contexto.Database.BeginTransactionAsync(cancellationToken);
         // Condicional: de dos renovaciones simultáneas solo una encuentra el conjunto todavía vigente, y un conjunto
         // suspendido entre la lectura y la escritura tampoco se reemplaza (L9). Vigente pasa a NULL antes del alta, así
@@ -95,7 +110,8 @@ public sealed class AbonosRepository(BerrutiDbContext contexto) : IAbonosReposit
             await transaccion.CommitAsync(cancellationToken);
             return ResultadoReemplazo.Reemplazado;
         }
-        catch (DbUpdateException)
+        // Un bloqueo envuelto en DbUpdateException no es un duplicado: sube para que ReemplazarAsync lo traduzca.
+        catch (DbUpdateException e) when (!AbonosEscrituraConcurrenteException.EsBloqueoOInterbloqueo(e))
         {
             contexto.ChangeTracker.Clear();
             await transaccion.RollbackAsync(cancellationToken);
@@ -106,9 +122,19 @@ public sealed class AbonosRepository(BerrutiDbContext contexto) : IAbonosReposit
     }
 
     // Falso si el conjunto ya no es vigente (otra renovación lo reemplazó): ninguna fila afectada.
-    public async Task<bool> EstablecerSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken = default) =>
-        await contexto.AsignacionesAbonos.Where(a => a.Id == asignacionId && a.Vigente == true)
-            .ExecuteUpdateAsync(s => s.SetProperty(a => a.Suspendida, suspendida), cancellationToken) == 1;
+    // Un bloqueo o interbloqueo de MySQL (1205/1213) se informa como AbonosEscrituraConcurrenteException.
+    public async Task<bool> EstablecerSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            return await contexto.AsignacionesAbonos.Where(a => a.Id == asignacionId && a.Vigente == true)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.Suspendida, suspendida), cancellationToken) == 1;
+        }
+        catch (Exception e) when (AbonosEscrituraConcurrenteException.EsBloqueoOInterbloqueo(e))
+        {
+            throw new AbonosEscrituraConcurrenteException(e);
+        }
+    }
 
     private Task<bool> ExisteVigenteAsync(AsignacionAbonos a, string? exceptoId, CancellationToken cancellationToken) =>
         contexto.AsignacionesAbonos.AsNoTracking().AnyAsync(x => x.Id != exceptoId && x.Vigente == true && x.PasajeroId == a.PasajeroId
