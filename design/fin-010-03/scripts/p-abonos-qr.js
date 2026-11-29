@@ -1,0 +1,35 @@
+// W16 · Detalle de abono con QR (pasajero, Blazor)
+const { root, main } = DeskPage("W16-abono-qr", 19600, "misabonos", "pasajero");
+LinkRow(main, "Volver a Mis abonos", { icon: "arrow-left" });
+Title(main, "Abono 1: Ombúes a Radial de Conchillas", "Mostrá este QR al cobrador cuando viajes en este tramo.");
+const row = H(main, { gap: 32, alignItems: "start" });
+const q = Card(row, { name: "Panel QR", width: 440, gap: 16, alignItems: "center", padding: 32, effects: SH.md });
+AbBadge(q, "Activo");
+QR(q, 280);
+T(q, "QR del abono 1", { s: 16, w: 700, lh: 1.3, a: "center", fill: true });
+T(q, "Ombúes a Radial de Conchillas", { s: 14, c: "ink-700", lh: 1.3, a: "center", fill: true });
+T(q, "El código no contiene tus datos. El sistema lo reconoce al validarlo.", { s: 14, c: "ink-500", lh: 1.4, a: "center", fill: true });
+const r = V(row, { gap: 24 });
+const d = Card(r, { name: "Datos del abono", gap: 16 });
+T(d, "Datos del abono", { s: 20, w: 700, lh: 1.25, fill: true, name: "H3" });
+function Dato(p, k, v) { const x = H(p, { gap: 16, alignItems: "start" }); T(x, k, { s: 14, c: "ink-500", width: 120, lh: 1.4 }); T(x, v, { s: 16, w: 600, fill: true, lh: 1.4 }); }
+Dato(d, "Tramo", "Ombúes a Radial de Conchillas");
+Dato(d, "Sentido", "Ambos sentidos del par de paradas");
+Dato(d, "Vigencia", "01/11 al 30/11/2026");
+Sep(d);
+const sd = H(d, { gap: 16, alignItems: "start" });
+T(sd, "Saldo", { s: 14, c: "ink-500", width: 120, lh: 1.4 });
+Saldo(sd, 14, 20, { big: 28, barW: 280 });
+T(d, "Consultado el 13/11/2026 10:42. El saldo baja cuando el cobrador valida este abono.", { s: 14, c: "ink-500", fill: true, lh: 1.4 });
+Btn(d, "Actualizar saldo", { v: "secondary", width: 220, icon: "refresh-cw" });
+const o = Card(r, { name: "Otro abono del conjunto", gap: 12 });
+T(o, "Otro abono del conjunto", { s: 18, w: 700, lh: 1.25, fill: true, name: "H3" });
+const oh = H(o, { gap: 12 });
+const ot = V(oh, { gap: 8 });
+Tramo(ot, TR2[0], TR2[1], { s: 16 });
+const om = H(ot, { gap: 12 }); AbBadge(om, "Activo"); T(om, "20 de 20 unidades", { s: 14, c: "ink-700", lh: 1.3 });
+Btn(oh, "Ver este abono", { v: "secondary", width: 180, h: 48, icon: "arrow-right" });
+const ac = V(main, { gap: 8, name: "Estado sin QR" });
+T(ac, "Si el abono no está activo", { s: 14, w: 700, c: "ink-500", fill: true, lh: 1.2 });
+StateBox(ac, "warn", "Este abono está suspendido", "No se muestra el QR porque el cobrador lo rechazaría. Consultá con la administración.");
+Footer(root, false);

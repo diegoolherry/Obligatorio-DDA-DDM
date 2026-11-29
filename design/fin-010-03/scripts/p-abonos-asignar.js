@@ -1,0 +1,24 @@
+// W11 · Asignar abonos: formulario y vista previa de los abonos resultantes (antes de confirmar)
+const { root, main } = DeskPage("W11-abonos-asignar", 12600, "abonos", "admin");
+Title(main, "Asignar abonos", "Elegí el pasajero, el itinerario, el mes y las unidades. Revisá los abonos antes de confirmar.");
+const row = H(main, { gap: 32, alignItems: "start" });
+const f = Card(row, { name: "Formulario de asignación", width: 480, gap: 16, effects: SH.md });
+T(f, "Datos de la asignación", { s: 20, w: 700, lh: 1.25, fill: true, name: "H3" });
+Field(f, "Pasajero", "Lucía Pereyra (lucia.pereyra@ejemplo.com)", { trail: "chevron-down", icon: "user" });
+Field(f, "Origen", "Ombúes", { trail: "chevron-down", icon: "map-pin" });
+Field(f, "Destino", "Colonia", { trail: "chevron-down", icon: "map-pin" });
+const r2 = H(f, { gap: 16, alignItems: "start" });
+FW(r2, "fill_container", "Mes", "Diciembre 2026", { trail: "calendar", help: "Vigencia: 01/12 al 31/12/2026" });
+FW(r2, 140, "Unidades", "20", { help: "Por abono" });
+const b = H(f, { gap: 12 });
+Btn(b, "Confirmar asignación", { icon: "check" });
+Btn(b, "Cancelar", { v: "secondary", width: 140 });
+const pv = Card(row, { name: "Vista previa", gap: 16 });
+T(pv, "Se crearán 2 abonos", { s: 20, w: 700, lh: 1.25, fill: true, name: "H3" });
+T(pv, "Itinerario Ombúes a Colonia con 1 transbordo: un abono por tramo, con las mismas unidades iniciales y saldos independientes.", { s: 15, c: "ink-700", fill: true, lh: 1.4 });
+PreviewAbono(pv, 1, TR1[0], TR1[1], "01/12 al 31/12/2026", "20");
+TransbordoNota(pv, "Transbordo en Radial de Conchillas");
+PreviewAbono(pv, 2, TR2[0], TR2[1], "01/12 al 31/12/2026", "20");
+StateBox(pv, "info", "Todavía no se asignó nada", "Los abonos se crean recién cuando confirmás y el sistema lo confirma.");
+T(pv, "Un itinerario directo crea un solo abono. Cada abono sirve en ambos sentidos de su par de paradas.", { s: 14, c: "ink-500", fill: true, lh: 1.4 });
+Footer(root, false);
