@@ -16,10 +16,13 @@ public static class PoliticaSesion
         return new DateTime(ahora.Ticks - ahora.Ticks % 10, DateTimeKind.Utc);
     }
 
-    public static RolIngreso[] Roles(IEnumerable<string> nombres) => nombres.Select(nombre =>
+    // Un usuario tiene exactamente un rol: cero, varios o un nombre inválido fallan cerrado.
+    public static RolIngreso Rol(IEnumerable<string> nombres)
     {
-        if (!Enum.TryParse<RolIngreso>(nombre, out var rol) || !Enum.IsDefined(rol) || rol.ToString() != nombre)
+        var lista = nombres.ToArray();
+        if (lista.Length != 1) throw new InvalidOperationException("Se requiere exactamente un rol de servidor.");
+        if (!Enum.TryParse<RolIngreso>(lista[0], out var rol) || !Enum.IsDefined(rol) || rol.ToString() != lista[0])
             throw new InvalidOperationException("Rol de servidor inválido.");
         return rol;
-    }).Distinct().ToArray();
+    }
 }

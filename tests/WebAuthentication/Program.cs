@@ -22,8 +22,8 @@ void Check(bool condition, string name)
 // El identificador público sigue siendo opaco (43 caracteres); el token ahora es un JWT compacto (header.payload.firma).
 const string id = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const string token = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3VhcmlvLV8tIn0.c2lnbmF0dXJlLV8";
-string Success() => JsonSerializer.Serialize(new { identificadorUsuario = id, roles = new[] { "pasajero" }, token, venceEnUtc = new TestClock().GetUtcNow().AddDays(1).ToString("yyyy-MM-ddTHH:mm:ss.ffffff'Z'") });
-const string identity = "{\"identificadorUsuario\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"roles\":[\"pasajero\"]}";
+string Success() => JsonSerializer.Serialize(new { identificadorUsuario = id, rol = "pasajero", token, venceEnUtc = new TestClock().GetUtcNow().AddDays(1).ToString("yyyy-MM-ddTHH:mm:ss.ffffff'Z'") });
+const string identity = "{\"identificadorUsuario\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\",\"rol\":\"pasajero\"}";
 SolicitudIngresoDto Input() => new() { Correo = "prueba@example.invalid", Contrasena = "ficticia" };
 HttpResponseMessage Response(int status, string body = "") => new((HttpStatusCode)status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 ServiceProvider Provider(FakeHandler handler, string? url = "https://api.example.invalid/")
@@ -150,11 +150,11 @@ foreach (int status in new[] { 400, 401, 403, 503, 500, 302, 204 })
     if (status == 401) Check(result.Mensaje == "No se pudo ingresar con las credenciales proporcionadas.", "generic exact credential rejection");
     if (status == 400) Check(result.Codigo == "validacion" && result.Mensaje == "El correo no es válido.", "recognized validation only");
 }
-foreach (var body in new[] { "null", "{}", "not-json", Success().Replace(token, "bad"), Success().Replace("pasajero", "unknown"), Success().Replace("[\"pasajero\"]", "[0]"), Success().Replace("[\"pasajero\"]", "null"), Success().Replace("Z\"", "+00:00\""), Success().Replace("2030", "2000") })
+foreach (var body in new[] { "null", "{}", "not-json", Success().Replace(token, "bad"), Success().Replace("pasajero", "unknown"), Success().Replace("\"pasajero\"", "0"), Success().Replace("\"pasajero\"", "null"), Success().Replace("Z\"", "+00:00\""), Success().Replace("2030", "2000") })
 {
     fake.Reply = _ => Task.FromResult(Response(200, body));
     result = await service.IngresarAsync(Input());
-    Check(!result.Exito && !service.Estado.Autenticada, "invalid response shape/token/roles/UTC/expiry rejected");
+    Check(!result.Exito && !service.Estado.Autenticada, "invalid response shape/token/rol/UTC/expiry rejected");
 }
 foreach (string malformed in new[] { "aaa.bbb", "aaa.bbb.ccc.ddd", "aaa..ccc", ".bbb.ccc", "aaa.bbb.", "aaa.bbb.ccc=", "aaa.bb=.ccc", "aaa. bbb.ccc", "aaa.bbb.ccc\\n", "aaa.b+b.ccc", "aaa.b/b.ccc", "aaa.bbb.cñc", id, "aaa.bbb." + new string('c', 4096) })
 {
@@ -227,7 +227,7 @@ calls = fake.Calls;
 result = await service.ProbarPasajeroAsync();
 Check(!result.Exito && !service.Estado.Autenticada && fake.Calls == calls, "exact local expiry boundary forbids bearer request");
 clock.Now = clock.Now.AddDays(-1);
-foreach (string body in new[] { Success().Replace("2030-01-02", "2030-01-01"), Success().Replace("2030-01-02", "2030-01-09"), Success().Replace(token, id), Success().Replace("[\"pasajero\"]", "[\"0\"]"), "{\"roles\":[]}" })
+foreach (string body in new[] { Success().Replace("2030-01-02", "2030-01-01"), Success().Replace("2030-01-02", "2030-01-09"), Success().Replace(token, id), Success().Replace("\"pasajero\"", "\"0\""), Success().Replace("\"pasajero\"", "[\"pasajero\"]"), Success().Replace("\"rol\":\"pasajero\"", "\"roles\":[\"pasajero\"]"), "{\"rol\":\"pasajero\"}" })
 {
     fake.Reply = _ => Task.FromResult(Response(200, body));
     result = await service.IngresarAsync(Input());
@@ -389,11 +389,11 @@ using (var rolesProvider = Provider(new FakeHandler { Reply = _ => Task.FromResu
 using (var rolesScope = rolesProvider.CreateScope())
 {
     var roles = rolesScope.ServiceProvider.GetRequiredService<ISesionCliente>();
-    Check(roles.Estado.Roles.Count == 0 && !roles.Estado.EsPasajero && !roles.Estado.EsAdministrador, "anonymous session exposes no roles");
+    Check(roles.Estado.Rol == null && !roles.Estado.EsPasajero && !roles.Estado.EsAdministrador, "anonymous session exposes no role");
     await roles.IngresarAsync(Input());
-    Check(roles.Estado.Roles.SequenceEqual([RolIngreso.Pasajero]) && roles.Estado.EsPasajero && !roles.Estado.EsAdministrador, "passenger login exposes only the passenger role");
+    Check(roles.Estado.Rol == RolIngreso.Pasajero && roles.Estado.EsPasajero && !roles.Estado.EsAdministrador, "passenger login exposes only the passenger role");
     roles.Descartar();
-    Check(roles.Estado.Roles.Count == 0 && !roles.Estado.EsPasajero, "discarding the session clears roles");
+    Check(roles.Estado.Rol == null && !roles.Estado.EsPasajero, "discarding the session clears the role");
 }
 var adminRolesHandler = new FakeHandler { Reply = _ => Task.FromResult(Response(200, Success().Replace("pasajero", "administrador"))) };
 using (var adminRolesProvider = Provider(adminRolesHandler))
@@ -401,10 +401,10 @@ using (var adminRolesScope = adminRolesProvider.CreateScope())
 {
     var roles = adminRolesScope.ServiceProvider.GetRequiredService<ISesionCliente>();
     await roles.IngresarAsync(Input());
-    Check(roles.Estado.EsAdministrador && !roles.Estado.EsPasajero, "administrator login exposes only the administrator role");
+    Check(roles.Estado.Rol == RolIngreso.Administrador && roles.Estado.EsAdministrador && !roles.Estado.EsPasajero, "administrator login exposes only the administrator role");
     adminRolesHandler.Reply = _ => Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
     await roles.SalirAsync();
-    Check(!roles.Estado.Autenticada && roles.Estado.Roles.Count == 0 && !roles.Estado.EsAdministrador, "confirmed logout clears roles");
+    Check(!roles.Estado.Autenticada && roles.Estado.Rol == null && !roles.Estado.EsAdministrador, "confirmed logout clears the role");
 }
 
 string navSource = ancestor == null ? "" : File.ReadAllText(Path.Combine(ancestor.FullName, "src/Web/Web-App/Web-App/Components/Layout/NavMenu.razor"));

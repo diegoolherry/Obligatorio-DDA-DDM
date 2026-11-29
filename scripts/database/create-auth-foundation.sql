@@ -51,6 +51,8 @@ CREATE TABLE berrutiauthtests.usuario_rol (
     usuario_id VARCHAR(8) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     rol_id VARCHAR(8) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     PRIMARY KEY (usuario_id, rol_id),
+    -- FIN-018: un único rol por usuario (mismo nombre que la migración UsuarioRolUnico).
+    CONSTRAINT ux_usuario_rol_usuario_id UNIQUE (usuario_id),
     CONSTRAINT fk_usuario_rol_usuario FOREIGN KEY (usuario_id)
         REFERENCES berrutiauthtests.usuario (usuario_id) ON DELETE RESTRICT,
     CONSTRAINT fk_usuario_rol_rol FOREIGN KEY (rol_id)

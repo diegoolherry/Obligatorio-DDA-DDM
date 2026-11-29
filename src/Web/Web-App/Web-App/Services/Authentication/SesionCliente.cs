@@ -13,7 +13,7 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
 {
     private string? _token;
     private DateTimeOffset _vence;
-    private RolIngreso[] _roles = [];
+    private RolIngreso? _rol;
     private int _ocupada;
     private long _version;
     private const long LimiteRespuestaListados = 16 * 1024 * 1024;
@@ -21,13 +21,13 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
     private static readonly string[] MensajesValidacion =
     ["El correo es obligatorio.", "El correo no es válido.", "La contraseña es obligatoria."];
 
-    public EstadoSesion Estado => new(_token != null && _vence > clock.GetUtcNow(), _ocupada != 0, _roles);
+    public EstadoSesion Estado => new(_token != null && _vence > clock.GetUtcNow(), _ocupada != 0, _rol);
     public void Descartar()
     {
         Interlocked.Increment(ref _version);
         _token = null;
         _vence = default;
-        _roles = [];
+        _rol = null;
     }
 
     public Task<ResultadoAutenticacion> IngresarAsync(SolicitudIngresoDto solicitud) =>
@@ -163,7 +163,7 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
                         return Error(status, "respuestaInvalida", "La respuesta de sesión no es válida.");
                     _token = dto.Token;
                     _vence = vence;
-                    _roles = dto.Roles;
+                    _rol = dto.Rol;
                 }
                 else
                 {
@@ -204,10 +204,8 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
     {
         if (root.ValueKind != JsonValueKind.Object
             || !root.TryGetProperty("identificadorUsuario", out var id) || id.ValueKind != JsonValueKind.String || !Opaco(id.GetString())
-            || !root.TryGetProperty("roles", out var roles) || roles.ValueKind != JsonValueKind.Array) return false;
-        foreach (var rol in roles.EnumerateArray())
-            if (rol.ValueKind != JsonValueKind.String || !Enum.GetNames<RolIngreso>().Any(
-                nombre => string.Equals(nombre, rol.GetString(), StringComparison.OrdinalIgnoreCase))) return false;
+            || !root.TryGetProperty("rol", out var rol) || rol.ValueKind != JsonValueKind.String
+            || !Enum.GetNames<RolIngreso>().Any(nombre => string.Equals(nombre, rol.GetString(), StringComparison.OrdinalIgnoreCase))) return false;
         return !ingreso || (root.TryGetProperty("token", out var token) && token.ValueKind == JsonValueKind.String
             && root.TryGetProperty("venceEnUtc", out var vence) && vence.ValueKind == JsonValueKind.String);
     }

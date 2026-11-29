@@ -196,7 +196,11 @@ y confirma juntos. El bloqueo exclusivo de InnoDB dura hasta commit/rollback;
 los otros escritores de ese prefijo esperan. No usa `MAX`, no crea contadores
 al asignar y no confirma números separados del registro. Un fallo revierte todo
 el alta; el repositorio separa del tracking sus entidades fallidas. Borrar una
-cuenta no modifica el contador. La PK de `usuario_rol` es compuesta, sin otro ID.
+cuenta no modifica el contador. La PK de `usuario_rol` es compuesta, sin otro ID, y un índice único sobre
+`usuario_id` rechaza un segundo rol para el mismo usuario. `--mysql` lo comprueba
+(FIN-018): una base `berrutiauthtests` creada antes debe recibir, por un
+administrador, `CREATE UNIQUE INDEX ux_usuario_rol_usuario_id ON berrutiauthtests.usuario_rol (usuario_id);`
+antes de correrlo; sin el índice ese caso falla.
 No hay repositorio genérico, mocks de atomicidad ni middleware dormido.
 
 ## Evidencia y pendientes

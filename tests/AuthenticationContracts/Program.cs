@@ -49,7 +49,7 @@ foreach (var surface in surfaces)
     var examples = new[]
     {
         (Type: request, Json: "{\"correo\":\"prueba@example.invalid\",\"contrasena\":\"x\"}"),
-        (Type: success, Json: "{\"identificadorUsuario\":\"opaco-de-prueba\",\"roles\":[\"pasajero\",\"cobrador\",\"administrador\"],\"token\":\"token-opaco-de-prueba\",\"venceEnUtc\":\"2026-01-08T00:00:00Z\"}"),
+        (Type: success, Json: "{\"identificadorUsuario\":\"opaco-de-prueba\",\"rol\":\"administrador\",\"token\":\"token-opaco-de-prueba\",\"venceEnUtc\":\"2026-01-08T00:00:00Z\"}"),
         (Type: rejection, Json: "{\"codigo\":\"ingresoRechazado\",\"mensaje\":\"No se pudo ingresar con las credenciales proporcionadas.\"}")
     };
     foreach (var example in examples)
@@ -64,20 +64,22 @@ foreach (var surface in surfaces)
             $"{surface.Assembly}: exact JSON fields, types and roundtrip for {example.Type.Name}");
     }
     Check(JsonSerializer.Serialize(Activator.CreateInstance(success), success, options) ==
-        "{\"identificadorUsuario\":\"\",\"roles\":[],\"token\":\"\",\"venceEnUtc\":\"\"}", $"{surface.Assembly}: default success preserves old fields and adds empty session fields");
-    foreach (var invalid in new[] { "[0]", "[999]", "[\"0\"]", "[\"desconocido\"]" })
+        "{\"identificadorUsuario\":\"\",\"rol\":\"pasajero\",\"token\":\"\",\"venceEnUtc\":\"\"}", $"{surface.Assembly}: default success preserves old fields and adds empty session fields");
+    foreach (var invalid in new[] { "0", "999", "\"0\"", "\"desconocido\"", "[\"pasajero\"]", "[]", "null" })
     {
         var rejected = false;
-        try { JsonSerializer.Deserialize("{\"roles\":" + invalid + "}", success, options); }
+        try { JsonSerializer.Deserialize("{\"rol\":" + invalid + "}", success, options); }
         catch (JsonException) { rejected = true; }
-        Check(rejected, $"{surface.Assembly}: rejects roles {invalid}");
+        Check(rejected, $"{surface.Assembly}: rejects rol {invalid}");
     }
     var invalidEnumRejected = false;
     try { JsonSerializer.Serialize(Enum.ToObject(roles, 999), roles, options); }
     catch (JsonException) { invalidEnumRejected = true; }
     Check(invalidEnumRejected, $"{surface.Assembly}: rejects undefined output role");
-    Check(JsonSerializer.Serialize(JsonSerializer.Deserialize("{\"roles\":[]}", success, options), success, options) ==
-        "{\"identificadorUsuario\":\"\",\"roles\":[],\"token\":\"\",\"venceEnUtc\":\"\"}", $"{surface.Assembly}: empty roles roundtrip");
+    Check(success.GetProperty("Rol")?.PropertyType == roles && success.GetProperty("Roles") == null,
+        $"{surface.Assembly}: session exposes a single Rol and no Roles collection");
+    Check(JsonSerializer.Serialize(JsonSerializer.Deserialize("{\"rol\":\"cobrador\"}", success, options), success, options) ==
+        "{\"identificadorUsuario\":\"\",\"rol\":\"cobrador\",\"token\":\"\",\"venceEnUtc\":\"\"}", $"{surface.Assembly}: single rol roundtrip");
 
     var cases = new (string? Email, string? Password, string? Error)[]
     {

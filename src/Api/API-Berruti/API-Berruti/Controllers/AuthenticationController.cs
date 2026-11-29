@@ -54,6 +54,6 @@ public class AuthenticationController : ControllerBase
     private RespuestaSesionDto RespuestaIdentidad() => new()
     {
         IdentificadorUsuario = User.FindFirstValue(ClaimTypes.NameIdentifier)!,
-        Roles = PoliticaSesion.Roles(User.FindAll(ClaimTypes.Role).Select(c => c.Value))
+        Rol = PoliticaSesion.Rol(User.FindAll(ClaimTypes.Role).Select(c => c.Value))
     };
 }

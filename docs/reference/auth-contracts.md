@@ -15,10 +15,10 @@ Decisiones de Diego del 2026-11-18 en el chat de trabajo de FIN-005 (el [backlog
 | Identity | **No adoptado.** Solo se usa `IPasswordHasher<Usuario>` del framework compartido, registrado sin el sistema de usuarios de Identity. |
 | Contraseñas | Hash con sal mediante `IPasswordHasher<Usuario>`; se retira la excepción de texto plano. |
 | Vigencia | **7 días**, «como hoy». Las diapositivas docentes recomiendan tokens cortos; ver riesgo aceptado. |
-| Contrato de ingreso | «Mantener la actual»: `{identificadorUsuario, roles[], token, venceEnUtc}`; solo cambia el formato del token. |
+| Contrato de ingreso | «Mantener la actual»: `{identificadorUsuario, roles[], token, venceEnUtc}`; solo cambia el formato del token. FIN-018 (Diego, «Cambiar a rol (string único)») reemplaza `roles[]` por `rol`. |
 | Logout | «Igual a la clase»: el cliente descarta el token y el servidor no revoca. |
 
-**Riesgo aceptado (Diego).** Cerrar sesión solo descarta el token en el cliente. Un token robado, un cambio de rol o una cuenta desactivada **siguen surtiendo efecto hasta el vencimiento (7 días)**: no hay revocación, lista de bloqueo ni refresh token. Los roles viajan en el token y no se reconsultan en cada solicitud. Reducir la vigencia o agregar revocación requiere una nueva decisión del equipo.
+**Riesgo aceptado (Diego).** Cerrar sesión solo descarta el token en el cliente. Un token robado, un cambio de rol o una cuenta desactivada **siguen surtiendo efecto hasta el vencimiento (7 días)**: no hay revocación, lista de bloqueo ni refresh token. El rol viaja en el token y no se reconsulta en cada solicitud. Reducir la vigencia o agregar revocación requiere una nueva decisión del equipo.
 
 ### Mecanismo implementado en fuente
 
@@ -34,7 +34,7 @@ Decisiones de Diego del 2026-11-18 en el chat de trabajo de FIN-005 (el [backlog
 
 - Mantener Controller → Service → Repository → DbContext. Por exigencia explícita del usuario, **cada Service y Repository de C# tiene su propia interfaz**, y los consumidores y la DI dependen de ella. No se introduce un repositorio genérico. La aprobación del usuario no se presenta como evidencia docente.
 - Los DTOs son contratos separados de las entidades: clases propias en API y Web y tipos equivalentes en Mobile, sin Shared.
-- Los clientes conservan el token **solo en memoria**, sin almacenamiento persistente ni «recordarme». Reabrir la app o recargar la Web requiere ingresar de nuevo. Los clientes validan solo la forma del token (tres segmentos base64url) y no decodifican su contenido; los roles de la respuesta sirven para adaptar la UI, no para autorizar.
+- Los clientes conservan el token **solo en memoria**, sin almacenamiento persistente ni «recordarme». Reabrir la app o recargar la Web requiere ingresar de nuevo. Los clientes validan solo la forma del token (tres segmentos base64url) y no decodifican su contenido; el `rol` de la respuesta sirve para adaptar la UI, no para autorizar.
 - Sin sesión válida, `401`; con sesión válida pero sin permiso, `403`. Si falla la salida por red, el cliente informa que **no se confirmó el cierre** y no muestra un éxito ficticio.
 - HTTPS sin desactivar la validación de certificados. El token es una credencial: no va en URLs ni logs. El usuario confirmó que su dispositivo Expo es un **iPhone**.
 - Los IDs string prefijados de entidades no convierten credenciales ni referencias externas en correlativos.
@@ -86,13 +86,13 @@ Cada aplicación mantiene también su propio `RolIngreso`. Cambiar un lado requi
 | Solicitud | `Correo: string` | `correo: string` | `Required`: `El correo es obligatorio.`; `EmailAddress`: `El correo no es válido.` |
 | Solicitud | `Contrasena: string` | `contrasena: string` | `Required`: `La contraseña es obligatoria.`; no devolver ni registrar la credencial. |
 | Éxito | `IdentificadorUsuario: string` | `identificadorUsuario: string` | Identificador público opaco; nunca visible al usuario. No expone PK. `Usuario.IdentificadorPublico` se genera aleatoriamente una sola vez al alta (32 bytes Base64url), se persiste con índice único y es el claim `sub` del JWT; por sí solo no autentica solicitudes. |
-| Éxito | `Roles: RolIngreso[]` | `roles: RolIngreso[]` | Array de textos españoles por el conversor MVC. Inicializador `new RolIngreso[0]`; sin cardinalidad mínima, orden obligatorio ni rol principal. |
+| Éxito | `Rol: RolIngreso` | `rol: RolIngreso` | Un único texto camelCase por el conversor MVC (`pasajero`, `cobrador`, `administrador`); cada usuario tiene exactamente un rol (FIN-018). |
 | Éxito | `Token: string` | `token: string` | JWT HS256 compacto (`header.payload.signature`, tres segmentos base64url sin padding; los clientes aceptan hasta 4096 caracteres); solo respuesta de ingreso. Default vacío; no guardar/loguear ni enviar por URL. |
 | Éxito | `VenceEnUtc: string` | `venceEnUtc: string` | UTC ISO 8601 `yyyy-MM-ddTHH:mm:ss.ffffffZ`, precisión microsegundos (en segundos enteros); siete días absolutos y coincide con el `exp` del JWT; default vacío. |
 | Rechazo | `Codigo: string` | `codigo: string` | Código genérico elegido: `ingresoRechazado`. |
 | Rechazo | `Mensaje: string` | `mensaje: string` | `No se pudo ingresar con las credenciales proporcionadas.` |
 
-Éxito y rechazo siguen separados, sin envelope. Solo el éxito de ingreso contiene el token. Email desconocido, contraseña incorrecta y cuenta inactiva reciben el mismo `401` y rechazo genérico. DataAnnotations conserva los `400` y mensajes originales; no normaliza credenciales. Los fallos inesperados capturados por el límite de autenticación, incluidos los de proveedor/configuración, devuelven `500` sanitizado, no rechazo de credenciales: `{"codigo":"autenticacionNoDisponible","mensaje":"La autenticación no está disponible. Intentá nuevamente."}`, con `Cache-Control: no-store`. Identidad y pruebas de rol devuelven `RespuestaSesionDto` (`identificadorUsuario`, `roles`), nunca token, PK ni contraseña.
+Éxito y rechazo siguen separados, sin envelope. Solo el éxito de ingreso contiene el token. Email desconocido, contraseña incorrecta y cuenta inactiva reciben el mismo `401` y rechazo genérico. DataAnnotations conserva los `400` y mensajes originales; no normaliza credenciales. Los fallos inesperados capturados por el límite de autenticación, incluidos los de proveedor/configuración, devuelven `500` sanitizado, no rechazo de credenciales: `{"codigo":"autenticacionNoDisponible","mensaje":"La autenticación no está disponible. Intentá nuevamente."}`, con `Cache-Control: no-store`. Identidad y pruebas de rol devuelven `RespuestaSesionDto` (`identificadorUsuario`, `rol`), nunca token, PK ni contraseña.
 
 Las cadenas comienzan vacías, no validadas por el inicializador. `Required` rechaza null/vacío/espacios cuando se invoca validación. Las propiedades siguen siendo mutables; no garantizan nulabilidad runtime. TypeScript no ejecuta DataAnnotations ni valida JSON recibido.
 
@@ -141,15 +141,15 @@ dotnet run --project <carpeta-externa>/Suite.csproj -- validacion
 
 **Opciones sometidas a prueba:** crear `ServiceCollection`, agregar logging y registrar `AddControllers().AddJsonOptions(...)` con el mismo cuerpo que la API. Resolver `IOptions<Microsoft.AspNetCore.Mvc.JsonOptions>.Value.JsonSerializerOptions` del proveedor. Cotejar el bloque completo del registro con la fuente API, normalizando solo CRLF/LF. La suite reproduce el registro y resuelve opciones MVC reales en memoria; no carga el entrypoint API ni ejecuta HTTP. Antes del conversor se cotejó y utilizó `AddControllers()` solo.
 
-**Veinte aserciones JSON completas:** cada aserción debe acumular PASS/FAIL real y terminar con exit 1 si alguna falla, no solo imprimir etiquetas.
+**Aserciones JSON completas:** cada aserción debe acumular PASS/FAIL real y terminar con exit 1 si alguna falla, no solo imprimir etiquetas.
 
 1. Registro MVC cotejado con fuente API; enum contiene exactamente `Pasajero`, `Cobrador`, `Administrador`; unión Mobile conserva exactamente los tres textos (tres aserciones).
-2. Serializar solicitud ficticia (`prueba@example.invalid`, contraseña `x`), éxito (`opaco-de-prueba`, tres roles) y rechazo documentado. Para cada DTO, exigir exactamente las dos claves de la tabla y sus tipos: string salvo `roles` array (seis aserciones). Exigir claves exactas excluye credenciales en respuestas.
-3. Exigir array de tres strings `pasajero/cobrador/administrador`, no números; deserializar JSON explícito con esos textos y comprobar identificador, todos los enums y reserialización idéntica (dos aserciones).
+2. Serializar solicitud ficticia (`prueba@example.invalid`, contraseña `x`), éxito (`opaco-de-prueba`, rol `administrador`) y rechazo documentado. Para cada DTO, exigir exactamente las claves de la tabla y sus tipos: todas string, incluido `rol` (FIN-018). Exigir claves exactas excluye credenciales en respuestas.
+3. Exigir `rol` como string camelCase, no número; deserializar JSON explícito con esos textos y comprobar identificador, todos los enums y reserialización idéntica (dos aserciones).
 4. Roundtrip de todas las propiedades de solicitud y rechazo (dos aserciones).
-5. Exigir inicializador vacío, salida array vacío y deserialización de `{"roles":[]}` con longitud cero (una aserción).
-6. Deserializar individualmente `{"roles":[0]}`, `{"roles":[999]}`, `{"roles":["0"]}` y `{"roles":["desconocido"]}`: exigir `JsonException` en cada caso (cuatro aserciones).
-7. Serializar respuesta con `(RolIngreso)999`: exigir `JsonException`; serializar una respuesta válida sin opciones y exigir propiedad `Roles` y primer elemento numérico (dos aserciones).
+5. Exigir que el DTO exponga una única propiedad `Rol` y ninguna `Roles`, y el roundtrip de `{"rol":"cobrador"}`. El valor por defecto del enum es `pasajero`; el servicio siempre asigna el rol leído de la base.
+6. Deserializar individualmente `rol` con `0`, `999`, `"0"`, `"desconocido"`, `["pasajero"]`, `[]` y `null`: exigir `JsonException` en cada caso.
+7. Serializar `(RolIngreso)999`: exigir `JsonException` (una aserción).
 
 **Nueve aserciones de validación sin cambios:** crear una solicitud por caso y lista nueva de `ValidationResult`; invocar `Validator.TryValidateObject(dto, new ValidationContext(dto), resultados, validateAllProperties: true)`. En cada inválido individual exigir false, un error y mensaje exacto; en válido exigir true y cero errores. Valores ficticios, no credenciales reales.
 

@@ -4,7 +4,7 @@ namespace API_Berruti.DTOs.Authentication
     {
         public string IdentificadorUsuario { get; set; } = string.Empty;
 
-        public RolIngreso[] Roles { get; set; } = new RolIngreso[0];
+        public RolIngreso Rol { get; set; }
 
         public string Token { get; set; } = string.Empty;
 

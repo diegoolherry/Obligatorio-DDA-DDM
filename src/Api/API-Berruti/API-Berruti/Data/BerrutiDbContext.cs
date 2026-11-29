@@ -75,6 +75,8 @@ public class BerrutiDbContext : DbContext
         membresia.HasKey(m => new { m.UsuarioId, m.RolId });
         membresia.Property(m => m.UsuarioId).HasColumnName("usuario_id").HasMaxLength(8).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii);
         membresia.Property(m => m.RolId).HasColumnName("rol_id").HasMaxLength(8).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii);
+        // Un usuario tiene un único rol: la clave compuesta se conserva y el índice único rechaza un segundo.
+        membresia.HasIndex(m => m.UsuarioId).IsUnique().HasDatabaseName("ux_usuario_rol_usuario_id");
         membresia.HasOne<Usuario>().WithMany().HasForeignKey(m => m.UsuarioId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_usuario_rol_usuario");
         membresia.HasOne<Rol>().WithMany().HasForeignKey(m => m.RolId).OnDelete(DeleteBehavior.Restrict)

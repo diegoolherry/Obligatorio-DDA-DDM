@@ -289,7 +289,7 @@ await Caso("http", async () =>
     try
     {
         var emisor = new EmisorJwt(new ConfigurationBuilder().AddInMemoryCollection(configuracion).Build());
-        string Token(string sub, params RolIngreso[] roles) => emisor.Emitir(sub, roles, DateTime.UtcNow).Token;
+        string Token(string sub, RolIngreso rol) => emisor.Emitir(sub, rol, DateTime.UtcNow).Token;
         using var http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
         HttpRequestMessage Pedido(HttpMethod metodo, string ruta, string? token, object? cuerpo = null)
         {

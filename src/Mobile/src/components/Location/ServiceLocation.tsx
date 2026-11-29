@@ -19,11 +19,11 @@ type DetailState =
   | { status: 'ready'; data: ConsultaUbicacionResponse };
 
 export function ServiceLocation({ session, service }: {
-  session: Pick<IAuthenticationService, 'getState' | 'getRoles'>;
+  session: Pick<IAuthenticationService, 'getState' | 'getRol'>;
   service: ILocationService;
 }) {
   const authenticated = session.getState().authenticated;
-  const isPassenger = session.getRoles().includes('pasajero');
+  const isPassenger = session.getRol() === 'pasajero';
   const allowed = authenticated && isPassenger;
   const [services, setServices] = useState<ServicesState>({ status: 'loading' });
   const [selectedId, setSelectedId] = useState<string | undefined>();

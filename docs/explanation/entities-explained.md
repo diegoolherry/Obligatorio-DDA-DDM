@@ -18,7 +18,7 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 ## Preparar la oferta
 
 ### Usuario
-- **Propósito:** representar identidad, estado y roles de pasajero, cobrador o administrador.
+- **Propósito:** representar identidad, estado y el único rol de la cuenta: pasajero, cobrador o administrador.
 - **Relaciones:** el pasajero realiza compras y recibe asignaciones de abonos; el cobrador registra validaciones; el administrador figura como actor de cambios administrativos. En el ER, `usuario_rol` conecta usuarios y roles.
 - **Por qué:** *rationale:* separa quién compra, quién controla y quién modifica la configuración. **Regla:** la API autoriza las operaciones sensibles por rol (RN-12); una pantalla oculta no sustituye esa autorización.
 
@@ -145,8 +145,8 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 
 ### `usuario_rol`
 - **Propósito:** puente propuesto entre `usuario` y `rol`.
-- **Relaciones:** referencia ambas tablas con par (`usuario_id`, `rol_id`) como clave propuesta.
-- **Por qué:** *rationale:* materializa los roles mostrados como atributo de Usuario en UML sin repetir la identidad por rol.
+- **Relaciones:** referencia ambas tablas con par (`usuario_id`, `rol_id`) como clave propuesta; el índice único sobre `usuario_id` rechaza un segundo rol para el mismo usuario (FIN-018).
+- **Por qué:** *rationale:* materializa el rol mostrado como atributo de Usuario en UML sin repetir la identidad por rol.
 
 ### `compra_servicio`
 - **Propósito:** materializar la selección comprada, su orden y precio aplicado congelado.
