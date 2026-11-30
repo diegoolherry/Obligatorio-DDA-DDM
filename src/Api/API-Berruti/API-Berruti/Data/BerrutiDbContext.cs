@@ -37,6 +37,7 @@ public class BerrutiDbContext : DbContext
     public DbSet<ExcepcionCalendario> ExcepcionesCalendario => Set<ExcepcionCalendario>();
     public DbSet<AsignacionAbonos> AsignacionesAbonos => Set<AsignacionAbonos>();
     public DbSet<Abono> Abonos => Set<Abono>();
+    public DbSet<ValidacionProcesadaRegistro> ValidacionesProcesadas => Set<ValidacionProcesadaRegistro>();
 
     // Mismas restricciones que el esquema aprobado en scripts/database/create-auth-demo.sql.
     private const string Ascii = "ascii_bin";
@@ -276,6 +277,20 @@ public class BerrutiDbContext : DbContext
             .HasConstraintName("fk_abono_extremo_b");
         abono.HasIndex(a => new { a.AsignacionId, a.Orden }).IsUnique().HasDatabaseName("uq_abono_asignacion_orden");
         abono.HasIndex(a => a.QrOpaco).IsUnique().HasDatabaseName("uq_abono_qr_opaco");
+
+        // MVP-006 L18: validaciones del cobrador ya procesadas, por clave de idempotencia (UUID en minúsculas, 36 ASCII).
+        var procesada = modelo.Entity<ValidacionProcesadaRegistro>();
+        procesada.ToTable("validacion_procesada");
+        procesada.HasKey(v => v.IdValidacion);
+        procesada.Property(v => v.IdValidacion).HasColumnName("id_validacion").HasMaxLength(36)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
+        procesada.Property(v => v.CobradorId).HasColumnName("cobrador_id").HasMaxLength(8)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        ConfigurarUtc(procesada.Property(v => v.CreadaUtc).HasColumnName("creada_utc").HasColumnType("datetime(6)").IsRequired());
+        procesada.Property(v => v.RespuestaJson).HasColumnName("respuesta_json").HasColumnType("longtext").IsRequired();
+        procesada.HasOne<Usuario>().WithMany().HasForeignKey(v => v.CobradorId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_validacion_procesada_cobrador");
+        procesada.HasIndex(v => v.CreadaUtc).HasDatabaseName("ix_validacion_procesada_creada");
     }
 
     // FIN-001: catálogo de rutas dirigidas y calendarios transcripto del horario publicado.

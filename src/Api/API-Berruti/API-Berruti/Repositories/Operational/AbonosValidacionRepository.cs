@@ -27,7 +27,10 @@ public sealed class AbonosValidacionRepository : IAbonosValidacionRepository
     // devuelto es el de este escaneo aunque otro escaneo descuente justo después. qr_opaco se compara con la colación ascii_bin.
     public async Task<AbonoRegistroValidacion?> DescontarAsync(string qrOpaco, ParDeTramo tramo, DateTime hoyLocal, CancellationToken cancellationToken = default)
     {
-        await using var transaccion = await _contexto.Database.BeginTransactionAsync(cancellationToken);
+        // MVP-006 L18: con una clave de idempotencia ya hay una transacción abierta (la del registro de la clave): el descuento
+        // participa de ella y no la abre, la confirma ni la revierte. Sin ella, abre y cierra la suya como siempre.
+        var propia = _contexto.Database.CurrentTransaction is null;
+        await using var transaccion = propia ? await _contexto.Database.BeginTransactionAsync(cancellationToken) : null;
         var filas = await _contexto.Database.ExecuteSqlInterpolatedAsync($@"
 UPDATE abono a
 JOIN asignacion_abonos s ON s.asignacion_id = a.asignacion_id
@@ -42,11 +45,11 @@ WHERE a.qr_opaco = {qrOpaco}
     OR (a.extremo_a_id = {tramo.DestinoId} AND a.extremo_b_id = {tramo.OrigenId}))", cancellationToken);
         if (filas != 1)
         {
-            await transaccion.RollbackAsync(cancellationToken);
+            if (transaccion is not null) await transaccion.RollbackAsync(cancellationToken);
             return null;
         }
         var registro = await ConsultaPorQr(_contexto, qrOpaco).SingleAsync(cancellationToken);
-        await transaccion.CommitAsync(cancellationToken);
+        if (transaccion is not null) await transaccion.CommitAsync(cancellationToken);
         return registro;
     }
 

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Operational;
@@ -11,6 +13,18 @@ public sealed class CobradorNoAsignadoException : Exception
     public CobradorNoAsignadoException() : base("El cobrador no está asignado a este servicio.") { }
 }
 
+// MVP-006 L18: idValidacion no es un UUID. El controller lo responde como 400.
+public sealed class IdValidacionInvalidaException : ArgumentException
+{
+    public IdValidacionInvalidaException() : base("El identificador de validación no es un UUID válido.") { }
+}
+
+// MVP-006 L18: la clave ya fue procesada por otro cobrador. El controller lo responde como 409.
+public sealed class ValidacionDeOtroCobradorException : Exception
+{
+    public ValidacionDeOtroCobradorException() : base("El identificador de validación pertenece a otro cobrador.") { }
+}
+
 // MVP-005. Estado de un ticket: utilizado (tiene marca de uso) > vencido (su día de servicio, en hora de Uruguay, es
 // anterior al día actual de Uruguay) > sinUsar. La zona horaria es la académica de la sección "Ubicacion".
 public sealed class TicketsService : ITicketsService
@@ -18,15 +32,23 @@ public sealed class TicketsService : ITicketsService
     // qr_opaco mide hasta 128 caracteres ASCII; el emitido son 64 hexadecimales. Cualquier otra cosa no puede existir.
     private const int LongitudMaximaQr = 128;
 
+    // La respuesta guardada para un idValidacion usa el mismo JSON que el contrato HTTP (camelCase, enums como texto),
+    // así un reintento deserializa exactamente lo que el primer escaneo devolvió.
+    private static readonly JsonSerializerOptions OpcionesJson = CrearOpcionesJson();
+
     private readonly ITicketsRepository _repositorio;
     // MVP-006: opcional para no cambiar a quien solo valida tickets; con él, un código que no es de ticket se busca entre los abonos.
     private readonly IAbonosValidacionRepository? _abonos;
+    // MVP-006 L18: opcional; sin él (o sin idValidacion en la solicitud) no hay idempotencia.
+    private readonly IValidacionesProcesadasRepository? _procesadas;
     private readonly TimeProvider _reloj;
     private readonly TimeZoneInfo _zona;
 
-    public TicketsService(ITicketsRepository repositorio, TimeProvider reloj, ParametrosUbicacion parametros, IAbonosValidacionRepository? abonos = null)
+    public TicketsService(ITicketsRepository repositorio, TimeProvider reloj, ParametrosUbicacion parametros, IAbonosValidacionRepository? abonos = null,
+        IValidacionesProcesadasRepository? procesadas = null)
     {
         _repositorio = repositorio;
+        _procesadas = procesadas;
         _abonos = abonos;
         _reloj = reloj;
         _zona = parametros.ZonaHoraria;
@@ -58,6 +80,7 @@ public sealed class TicketsService : ITicketsService
             throw new UnauthorizedAccessException("La identidad del cobrador es obligatoria.");
         if (string.IsNullOrWhiteSpace(solicitud.ServicioId) || string.IsNullOrWhiteSpace(solicitud.QrOpaco))
             throw new ArgumentException("El código y el tramo son obligatorios.");
+        var idValidacion = NormalizarIdValidacion(solicitud.IdValidacion);
 
         var cobradorId = await _repositorio.BuscarCobradorIdAsync(identificadorPublicoCobrador, cancellationToken);
         var qr = solicitud.QrOpaco.Trim();
@@ -66,11 +89,30 @@ public sealed class TicketsService : ITicketsService
         // y un cobrador no asignado nunca llega a él. Las asignaciones son sembradas (no hay endpoint que las quite).
         if (!await _repositorio.EstaAsignadoAsync(cobradorId, servicioId, cancellationToken))
             throw new CobradorNoAsignadoException();
+
+        // MVP-006 L18: sin clave (o sin repositorio de claves) el comportamiento es el de siempre.
+        if (idValidacion is null || _procesadas is null) return await ProcesarAsync(qr, servicioId, cobradorId, cancellationToken);
+
+        // Con clave, el efecto y el registro de la clave son una sola transacción (ver IValidacionesProcesadasRepository).
+        ResultadoValidacionTicketDto? propio = null;
+        var guardada = await _procesadas.EjecutarAsync(idValidacion, cobradorId, AhoraUtc(), async token =>
+        {
+            propio = await ProcesarAsync(qr, servicioId, cobradorId, token);
+            return JsonSerializer.Serialize(propio, OpcionesJson);
+        }, cancellationToken);
+        if (!guardada.Repetida) return propio ?? throw new InvalidOperationException("La validación no produjo respuesta.");
+        if (!string.Equals(guardada.CobradorId, cobradorId, StringComparison.Ordinal)) throw new ValidacionDeOtroCobradorException();
+        return JsonSerializer.Deserialize<ResultadoValidacionTicketDto>(guardada.RespuestaJson, OpcionesJson)
+            ?? throw new InvalidOperationException("La respuesta guardada de la validación no se pudo leer.");
+    }
+
+    // La decisión y su efecto: ticket (UPDATE condicional) o, si el código no es de ticket, abono (descuento condicional).
+    private async Task<ResultadoValidacionTicketDto> ProcesarAsync(string qr, string servicioId, string cobradorId, CancellationToken cancellationToken)
+    {
         if (!TieneFormatoDeQr(qr)) return new ResultadoValidacionTicketDto { Resultado = ResultadoValidacion.CodigoInexistente };
 
         // Microsegundos, la precisión de datetime(6): lo devuelto coincide exactamente con lo guardado.
-        var ticks = _reloj.GetUtcNow().UtcDateTime.Ticks;
-        var ahoraUtc = new DateTime(ticks - ticks % 10, DateTimeKind.Utc);
+        var ahoraUtc = AhoraUtc();
         var hoy = HoyLocal();
 
         // La decisión es esta única sentencia condicional; ninguna lectura previa decide si se consume.
@@ -155,6 +197,28 @@ public sealed class TicketsService : ITicketsService
             VigenteHasta = DateOnly.FromDateTime(abono.VigenteHasta)
         }
     };
+
+    private DateTime AhoraUtc()
+    {
+        var ticks = _reloj.GetUtcNow().UtcDateTime.Ticks;
+        return new DateTime(ticks - ticks % 10, DateTimeKind.Utc);
+    }
+
+    // MVP-006 L18: nulo = sin clave. Con valor debe ser un UUID en formato 8-4-4-4-12 (mayúsculas o minúsculas); la clave
+    // se normaliza a minúsculas para que el mismo UUID escrito distinto sea la misma clave. Vacío o con espacios no es válido.
+    private static string? NormalizarIdValidacion(string? valor)
+    {
+        if (valor is null) return null;
+        if (!Guid.TryParseExact(valor, "D", out var guid)) throw new IdValidacionInvalidaException();
+        return guid.ToString("D");
+    }
+
+    private static JsonSerializerOptions CrearOpcionesJson()
+    {
+        var opciones = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        opciones.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
+        return opciones;
+    }
 
     // Día actual en Uruguay a las 00:00 (kind sin especificar: igual que Servicio.Salida).
     private DateTime HoyLocal() =>

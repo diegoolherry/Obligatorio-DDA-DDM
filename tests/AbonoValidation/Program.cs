@@ -113,10 +113,17 @@ FakeTicketsRepository NuevoRepoTickets()
     return repo;
 }
 
-TicketsService NuevoServicio(FakeTicketsRepository tickets, FakeAbonosValidacionRepository abonos, RelojPrueba reloj) =>
-    new(tickets, reloj, parametros, abonos);
+TicketsService NuevoServicio(FakeTicketsRepository tickets, FakeAbonosValidacionRepository abonos, RelojPrueba reloj,
+    FakeValidacionesProcesadasRepository? procesadas = null) =>
+    new(tickets, reloj, parametros, abonos, procesadas);
 
-ValidarTicketRequestDto Escaneo(string qr, string servicioId) => new() { QrOpaco = qr, ServicioId = servicioId };
+ValidarTicketRequestDto Escaneo(string qr, string servicioId, string? idValidacion = null) =>
+    new() { QrOpaco = qr, ServicioId = servicioId, IdValidacion = idValidacion };
+
+// Mismo serializador que la API (camelCase, enums como texto): compara los cuerpos que verían los clientes.
+var opcionesJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+opcionesJson.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
+string Cuerpo(ResultadoValidacionTicketDto r) => JsonSerializer.Serialize(r, opcionesJson);
 
 bool SinCambios(List<(string Qr, int Saldo)> antes, FakeAbonosValidacionRepository repo) => antes.All(x => repo.Saldo(x.Qr) == x.Saldo);
 
@@ -368,6 +375,140 @@ await Caso("carreras", async () =>
         "carrera: un estado imposible nunca se informa como éxito ni cambia el saldo");
 });
 
+// ---------- MVP-006 L18: idempotencia de la validación (idValidacion) ----------
+const string IdA = "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b";
+const string IdB = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
+const string CobradorPublico2 = "cobrador-publico-2";
+
+await Caso("idem-repetido", async () =>
+{
+    var abonos = NuevoRepoAbonos();
+    var procesadas = new FakeValidacionesProcesadasRepository();
+    var servicio = NuevoServicio(NuevoRepoTickets(), abonos, new RelojPrueba(ahora), procesadas);
+    var primero = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA));
+    Verificar(primero.Abono?.Resultado == ResultadoValidacionAbono.Valido && primero.Abono.Saldo == 16 && abonos.Saldo(qrAbono1) == 16,
+        "L18: el primer procesamiento con idValidacion descuenta una unidad como siempre (17 → 16)");
+    var repetido = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA));
+    Verificar(Cuerpo(repetido) == Cuerpo(primero), "L18: repetir el mismo idValidacion devuelve exactamente el mismo cuerpo");
+    Verificar(abonos.Saldo(qrAbono1) == 16 && abonos.Descuentos == 1, "L18: repetir el mismo idValidacion no descuenta una segunda unidad");
+    var tercero = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA.ToUpperInvariant()));
+    Verificar(Cuerpo(tercero) == Cuerpo(primero) && abonos.Descuentos == 1, "L18: el UUID en mayúsculas es la misma clave");
+    var otroEscaneo = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdB));
+    Verificar(otroEscaneo.Abono?.Resultado == ResultadoValidacionAbono.Valido && otroEscaneo.Abono.Saldo == 15 && abonos.Saldo(qrAbono1) == 15,
+        "L18: otro idValidacion es otro escaneo y descuenta (16 → 15)");
+    var reintentoViejo = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA));
+    Verificar(Cuerpo(reintentoViejo) == Cuerpo(primero) && abonos.Saldo(qrAbono1) == 15,
+        "L18: reintentar el primero después de otro escaneo sigue devolviendo la respuesta guardada");
+
+    // Un rechazo también se guarda: el reintento ve el mismo rechazo aunque el estado haya cambiado.
+    const string IdRechazo = "0d0d0d0d-0000-4000-8000-000000000001";
+    var agotado = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAgotado, SvcOmbuesRadial, IdRechazo));
+    abonos.Agregar(qrAgotado, OmbuesRadial("AB-3", 5));
+    var agotadoRepetido = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAgotado, SvcOmbuesRadial, IdRechazo));
+    Verificar(agotado.Abono?.Resultado == ResultadoValidacionAbono.SinSaldo && Cuerpo(agotadoRepetido) == Cuerpo(agotado) && abonos.Saldo(qrAgotado) == 5,
+        "L18: un rechazo también queda guardado y se repite igual sin descontar");
+});
+
+await Caso("idem-ticket", async () =>
+{
+    var abonos = NuevoRepoAbonos();
+    var procesadas = new FakeValidacionesProcesadasRepository();
+    var servicio = NuevoServicio(NuevoRepoTickets(), abonos, new RelojPrueba(ahora), procesadas);
+    var primero = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrTicket, SvcOmbuesRadial, IdA));
+    Verificar(primero.Tipo == TipoCodigoValidado.Ticket && primero.Resultado == ResultadoValidacion.Valido && primero.Ticket?.TicketId == "TI-1" && primero.UsadoUtc == ahora,
+        "L18: un ticket con idValidacion responde igual que sin él en el primer escaneo");
+    var repetido = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrTicket, SvcOmbuesRadial, IdA));
+    Verificar(repetido.Resultado == ResultadoValidacion.Valido && Cuerpo(repetido) == Cuerpo(primero),
+        "L18: reintentar el ticket con el mismo idValidacion devuelve «valido» (no yaUtilizado) con el mismo cuerpo");
+    var sinId = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrTicket, SvcOmbuesRadial));
+    Verificar(sinId.Resultado == ResultadoValidacion.YaUtilizado, "L18: un escaneo nuevo sin idValidacion del mismo ticket es yaUtilizado");
+    var otraClave = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrTicket, SvcOmbuesRadial, IdB));
+    Verificar(otraClave.Resultado == ResultadoValidacion.YaUtilizado, "L18: otra clave sobre el ticket ya consumido es yaUtilizado");
+    var inexistente = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrDesconocido, SvcOmbuesRadial, "0d0d0d0d-0000-4000-8000-000000000002"));
+    Verificar(inexistente.Resultado == ResultadoValidacion.CodigoInexistente && procesadas.Registros == 3, "L18: también se guarda codigoInexistente");
+});
+
+await Caso("idem-otro-cobrador", async () =>
+{
+    var abonos = NuevoRepoAbonos();
+    var tickets = NuevoRepoTickets();
+    tickets.Cobradores[CobradorPublico2] = "US-10";
+    tickets.Asignar("US-10", SvcOmbuesRadial);
+    var procesadas = new FakeValidacionesProcesadasRepository();
+    var servicio = NuevoServicio(tickets, abonos, new RelojPrueba(ahora), procesadas);
+    var primero = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA));
+    var error = await Capturar(() => servicio.ValidarAsync(CobradorPublico2, Escaneo(qrAbono1, SvcOmbuesRadial, IdA)));
+    Verificar(error is ValidacionDeOtroCobradorException, "L18: el mismo idValidacion de otro cobrador → ValidacionDeOtroCobradorException");
+    Verificar(abonos.Saldo(qrAbono1) == 16 && abonos.Descuentos == 1, "L18: el otro cobrador no descuenta ni cambia nada");
+    var propio = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA));
+    Verificar(Cuerpo(propio) == Cuerpo(primero), "L18: el cobrador original sigue recibiendo la respuesta guardada");
+});
+
+await Caso("idem-formato", async () =>
+{
+    var abonos = NuevoRepoAbonos();
+    var procesadas = new FakeValidacionesProcesadasRepository();
+    var servicio = NuevoServicio(NuevoRepoTickets(), abonos, new RelojPrueba(ahora), procesadas);
+    foreach (var malo in new[] { "abc", "", "  ", "{" + IdA + "}", IdA.Replace("-", ""), IdA + "x", "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6z" })
+    {
+        var error = await Capturar(() => servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, malo)));
+        Verificar(error is IdValidacionInvalidaException && error is ArgumentException, $"L18: idValidacion mal formado «{malo}» → IdValidacionInvalidaException");
+    }
+    Verificar(abonos.Saldo(qrAbono1) == 17 && abonos.Descuentos == 0 && procesadas.Registros == 0, "L18: un idValidacion inválido no descuenta ni guarda nada");
+    var nulo = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, null));
+    Verificar(nulo.Abono?.Resultado == ResultadoValidacionAbono.Valido, "L18: sin idValidacion (nulo) es válido");
+});
+
+await Caso("idem-sin-id", async () =>
+{
+    var abonos = NuevoRepoAbonos();
+    var procesadas = new FakeValidacionesProcesadasRepository();
+    var servicio = NuevoServicio(NuevoRepoTickets(), abonos, new RelojPrueba(ahora), procesadas);
+    var a = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial));
+    var b = await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial));
+    Verificar(a.Abono?.Saldo == 16 && b.Abono?.Saldo == 15 && abonos.Saldo(qrAbono1) == 15, "L18: sin idValidacion cada escaneo descuenta, como antes");
+    Verificar(procesadas.Registros == 0 && procesadas.Ejecuciones == 0, "L18: sin idValidacion no se guarda ningún registro");
+    var sinRepo = await new TicketsService(NuevoRepoTickets(), new RelojPrueba(ahora), parametros, abonos)
+        .ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA));
+    Verificar(sinRepo.Abono?.Saldo == 14, "L18: sin repositorio de idempotencia el servicio se comporta como antes aun con idValidacion");
+});
+
+await Caso("idem-concurrente", async () =>
+{
+    var abonos = NuevoRepoAbonos();
+    var procesadas = new FakeValidacionesProcesadasRepository();
+    var servicio = NuevoServicio(NuevoRepoTickets(), abonos, new RelojPrueba(ahora), procesadas);
+    var inicio = new TaskCompletionSource();
+    var mismas = Enumerable.Range(0, 8).Select(_ => Task.Run(async () =>
+    {
+        await inicio.Task;
+        return await servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA));
+    })).ToList();
+    inicio.SetResult();
+    var resultados = await Task.WhenAll(mismas);
+    Verificar(abonos.Descuentos == 1 && abonos.Saldo(qrAbono1) == 16, "L18: ocho solicitudes simultáneas con el mismo idValidacion → exactamente un descuento");
+    Verificar(resultados.Select(Cuerpo).Distinct().Count() == 1 && resultados[0].Abono?.Saldo == 16, "L18: las ocho reciben exactamente la misma respuesta");
+    Verificar(procesadas.Registros == 1, "L18: queda un único registro de la clave");
+
+    var distintas = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => Task.Run(() =>
+        servicio.ValidarAsync(CobradorPublico, Escaneo(qrAbono2, SvcRadialColonia, Guid.NewGuid().ToString("D"))))));
+    Verificar(distintas.Count(r => r.Abono?.Resultado == ResultadoValidacionAbono.Valido) == 5 && abonos.Saldo(qrAbono2) == 15,
+        "L18: cinco claves distintas simultáneas son cinco escaneos y descuentan cinco unidades");
+
+    // Si el procesamiento falla, la transacción no guarda nada y la clave se puede reintentar.
+    var otro = NuevoRepoAbonos();
+    var procesadas2 = new FakeValidacionesProcesadasRepository();
+    var s2 = NuevoServicio(NuevoRepoTickets(), otro, new RelojPrueba(ahora), procesadas2);
+    otro.FallosSimuladosDelDescuento = 10;
+    var fallo = await Capturar(() => s2.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA)));
+    Verificar(fallo is InvalidOperationException && procesadas2.Registros == 0 && otro.Saldo(qrAbono1) == 17,
+        "L18: un fallo en el procesamiento no deja registro (la clave no queda consumida)");
+    otro.FallosSimuladosDelDescuento = 0;
+    var reintento = await s2.ValidarAsync(CobradorPublico, Escaneo(qrAbono1, SvcOmbuesRadial, IdA));
+    Verificar(reintento.Abono?.Resultado == ResultadoValidacionAbono.Valido && otro.Saldo(qrAbono1) == 16 && procesadas2.Registros == 1,
+        "L18: tras el fallo, reintentar la misma clave procesa y descuenta una sola unidad");
+});
+
 // ---------- HTTP real: 401/403 y contratos JSON ----------
 await Caso("http", async () =>
 {
@@ -378,6 +519,10 @@ await Caso("http", async () =>
     };
     var abonos = NuevoRepoAbonos();
     var tickets = NuevoRepoTickets();
+    tickets.Cobradores[CobradorPublico2] = "US-10";
+    tickets.Asignar("US-10", SvcOmbuesRadial);
+    tickets.Asignar("US-10", SvcRadialColonia);
+    var procesadasHttp = new FakeValidacionesProcesadasRepository();
     var builder = WebApplication.CreateBuilder();
     builder.WebHost.UseUrls("http://127.0.0.1:0");
     builder.Logging.ClearProviders();
@@ -389,6 +534,7 @@ await Caso("http", async () =>
     builder.Services.AddSingleton(parametros);
     builder.Services.AddSingleton<ITicketsRepository>(tickets);
     builder.Services.AddSingleton<IAbonosValidacionRepository>(abonos);
+    builder.Services.AddSingleton<IValidacionesProcesadasRepository>(procesadasHttp);
     builder.Services.AddScoped<ITicketsService, TicketsService>();
     await using var app = builder.Build();
     app.UseAuthentication();
@@ -457,6 +603,27 @@ await Caso("http", async () =>
                 "HTTP: un ticket conserva `resultado`, `ticket` y `usadoUtc` y suma `tipo` `ticket`");
             Verificar(raiz.GetProperty("abono").ValueKind == JsonValueKind.Null, "HTTP: con un ticket `abono` va en null");
         }
+        // L18: idValidacion por HTTP.
+        var cobrador2 = Token(CobradorPublico2, RolIngreso.Cobrador);
+        var saldoAntes = abonos.Saldo(qrAbono2);
+        var conId = new { qrOpaco = qrAbono2, servicioId = SvcRadialColonia, idValidacion = IdA };
+        var idPrimero = await Post(cobrador, conId);
+        var idRepetido = await Post(cobrador, conId);
+        Verificar(idPrimero.Estado == HttpStatusCode.OK && idRepetido.Estado == HttpStatusCode.OK && idRepetido.Texto == idPrimero.Texto,
+            "HTTP L18: repetir el mismo idValidacion → 200 con exactamente el mismo cuerpo");
+        Verificar(abonos.Saldo(qrAbono2) == saldoAntes - 1, "HTTP L18: el reintento no descontó una segunda unidad");
+        var otroCobrador = await Post(cobrador2, new { qrOpaco = qrAbono2, servicioId = SvcRadialColonia, idValidacion = IdA });
+        Verificar(otroCobrador.Estado == HttpStatusCode.Conflict && abonos.Saldo(qrAbono2) == saldoAntes - 1,
+            "HTTP L18: el mismo idValidacion de otro cobrador → 409 sin cambios");
+        foreach (var malo in new[] { "no-es-uuid", "", "12345678123456781234567812345678" })
+        {
+            var invalido = await Post(cobrador, new { qrOpaco = qrAbono2, servicioId = SvcRadialColonia, idValidacion = malo });
+            Verificar(invalido.Estado == HttpStatusCode.BadRequest && abonos.Saldo(qrAbono2) == saldoAntes - 1,
+                $"HTTP L18: idValidacion «{malo}» mal formado → 400 sin cambios");
+        }
+        var sinIdHttp = await Post(cobrador, new { qrOpaco = qrAbono2, servicioId = SvcRadialColonia });
+        Verificar(sinIdHttp.Estado == HttpStatusCode.OK && abonos.Saldo(qrAbono2) == saldoAntes - 2, "HTTP L18: sin idValidacion el comportamiento no cambia");
+
         var inexistente = await Post(cobrador, new { qrOpaco = qrDesconocido, servicioId = SvcOmbuesRadial });
         using (var json = JsonDocument.Parse(inexistente.Texto))
             Verificar(json.RootElement.GetProperty("resultado").GetString() == "codigoInexistente" && json.RootElement.GetProperty("tipo").GetString() == "ticket",
@@ -474,6 +641,10 @@ await Caso("sql", () =>
     Verificar(sql.Contains("`abono`") && sql.Contains("`asignacion_abonos`") && sql.Contains("`parada`") && sql.Contains("`qr_opaco` = 'ABC'")
         && sql.Contains("`saldo`") && sql.Contains("`suspendida`") && sql.Contains("`vigente_hasta`"),
         "SQL: la consulta por QR une abono, conjunto y paradas");
+    var tipoIdem = contexto.Model.FindEntityType(typeof(ValidacionProcesadaRegistro));
+    Verificar(tipoIdem?.GetTableName() == "validacion_procesada" && tipoIdem.FindPrimaryKey()!.Properties.Single().GetColumnName() == "id_validacion"
+        && tipoIdem.GetForeignKeys().Any(k => k.PrincipalEntityType.GetTableName() == "usuario"),
+        "L18: validacion_procesada tiene clave primaria id_validacion y FK al cobrador");
     return Task.CompletedTask;
 });
 
@@ -553,6 +724,42 @@ sealed class FakeAbonosValidacionRepository : IAbonosValidacionRepository
     }
 }
 
+// Emula la transacción real: la clave es la clave primaria, así que dos solicitudes con la misma clave se serializan; el
+// efecto y el registro se confirman juntos y, si el efecto falla, no queda registro.
+sealed class FakeValidacionesProcesadasRepository : IValidacionesProcesadasRepository
+{
+    private readonly object _gate = new();
+    private readonly Dictionary<string, (string Cobrador, string Json)> _filas = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SemaphoreSlim> _claves = new(StringComparer.Ordinal);
+    public int Ejecuciones { get; private set; }
+    public int Registros { get { lock (_gate) return _filas.Count; } }
+
+    public async Task<ValidacionProcesada> EjecutarAsync(string idValidacion, string cobradorId, DateTime ahoraUtc,
+        Func<CancellationToken, Task<string>> procesar, CancellationToken cancellationToken = default)
+    {
+        SemaphoreSlim clave;
+        lock (_gate)
+        {
+            if (!_claves.TryGetValue(idValidacion, out clave!)) _claves[idValidacion] = clave = new SemaphoreSlim(1, 1);
+        }
+        await clave.WaitAsync(cancellationToken);
+        try
+        {
+            lock (_gate)
+                if (_filas.TryGetValue(idValidacion, out var fila)) return new ValidacionProcesada(true, fila.Cobrador, fila.Json);
+            await Task.Yield();
+            var json = await procesar(cancellationToken);
+            lock (_gate)
+            {
+                _filas[idValidacion] = (cobradorId, json);
+                Ejecuciones++;
+            }
+            return new ValidacionProcesada(false, cobradorId, json);
+        }
+        finally { clave.Release(); }
+    }
+}
+
 sealed class EstadoFake
 {
     public required TicketRegistro Datos { get; init; }
@@ -565,6 +772,8 @@ sealed class FakeTicketsRepository : ITicketsRepository
     public Dictionary<string, EstadoFake> Tickets { get; } = new(StringComparer.Ordinal);
     public HashSet<(string Cobrador, string Servicio)> Asignaciones { get; } = [];
     public string? CobradorId { get; set; }
+    // Cobradores adicionales por identificador público (si no está, se usa CobradorId).
+    public Dictionary<string, string> Cobradores { get; } = new(StringComparer.Ordinal);
     public void Asignar(string cobradorId, string servicioId) => Asignaciones.Add((cobradorId, servicioId));
     public FakeTicketsRepository ConAsignacion(string cobradorId, string servicioId) { Asignar(cobradorId, servicioId); return this; }
     public void Agregar(TicketRegistro datos) => Tickets[datos.QrOpaco] = new EstadoFake { Datos = datos };
@@ -573,7 +782,8 @@ sealed class FakeTicketsRepository : ITicketsRepository
         Task.FromResult<IReadOnlyList<TicketRegistro>>([]);
 
     public Task<string> BuscarCobradorIdAsync(string identificadorPublico, CancellationToken cancellationToken = default) =>
-        CobradorId is null ? Task.FromException<string>(new UnauthorizedAccessException()) : Task.FromResult(CobradorId);
+        Cobradores.TryGetValue(identificadorPublico, out var otro) ? Task.FromResult(otro)
+            : CobradorId is null ? Task.FromException<string>(new UnauthorizedAccessException()) : Task.FromResult(CobradorId);
 
     public Task<bool> EstaAsignadoAsync(string cobradorId, string servicioId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Asignaciones.Contains((cobradorId, servicioId)));

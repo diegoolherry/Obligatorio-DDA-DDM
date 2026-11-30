@@ -38,6 +38,14 @@ public sealed class ValidacionesTicketController : ControllerBase
         {
             return Forbid();
         }
+        catch (IdValidacionInvalidaException)
+        {
+            return BadRequest("El identificador de validación debe ser un UUID.");
+        }
+        catch (ValidacionDeOtroCobradorException)
+        {
+            return Conflict("El identificador de validación ya fue usado por otro cobrador.");
+        }
         catch (ArgumentException)
         {
             return BadRequest("El código y el tramo son obligatorios.");

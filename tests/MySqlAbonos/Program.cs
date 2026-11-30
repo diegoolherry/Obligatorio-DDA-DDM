@@ -18,9 +18,9 @@ using MySql.Data.MySqlClient;
 // de AbonosRepository. Usa SOLO la base de prueba dedicada de compras (berruticomprastests / berruti_purchase_test,
 // loopback, la misma pareja que MySqlPurchase y MySqlTicketValidation). Esa base ya debe estar preparada con
 // `tests/MySqlPurchase --prepare` (cuentas, contadores). Si se preparó antes de la migración AbonosAsignacion, `--prepare`
-// de este proyecto aplica solo esa migración pendiente. Escribe filas de prueba que se conservan: no hay limpieza.
+// de este proyecto aplica solo esa migración pendiente; lo mismo con ValidacionesProcesadas (MVP-006 L18, idValidacion). Escribe filas de prueba que se conservan: no hay limpieza.
 // Sin los dos flags no se lee ninguna variable ni se abre ninguna conexión.
-const string uso = "Sin argumentos o --plan: solo muestra el plan. --prepare --allow-test-db-writes aplica la unica migracion pendiente AbonosAsignacion a la base de prueba dedicada ya preparada. --run --allow-test-db-writes ejecuta las comprobaciones. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena.";
+const string uso = "Sin argumentos o --plan: solo muestra el plan. --prepare --allow-test-db-writes aplica solo las migraciones pendientes AbonosAsignacion y/o ValidacionesProcesadas (en ese orden) a la base de prueba dedicada ya preparada. --run --allow-test-db-writes ejecuta las comprobaciones. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena.";
 
 if (args.Length == 0 || args.SequenceEqual(["--plan"]))
 {
@@ -81,7 +81,8 @@ static async Task VerificarIdentidadAsync(BerrutiDbContext contexto)
         "connected to the dedicated non-root test database");
 }
 
-// Solo aplica la migración AbonosAsignacion sobre una base ya preparada: ni crea esquema desde cero ni toca otras migraciones.
+// Solo aplica las migraciones de este corte (AbonosAsignacion y ValidacionesProcesadas, en ese orden) sobre una base ya
+// preparada: ni crea esquema desde cero ni toca otras migraciones.
 static async Task PrepareAsync()
 {
     await using var contexto = Crear(ConexionValidada());
@@ -92,13 +93,18 @@ static async Task PrepareAsync()
         throw new HarnessFailure("prepare refused: the database has no applied migrations; run tests/MySqlPurchase --prepare on a fresh empty database first (it applies every migration)");
     if (pendientes.Count == 0)
     {
-        Console.WriteLine("Nothing to prepare: no pending migrations (AbonosAsignacion is already applied).");
+        Console.WriteLine("Nothing to prepare: no pending migrations (AbonosAsignacion and ValidacionesProcesadas are already applied).");
         return;
     }
-    if (pendientes.Count != 1 || !pendientes[0].EndsWith("_AbonosAsignacion", StringComparison.Ordinal))
-        throw new HarnessFailure("prepare refused: the only pending migration allowed is AbonosAsignacion; no cleanup was attempted");
+    // Lista cerrada: lo pendiente debe ser exactamente [AbonosAsignacion, ValidacionesProcesadas], [ValidacionesProcesadas]
+    // o [AbonosAsignacion] (en ese orden); cualquier otra migración pendiente se rehúsa.
+    string[] permitidas = ["AbonosAsignacion", "ValidacionesProcesadas"];
+    var nombres = pendientes.Select(m => m[(m.IndexOf('_') + 1)..]).ToArray();
+    var esperadas = new[] { permitidas, permitidas[1..], permitidas[..1] };
+    if (!esperadas.Any(e => nombres.SequenceEqual(e)))
+        throw new HarnessFailure("prepare refused: the only pending migrations allowed are AbonosAsignacion and ValidacionesProcesadas (in that order); no cleanup was attempted");
     await contexto.Database.MigrateAsync();
-    Console.WriteLine("Applied pending migration AbonosAsignacion. No password, token, connection string, or QR value was printed.");
+    Console.WriteLine($"Applied pending migrations {string.Join(", ", nombres)}. No password, token, connection string, or QR value was printed.");
 }
 
 static async Task RunAsync()
@@ -110,8 +116,8 @@ static async Task RunAsync()
     {
         await VerificarIdentidadAsync(contexto);
         await using var comando = contexto.Database.GetDbConnection().CreateCommand();
-        comando.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('abono', 'asignacion_abonos')";
-        Verificar(Convert.ToInt64(await comando.ExecuteScalarAsync()) == 2, "AbonosAsignacion migration is applied (run --prepare if not)");
+        comando.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('abono', 'asignacion_abonos', 'validacion_procesada')";
+        Verificar(Convert.ToInt64(await comando.ExecuteScalarAsync()) == 3, "AbonosAsignacion and ValidacionesProcesadas migrations are applied (run --prepare if not)");
     }
 
     var zona = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo");
@@ -242,6 +248,74 @@ static async Task ValidacionAsync(Fixture f)
         "scans racing a suspension: units discounted equal the válido results and the balance is never negative");
     Verificar((await f.EscanearAsync(qrCarrera, f.ServicioP1P2)).Abono?.Resultado == ResultadoValidacionAbono.Suspendido && (await f.LeerAbonoAsync(qrCarrera)).Saldo == saldoFinal,
         "after the suspension commits every scan is rejected and the balance no longer changes");
+
+    await IdempotenciaAsync(f);
+}
+
+// ---------- MVP-006 L18: idValidacion contra MySQL real ----------
+static async Task IdempotenciaAsync(Fixture f)
+{
+    static string Cuerpo(ResultadoValidacionTicketDto r) => System.Text.Json.JsonSerializer.Serialize(r);
+
+    // N solicitudes simultáneas con el mismo idValidacion sobre un abono: exactamente una unidad descontada y todas iguales.
+    for (var ronda = 1; ronda <= 3; ronda++)
+    {
+        var conjunto = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 5);
+        var qr = conjunto.Abonos[0].QrOpaco;
+        var id = Guid.NewGuid().ToString("D");
+        var respuestas = await Simultaneos(8, () => f.EscanearAsync(qr, f.ServicioP1P2, idValidacion: id));
+        Verificar(respuestas.All(r => r.Abono?.Resultado == ResultadoValidacionAbono.Valido && r.Abono.Saldo == 4),
+            $"round {ronda}: eight concurrent scans with the same idValidacion all report válido with saldo 4");
+        Verificar(respuestas.Select(Cuerpo).Distinct().Count() == 1, $"round {ronda}: all eight responses are identical");
+        Verificar((await f.LeerAbonoAsync(qr)).Saldo == 4, $"round {ronda}: exactly one unit was discounted (5 -> 4)");
+        Verificar(await f.ContarAsync("SELECT COUNT(*) FROM validacion_procesada WHERE id_validacion = @i", ("@i", id)) == 1,
+            $"round {ronda}: exactly one idempotency row was stored");
+        var despues = await f.EscanearAsync(qr, f.ServicioP1P2, idValidacion: id.ToUpperInvariant());
+        Verificar(Cuerpo(despues) == Cuerpo(respuestas[0]) && (await f.LeerAbonoAsync(qr)).Saldo == 4,
+            $"round {ronda}: a later retry (same id in upper case) returns the stored body and discounts nothing");
+    }
+
+    // Una clave por escaneo: ocho claves distintas simultáneas con saldo 3 -> exactamente tres válidos.
+    var tres = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 3);
+    var respuestasDistintas = await Simultaneos(8, () => f.EscanearAsync(tres.Abonos[0].QrOpaco, f.ServicioP1P2, idValidacion: Guid.NewGuid().ToString("D")));
+    Verificar(respuestasDistintas.Count(r => r.Abono?.Resultado == ResultadoValidacionAbono.Valido) == 3
+        && respuestasDistintas.Count(r => r.Abono?.Resultado == ResultadoValidacionAbono.SinSaldo) == 5 && (await f.LeerAbonoAsync(tres.Abonos[0].QrOpaco)).Saldo == 0,
+        "eight concurrent scans with distinct idValidacion and saldo 3 -> exactly three válidos, five sinSaldo, balance 0");
+
+    // Un rechazo también se guarda y se repite igual.
+    var agotado = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 1);
+    var qrAgotado = agotado.Abonos[0].QrOpaco;
+    await f.EscanearAsync(qrAgotado, f.ServicioP1P2);
+    var idRechazo = Guid.NewGuid().ToString("D");
+    var rechazo = await f.EscanearAsync(qrAgotado, f.ServicioP1P2, idValidacion: idRechazo);
+    var rechazoRepetido = await f.EscanearAsync(qrAgotado, f.ServicioP1P2, idValidacion: idRechazo);
+    Verificar(rechazo.Abono?.Resultado == ResultadoValidacionAbono.SinSaldo && Cuerpo(rechazoRepetido) == Cuerpo(rechazo),
+        "a stored rejection (sinSaldo) is repeated identically");
+
+    // Otro cobrador con la misma clave -> ValidacionDeOtroCobradorException (409), sin efecto.
+    var delOtro = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 4);
+    var idAjeno = Guid.NewGuid().ToString("D");
+    await f.EscanearAsync(delOtro.Abonos[0].QrOpaco, f.ServicioP1P2, idValidacion: idAjeno);
+    var conflicto = await Capturar(() => f.EscanearAsync(delOtro.Abonos[0].QrOpaco, f.ServicioP1P2, f.Cobrador2Publico, idAjeno));
+    Verificar(conflicto is ValidacionDeOtroCobradorException && (await f.LeerAbonoAsync(delOtro.Abonos[0].QrOpaco)).Saldo == 3,
+        "the same idValidacion from another collector is rejected (409) and discounts nothing");
+
+    // Atomicidad: si el efecto falla, la transacción revierte también el registro de la clave y la clave sigue disponible.
+    var fallida = Guid.NewGuid().ToString("D");
+    var error = await Capturar(() => f.EjecutarIdempotenteAsync(fallida, _ => throw new InvalidOperationException("efecto simulado")));
+    Verificar(error is InvalidOperationException && await f.ContarAsync("SELECT COUNT(*) FROM validacion_procesada WHERE id_validacion = @i", ("@i", fallida)) == 0,
+        "a failing effect rolls back the idempotency row (the key is not consumed)");
+    var reintento = await f.EjecutarIdempotenteAsync(fallida, _ => Task.FromResult("{}"));
+    Verificar(!reintento.Repetida && await f.ContarAsync("SELECT COUNT(*) FROM validacion_procesada WHERE id_validacion = @i", ("@i", fallida)) == 1,
+        "after the rollback the same key runs again and is stored");
+
+    // Sin idValidacion no se guarda nada y cada escaneo descuenta.
+    var sinId = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 3);
+    var filasAntes = await f.ContarAsync("SELECT COUNT(*) FROM validacion_procesada");
+    await f.EscanearAsync(sinId.Abonos[0].QrOpaco, f.ServicioP1P2);
+    await f.EscanearAsync(sinId.Abonos[0].QrOpaco, f.ServicioP1P2);
+    Verificar((await f.LeerAbonoAsync(sinId.Abonos[0].QrOpaco)).Saldo == 1 && await f.ContarAsync("SELECT COUNT(*) FROM validacion_procesada") == filasAntes,
+        "scans without idValidacion keep discounting one unit each and store no idempotency row");
 }
 
 // ---------- F-B: caminos reales de AbonosRepository ----------
@@ -404,6 +478,9 @@ sealed class Fixture
     public required string CobradorPublico { get; init; }
     public required string CobradorSinAsignarPublico { get; init; }
     public required string CobradorCorreo { get; init; }
+    public required string CobradorId { get; init; }
+    // Segundo cobrador asignado a los mismos servicios (para la clave de idempotencia de otro cobrador).
+    public required string Cobrador2Publico { get; init; }
     public IReadOnlyList<(string ExtremoA, string ExtremoB)> Pares => [(P1, P2), (P2, P3)];
 
     public static async Task<Fixture> CrearAsync(string conexion, string password, TimeZoneInfo zona, DateTime mes)
@@ -434,14 +511,17 @@ sealed class Fixture
         var cobradorCorreo = $"cobrador.abonos.{sufijo}@example.test";
         var cobrador = await cuentas.CrearUsuarioAsync(cobradorCorreo, password, rolCobrador.Identificador);
         var sinAsignar = await cuentas.CrearUsuarioAsync($"cobrador.abonos.sin.{sufijo}@example.test", password, rolCobrador.Identificador);
+        var cobrador2 = await cuentas.CrearUsuarioAsync($"cobrador.abonos.dos.{sufijo}@example.test", password, rolCobrador.Identificador);
         contexto.AsignacionesCobrador.AddRange(servicios.Select(s => new AsignacionCobrador { UsuarioId = cobrador.Identificador, ServicioId = s.Id }));
+        contexto.AsignacionesCobrador.AddRange(servicios.Select(s => new AsignacionCobrador { UsuarioId = cobrador2.Identificador, ServicioId = s.Id }));
         await contexto.SaveChangesAsync();
         return new Fixture
         {
             Conexion = conexion, Password = password, Zona = zona, Mes = mes,
             P1 = paradas[0].Id, P2 = paradas[1].Id, P3 = paradas[2].Id,
             ServicioP1P2 = servicios[0].Id, ServicioP2P1 = servicios[1].Id, ServicioP2P3 = servicios[2].Id,
-            CobradorPublico = cobrador.IdentificadorPublico, CobradorSinAsignarPublico = sinAsignar.IdentificadorPublico, CobradorCorreo = cobradorCorreo
+            CobradorPublico = cobrador.IdentificadorPublico, CobradorSinAsignarPublico = sinAsignar.IdentificadorPublico, CobradorCorreo = cobradorCorreo,
+            CobradorId = cobrador.Identificador, Cobrador2Publico = cobrador2.IdentificadorPublico
         };
     }
 
@@ -470,12 +550,20 @@ sealed class Fixture
         return await accion(new AbonosRepository(contexto));
     }
 
-    public async Task<ResultadoValidacionTicketDto> EscanearAsync(string qr, string servicioId, string? cobradorPublico = null)
+    // Cada escaneo usa su propio DbContext (su propia conexión y transacción), como una solicitud HTTP real.
+    public async Task<ResultadoValidacionTicketDto> EscanearAsync(string qr, string servicioId, string? cobradorPublico = null, string? idValidacion = null)
     {
         await using var contexto = Crear(Conexion);
         var servicio = new TicketsService(new TicketsRepository(contexto), TimeProvider.System, new ParametrosUbicacion { ZonaHoraria = Zona },
-            new AbonosValidacionRepository(contexto));
-        return await servicio.ValidarAsync(cobradorPublico ?? CobradorPublico, new ValidarTicketRequestDto { QrOpaco = qr, ServicioId = servicioId });
+            new AbonosValidacionRepository(contexto), new ValidacionesProcesadasRepository(contexto));
+        return await servicio.ValidarAsync(cobradorPublico ?? CobradorPublico,
+            new ValidarTicketRequestDto { QrOpaco = qr, ServicioId = servicioId, IdValidacion = idValidacion });
+    }
+
+    public async Task<ValidacionProcesada> EjecutarIdempotenteAsync(string idValidacion, Func<CancellationToken, Task<string>> procesar)
+    {
+        await using var contexto = Crear(Conexion);
+        return await new ValidacionesProcesadasRepository(contexto).EjecutarAsync(idValidacion, CobradorId, DateTime.UtcNow, procesar);
     }
 
     public async Task<(int Saldo, int Iniciales)> LeerAbonoAsync(string qr)

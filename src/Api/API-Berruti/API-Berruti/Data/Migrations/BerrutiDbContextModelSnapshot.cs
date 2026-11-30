@@ -1381,6 +1381,42 @@ namespace API_Berruti.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Operational.ValidacionProcesadaRegistro", b =>
+                {
+                    b.Property<string>("IdValidacion")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("id_validacion")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("CobradorId")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("cobrador_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<DateTime>("CreadaUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("creada_utc");
+
+                    b.Property<string>("RespuestaJson")
+                        .IsRequired()
+                        .HasColumnType("longtext")
+                        .HasColumnName("respuesta_json");
+
+                    b.HasKey("IdValidacion");
+
+                    b.HasIndex("CobradorId");
+
+                    b.HasIndex("CreadaUtc")
+                        .HasDatabaseName("ix_validacion_procesada_creada");
+
+                    b.ToTable("validacion_procesada", (string)null);
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Authentication.UsuarioRol", b =>
                 {
                     b.HasOne("API_Berruti.Models.Authentication.Rol", null)
@@ -1748,6 +1784,16 @@ namespace API_Berruti.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_tramo_pago_pago_intento");
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Operational.ValidacionProcesadaRegistro", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Authentication.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("CobradorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_validacion_procesada_cobrador");
                 });
 #pragma warning restore 612, 618
         }

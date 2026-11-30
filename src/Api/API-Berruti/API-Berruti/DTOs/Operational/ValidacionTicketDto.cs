@@ -12,6 +12,11 @@ public sealed class ValidarTicketRequestDto
     [Required(ErrorMessage = "El tramo es obligatorio.")]
     [StringLength(36, ErrorMessage = "El tramo no es válido.")]
     public string ServicioId { get; set; } = string.Empty;
+
+    // MVP-006 L18: clave de idempotencia opcional (UUID `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`). El cliente la genera una vez por
+    // escaneo y la reutiliza al reintentar: el mismo cobrador recibe la respuesta guardada sin nuevo efecto; otro cobrador, 409.
+    // Sin ella el comportamiento es el de siempre. El formato se valida en el servicio (400 si no es un UUID).
+    public string? IdValidacion { get; set; }
 }
 
 // valido | yaUtilizado | vencido | tramoIncorrecto | codigoInexistente (camelCase en JSON).
