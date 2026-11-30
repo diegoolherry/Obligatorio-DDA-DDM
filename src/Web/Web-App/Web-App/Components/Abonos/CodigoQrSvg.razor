@@ -1,0 +1,35 @@
+@using Web_App.Services.Abonos
+@* QR como SVG en línea. El contenido es el código opaco que emitió la API; el SVG no incluye datos del pasajero. *@
+@if (_camino is not null)
+{
+    <svg class="codigo-qr" viewBox="0 0 @_lado @_lado" role="img" aria-label="@Descripcion" shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg">
+        <rect width="@_lado" height="@_lado" fill="#FFFFFF" />
+        <path d="@_camino" fill="#141414" />
+    </svg>
+}
+else
+{
+    <Alerta Tipo="TipoAviso.Error">No se pudo dibujar el QR. Actualizá el saldo e intentá de nuevo.</Alerta>
+}
+
+@code {
+    [Parameter, EditorRequired] public string Codigo { get; set; } = string.Empty;
+    [Parameter] public string Descripcion { get; set; } = "Código QR del abono";
+
+    private string? _camino;
+    private int _lado;
+    private string? _codigoDibujado;
+
+    protected override void OnParametersSet()
+    {
+        if (_codigoDibujado == Codigo) return;
+        _codigoDibujado = Codigo;
+        try
+        {
+            var qr = CodigoQr.Codificar(Codigo);
+            _lado = qr.Tamano + 8;
+            _camino = qr.CaminoSvg();
+        }
+        catch (ArgumentException) { _camino = null; }
+    }
+}

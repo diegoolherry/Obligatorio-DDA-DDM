@@ -1,0 +1,217 @@
+@page "/pasajero/abonos"
+@using Web_App.Models.Abonos
+@using Web_App.Components.Abonos
+@using Web_App.Services.Abonos
+@using Web_App.Services.Authentication
+@inject ISesionCliente Sesion
+@inject AbonosCliente Cliente
+@inject TimeProvider Reloj
+
+<PageTitle>Mis abonos · Berrutti</PageTitle>
+@if (!Sesion.Estado.Autenticada)
+{
+    <div class="page-header"><h1>Mis abonos</h1></div>
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
+        @(_sesionVencida ? "La sesión venció o no es válida. Ingresá nuevamente." : "Ingresá con la cuenta de pasajero para ver tus abonos.")
+        <br /><a class="btn btn-primary" href="/ingreso">Ir al ingreso</a>
+    </Alerta>
+}
+else if (SeleccionadoDetalle is { } sel)
+{
+    @* W16: detalle con QR. El QR solo existe si la API lo envió (abono activo y ya vigente). *@
+    var (conjunto, abono) = sel;
+    <p><button type="button" class="btn btn-link" @onclick="VolverALista">← Volver a Mis abonos</button></p>
+    <div class="page-header">
+        <h1 @ref="_titulo" tabindex="-1">Abono @abono.Orden: @abono.Origen.Nombre a @abono.Destino.Nombre</h1>
+        @if (abono.QrOpaco is not null) { <p>Mostrá este QR al cobrador cuando viajes en este tramo.</p> }
+    </div>
+    @if (_errorActualizar is not null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos actualizar el saldo">@_errorActualizar <br />Los datos que ves pueden estar desactualizados.</Alerta>
+    }
+    <div class="abono-detalle">
+        <Tarjeta>
+            <p><InsigniaEstadoAbono Estado="abono.Estado" /></p>
+            @if (abono.Estado == EstadoAbono.Activo && abono.QrOpaco is not null)
+            {
+                <CodigoQrSvg Codigo="@abono.QrOpaco" Descripcion="@($"QR del abono {abono.Orden}: {abono.Origen.Nombre} a {abono.Destino.Nombre}")" />
+                <p class="text-center"><strong>QR del abono @abono.Orden</strong><br />@abono.Origen.Nombre a @abono.Destino.Nombre</p>
+                <p class="text-muted small">El código no contiene tus datos. El sistema lo reconoce al validarlo.</p>
+            }
+            else
+            {
+                <Alerta Tipo="TipoAviso.Advertencia" Titulo="@MotivoTitulo(abono)">@MotivoTexto(abono)</Alerta>
+            }
+        </Tarjeta>
+        <div>
+            <Tarjeta Clase="mb-card">
+                <h2>Datos del abono</h2>
+                <dl class="abono-datos">
+                    <div><dt>Tramo</dt><dd>@abono.Origen.Nombre a @abono.Destino.Nombre</dd></div>
+                    <div><dt>Sentido</dt><dd>Ambos sentidos del par de paradas</dd></div>
+                    <div><dt>Vigencia</dt><dd>@MesesAbono.Fecha(abono.VigenteDesde) al @MesesAbono.Fecha(abono.VigenteHasta)</dd></div>
+                </dl>
+                <SaldoAbono Saldo="abono.Saldo" Iniciales="abono.Iniciales" />
+                <p class="text-muted small mb-hint">@ConsultadoTexto El saldo baja cuando el cobrador valida este abono.</p>
+                <button type="button" class="btn btn-secondary" disabled="@_cargando" @onclick="ActualizarAsync">@(_cargando ? "Actualizando…" : "Actualizar saldo")</button>
+            </Tarjeta>
+            @foreach (var otro in conjunto.Abonos.Where(a => a.Id != abono.Id).OrderBy(a => a.Orden))
+            {
+                <Tarjeta Clase="mb-card">
+                    <h2>Otro abono del conjunto</h2>
+                    <p class="abono-tramo">@otro.Origen.Nombre → @otro.Destino.Nombre</p>
+                    <p><InsigniaEstadoAbono Estado="otro.Estado" /> @otro.Saldo de @otro.Iniciales unidades</p>
+                    <button type="button" class="btn btn-secondary" @onclick="() => Abrir(otro.Id)">Ver este abono</button>
+                </Tarjeta>
+            }
+        </div>
+    </div>
+}
+else
+{
+    <div class="page-header">
+        <h1>Mis abonos</h1>
+        <p>Cada abono tiene su par de paradas, su vigencia, su saldo y su QR. Mostrá el del tramo en el que viajás.</p>
+    </div>
+    @if (_cargando && _lista is null)
+    {
+        <Alerta>Cargando tus abonos…</Alerta>
+    }
+    else if (_lista is null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No se pudieron cargar tus abonos.">
+            @_error
+            <br /><button type="button" class="btn btn-secondary" disabled="@_cargando" @onclick="ActualizarAsync">Reintentar</button>
+        </Alerta>
+    }
+    else if (_lista.Conjuntos.Count == 0)
+    {
+        <Alerta Titulo="Todavía no tenés abonos">Cuando la administración te asigne un conjunto, lo vas a ver acá.
+            <br /><button type="button" class="btn btn-secondary" disabled="@_cargando" @onclick="ActualizarAsync">Actualizar</button>
+        </Alerta>
+    }
+    else
+    {
+        @if (_error is not null)
+        {
+            <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos actualizar la lista">@_error <br />Los datos que ves pueden estar desactualizados.
+                <br /><button type="button" class="btn btn-secondary" disabled="@_cargando" @onclick="ActualizarAsync">Reintentar</button></Alerta>
+        }
+        @if (_aviso is not null) { <Alerta Tipo="TipoAviso.Advertencia">@_aviso</Alerta> }
+        <p class="row-actions"><span>@ConsultadoTexto</span>
+            <button type="button" class="btn btn-secondary" disabled="@_cargando" @onclick="ActualizarAsync">@(_cargando ? "Actualizando…" : "Actualizar")</button></p>
+        @foreach (var conjunto in _lista.Conjuntos)
+        {
+            <section class="abono-conjunto" aria-labelledby="@IdConjunto(conjunto)">
+                <h2 id="@IdConjunto(conjunto)">@conjunto.Abonos.Count @(conjunto.Abonos.Count == 1 ? "abono" : "abonos") del conjunto de @MesesAbono.Etiqueta(conjunto.Mes)</h2>
+                <p class="text-muted">@conjunto.Origen.Nombre a @conjunto.Destino.Nombre@(conjunto.Suspendido ? " · conjunto suspendido" : null)</p>
+                <div class="abono-tarjetas">
+                    @foreach (var abono in conjunto.Abonos.OrderBy(a => a.Orden))
+                    {
+                        <Tarjeta Clase="abono-tarjeta">
+                            <div class="abono-tarjeta-cab"><span>Abono @abono.Orden</span><InsigniaEstadoAbono Estado="abono.Estado" /></div>
+                            <p class="abono-tramo">@abono.Origen.Nombre → @abono.Destino.Nombre</p>
+                            <p class="text-muted small">Sirve en ambos sentidos de este par de paradas.</p>
+                            <dl class="abono-datos">
+                                <div><dt>Vigencia</dt><dd>@MesesAbono.Fecha(abono.VigenteDesde) al @MesesAbono.Fecha(abono.VigenteHasta)</dd></div>
+                                <div><dt>Saldo</dt><dd><SaldoAbono Saldo="abono.Saldo" Iniciales="abono.Iniciales" /></dd></div>
+                            </dl>
+                            @if (abono.Estado == EstadoAbono.Activo && abono.QrOpaco is not null)
+                            {
+                                <button type="button" class="btn btn-link" @onclick="() => Abrir(abono.Id)">Mostrar QR de este abono</button>
+                            }
+                            else
+                            {
+                                <p class="text-muted small"><strong>@MotivoTitulo(abono).</strong> @MotivoTexto(abono)</p>
+                            }
+                        </Tarjeta>
+                    }
+                </div>
+            </section>
+        }
+        <Alerta Titulo="Los saldos se actualizan solo con la validación">Si el cobrador valida un abono, el saldo cambia cuando consultás de nuevo. Esta pantalla no lo descuenta por su cuenta.</Alerta>
+    }
+}
+
+@code {
+    private ListaAbonosPasajeroDto? _lista;
+    private string? _error, _errorActualizar, _aviso, _seleccionado;
+    private bool _cargando, _sesionVencida, _enfocarTitulo;
+    private DateTime? _consultado;
+    private ElementReference _titulo;
+
+    private string ConsultadoTexto => _consultado is { } c ? $"Saldos consultados el {c:dd/MM/yyyy HH:mm} (hora de Uruguay)." : string.Empty;
+    private static string IdConjunto(ConjuntoAbonosPasajeroDto c) => "conjunto-" + c.AsignacionId;
+
+    private (ConjuntoAbonosPasajeroDto Conjunto, AbonoPasajeroDto Abono)? SeleccionadoDetalle
+    {
+        get
+        {
+            if (_seleccionado is null || _lista is null) return null;
+            foreach (var c in _lista.Conjuntos)
+                if (c.Abonos.FirstOrDefault(a => a.Id == _seleccionado) is { } a) return (c, a);
+            return null;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.Estado.Autenticada) await ActualizarAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_enfocarTitulo) return;
+        _enfocarTitulo = false;
+        try { await _titulo.FocusAsync(); } catch (InvalidOperationException) { }
+    }
+
+    // Reemplaza los datos solo con una respuesta confirmada; ante un error conserva los anteriores y lo dice.
+    private async Task ActualizarAsync()
+    {
+        if (_cargando) return;
+        _cargando = true; _error = null; _errorActualizar = null; _aviso = null;
+        try
+        {
+            var resultado = await Cliente.ListarMisAbonosAsync();
+            if (resultado.EstadoHttp == 401) _sesionVencida = true;
+            if (resultado.Datos is { } datos)
+            {
+                _lista = datos;
+                _consultado = MesesAbono.AhoraUruguay(Reloj);
+                if (_seleccionado is not null && SeleccionadoDetalle is null)
+                {
+                    _seleccionado = null;
+                    _aviso = "Ese abono ya no figura entre tus abonos.";
+                }
+            }
+            else
+            {
+                if (_seleccionado is not null) _errorActualizar = resultado.Error;
+                else _error = resultado.Error;
+            }
+        }
+        finally { _cargando = false; }
+    }
+
+    private void Abrir(string id) { _seleccionado = id; _errorActualizar = null; _enfocarTitulo = true; }
+    private void VolverALista() { _seleccionado = null; _errorActualizar = null; }
+
+    // L5: si el QR no viaja, se muestra el motivo de la API; sin motivo se explica por el estado.
+    private static string MotivoTitulo(AbonoPasajeroDto a) => a.Estado switch
+    {
+        EstadoAbono.Suspendido => "Este abono está suspendido",
+        EstadoAbono.Agotado => "Este abono no tiene unidades disponibles",
+        EstadoAbono.Vencido => "Este abono venció",
+        _ => "El QR no está disponible"
+    };
+
+    private static string MotivoTexto(AbonoPasajeroDto a) =>
+        !string.IsNullOrWhiteSpace(a.MotivoQrOculto) ? a.MotivoQrOculto! : a.Estado switch
+        {
+            EstadoAbono.Suspendido => "No se muestra el QR porque el cobrador lo rechazaría. Consultá con la administración.",
+            EstadoAbono.Agotado => "No se muestra el QR porque no queda saldo.",
+            EstadoAbono.Vencido => $"Venció el {MesesAbono.Fecha(a.VigenteHasta)}. No se muestra el QR.",
+            _ => "El sistema no envió el QR de este abono."
+        };
+}

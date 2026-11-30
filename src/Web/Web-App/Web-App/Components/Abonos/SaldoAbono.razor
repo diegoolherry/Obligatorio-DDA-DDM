@@ -1,0 +1,12 @@
+@* Saldo «N de M unidades» con barra. Muestra solo lo que informó la API; no calcula ni descuenta nada. *@
+<div class="saldo-abono">
+    <span class="saldo-valor">@Saldo</span> <span class="saldo-total">de @Iniciales unidades</span>
+    <div class="saldo-barra" role="img" aria-label="@Saldo de @Iniciales unidades"><span style="width: @Porcentaje%"></span></div>
+</div>
+
+@code {
+    [Parameter] public int Saldo { get; set; }
+    [Parameter] public int Iniciales { get; set; }
+
+    private int Porcentaje => Iniciales <= 0 ? 0 : Math.Clamp((int)Math.Round(Saldo * 100.0 / Iniciales), 0, 100);
+}
