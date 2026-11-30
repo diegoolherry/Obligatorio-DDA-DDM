@@ -1,4 +1,5 @@
 using API_Berruti.Data;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 using MySql.Data.MySqlClient;
 
@@ -8,6 +9,12 @@ public sealed class ValidacionesProcesadasRepository : IValidacionesProcesadasRe
 {
     private const int ClaveDuplicada = 1062;
     private const int Intentos = 3;
+
+    // READ COMMITTED: con el REPEATABLE READ por defecto de InnoDB la primera lectura de la transacción fija una instantánea;
+    // si el UPDATE condicional del efecto no afecta filas porque otro escaneo agotó el saldo (o consumió el ticket) y
+    // confirmó después, la lectura posterior de la misma transacción seguiría viendo el estado viejo y no encontraría motivo
+    // de rechazo. Con READ COMMITTED cada sentencia lee lo último confirmado y el motivo del rechazo es el real.
+    public const IsolationLevel NivelDeAislamiento = IsolationLevel.ReadCommitted;
 
     private readonly BerrutiDbContext _contexto;
 
@@ -35,7 +42,7 @@ public sealed class ValidacionesProcesadasRepository : IValidacionesProcesadasRe
 
         for (var intento = 0; intento < Intentos; intento++)
         {
-            await using var transaccion = await _contexto.Database.BeginTransactionAsync(cancellationToken);
+            await using var transaccion = await _contexto.Database.BeginTransactionAsync(NivelDeAislamiento, cancellationToken);
             try
             {
                 await _contexto.Database.ExecuteSqlInterpolatedAsync($@"

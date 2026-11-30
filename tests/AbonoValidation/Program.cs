@@ -380,6 +380,16 @@ const string IdA = "3f2b8c1e-5a4d-4e6f-9b7a-1c2d3e4f5a6b";
 const string IdB = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d";
 const string CobradorPublico2 = "cobrador-publico-2";
 
+// L18 / MySQL: la transacción idempotente debe leer lo último confirmado. Con REPEATABLE READ (InnoDB por defecto) un UPDATE
+// condicional sin filas seguido de una lectura de la misma transacción ve una instantánea vieja: el escaneo concurrente que
+// perdió la última unidad no encontraba motivo de rechazo y terminaba en InvalidOperationException (hallado en MySqlAbonos).
+await Caso("idem-aislamiento", async () =>
+{
+    Verificar(ValidacionesProcesadasRepository.NivelDeAislamiento == System.Data.IsolationLevel.ReadCommitted,
+        "L18: la transacción idempotente usa READ COMMITTED (cada lectura ve lo último confirmado, no una instantánea vieja)");
+    await Task.CompletedTask;
+});
+
 await Caso("idem-repetido", async () =>
 {
     var abonos = NuevoRepoAbonos();
