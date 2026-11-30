@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import type { BottomTabBarProps } from 'expo-router/tabs';
-import { LogIn, MapPin, Navigation, ScanLine, Search, Ticket, type LucideIcon } from 'lucide-react-native';
+import { IdCard, LogIn, MapPin, Navigation, ScanLine, Search, Ticket, type LucideIcon } from 'lucide-react-native';
 import { useAppServices } from '../../context/AppServicesContext';
 import { visibleTabs, type TabRoute } from '../../navigation/visibleTabs';
 
@@ -9,6 +9,7 @@ const TAB_ICONS: Record<TabRoute, LucideIcon> = {
   index: Search,
   ingreso: LogIn,
   tickets: Ticket,
+  abonos: IdCard,
   validar: ScanLine,
   compartir: Navigation,
   ubicacion: MapPin,

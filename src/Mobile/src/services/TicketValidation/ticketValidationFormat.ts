@@ -30,6 +30,8 @@ export interface ResultView {
   glyph: string;
   title: string;
   message: string;
+  /** Big figure under the message, e.g. «17 de 20» viajes restantes of an abono. */
+  highlight?: { value: string; caption: string };
   rows: ResultRow[];
 }
 
@@ -98,4 +100,105 @@ export function describeUnconfirmed(message: string, chosen: ChosenService): Res
 /** Failures where sending the same code again can help; otherwise the collector has to act first. */
 export function canRetryFailure(failure: string): boolean {
   return failure === 'network' || failure === 'server' || failure === 'invalidResponse' || failure === 'cancelled';
+}
+
+// ---- Abonos (MVP-006) -------------------------------------------------------------------------
+
+/** Minimal shape of an abono answer (structurally AbonoValidadoDto; local so this file has no imports). */
+export interface AbonoInput {
+  resultado: 'valido' | 'sinSaldo' | 'vencido' | 'noVigente' | 'suspendido' | 'tramoIncorrecto';
+  origenNombre: string;
+  destinoNombre: string;
+  iniciales: number;
+  saldo: number;
+  vigenteDesde: string;
+  vigenteHasta: string;
+}
+
+/** What the screen can receive: a ticket answer, an abono answer or one this app does not understand. */
+export type ValidationInput =
+  | (ResultInput & { tipo: 'ticket' })
+  | { tipo: 'abono'; abono: AbonoInput }
+  | { tipo: 'desconocido' };
+
+const months = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'] as const;
+
+/** «Noviembre 2026» from «yyyy-MM-dd». */
+function monthLabel(date: string): string {
+  const match = /^(\d{4})-(\d{2})-\d{2}$/.exec(date);
+  const month = match ? months[Number(match[2]) - 1] : undefined;
+  return match && month ? `${month} ${match[1]}` : 'no disponible';
+}
+
+/** «31/10/2026» from «yyyy-MM-dd». */
+function dayLabel(date: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : 'no disponible';
+}
+
+function currentTramoRow(chosen: ChosenService): ResultRow {
+  return { label: 'Tramo actual', value: `${chosen.origen} a ${chosen.destino}` };
+}
+
+export function describeAbonoResult(abono: AbonoInput, chosen: ChosenService): ResultView {
+  const pair = `${abono.origenNombre} – ${abono.destinoNombre}`;
+  const current = currentTramoRow(chosen);
+  const vigencia: ResultRow = { label: 'Vigencia', value: monthLabel(abono.vigenteDesde) };
+  const untouched: ResultRow = { label: 'Saldo', value: 'No se modificó' };
+  const balance = { value: `${abono.saldo} de ${abono.iniciales}`, caption: 'viajes restantes' };
+  switch (abono.resultado) {
+    case 'valido':
+      return {
+        tone: 'success', glyph: '✓', title: 'Abono válido', message: 'Confirmado por el servidor. Se descontó 1 viaje. Puede viajar.',
+        highlight: balance,
+        rows: [current, { label: 'Abono', value: `${pair} (ida y vuelta)` }, vigencia],
+      };
+    case 'sinSaldo':
+      return {
+        tone: 'error', glyph: '⊘', title: 'Sin saldo', message: 'Este abono está agotado. No es válido para viajar.',
+        highlight: balance,
+        rows: [current, { label: 'Abono', value: pair }, vigencia],
+      };
+    case 'vencido':
+      return {
+        tone: 'error', glyph: '▦', title: 'Abono vencido', message: 'La vigencia del abono terminó. No es válido para viajar.',
+        rows: [current, { label: 'Abono', value: pair },
+          { label: 'Vigencia', value: `${monthLabel(abono.vigenteDesde)} (terminó el ${dayLabel(abono.vigenteHasta).slice(0, 5)})` }, untouched],
+      };
+    case 'noVigente':
+      return {
+        tone: 'error', glyph: '◷', title: 'Todavía no vigente', message: 'La vigencia de este abono todavía no comenzó. No es válido para viajar.',
+        rows: [current, { label: 'Abono', value: pair }, { label: 'Vigente desde', value: dayLabel(abono.vigenteDesde) }, vigencia, untouched],
+      };
+    case 'suspendido':
+      return {
+        tone: 'error', glyph: 'Ⅱ', title: 'Abono suspendido', message: 'La administración suspendió este abono. No es válido para viajar.',
+        rows: [current, { label: 'Abono', value: pair }, vigencia, untouched],
+      };
+    case 'tramoIncorrecto':
+      return {
+        tone: 'error', glyph: '⇄', title: 'Tramo incorrecto', message: 'Este abono es de otro tramo. No es válido en este tramo.',
+        rows: [current, { label: 'Tramo del abono', value: `${abono.origenNombre} a ${abono.destinoNombre}` },
+          { label: 'Abono', value: 'No se descontó ningún viaje' },
+          { label: 'Qué hacer', value: 'Pedí al pasajero que muestre el abono de este tramo' }],
+      };
+  }
+}
+
+/** A tipo or abono result this app does not know: the server may have answered, but nothing can be confirmed. */
+export function describeUnknownResult(chosen: ChosenService): ResultView {
+  return {
+    tone: 'warning', glyph: '?', title: 'Resultado desconocido',
+    message: 'El servidor respondió algo que esta versión de la app no entiende, así que no se confirmó. Actualizá la app o consultá al administrador.',
+    rows: [...chosenRows(chosen), { label: 'Estado', value: 'Sin confirmar' }],
+  };
+}
+
+/** Single entry for any answer of the API: ticket (unchanged), abono or unknown. */
+export function describeValidation(result: ValidationInput, chosen: ChosenService, formatInstant: InstantFormatter): ResultView {
+  switch (result.tipo) {
+    case 'ticket': return describeResult(result, chosen, formatInstant);
+    case 'abono': return describeAbonoResult(result.abono, chosen);
+    case 'desconocido': return describeUnknownResult(chosen);
+  }
 }

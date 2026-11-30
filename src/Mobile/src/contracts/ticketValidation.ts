@@ -8,6 +8,8 @@ export interface ValidarTicketRequestDto {
   qrOpaco: string;
   /** The service (tramo) the collector chose; ids come from GET /api/ubicacion/cobrador/servicios. */
   servicioId: string;
+  /** UUID generated once per scan and reused on every retry of that scan; the API returns the stored answer for a repeat (L18). */
+  idValidacion: string;
 }
 
 export interface TicketValidadoDto {
@@ -23,12 +25,45 @@ export interface TicketValidadoDto {
 }
 
 export interface ResultadoValidacionTicketDto {
+  /** Always «ticket» here; a legacy answer without `tipo` is read as a ticket. */
+  tipo: 'ticket';
   resultado: ResultadoValidacion;
   /** Absent in the API only for codigoInexistente; normalised to null. */
   ticket: TicketValidadoDto | null;
   /** valido: when it was consumed; yaUtilizado: first use; UTC with trailing Z. Normalised to null when absent. */
   usadoUtc: string | null;
 }
+
+/** The six outcomes of an abono scan (abono.resultado). */
+export type ResultadoValidacionAbono = 'valido' | 'sinSaldo' | 'vencido' | 'noVigente' | 'suspendido' | 'tramoIncorrecto';
+
+export interface AbonoValidadoDto {
+  resultado: ResultadoValidacionAbono;
+  abonoId: string;
+  orden: number;
+  /** Stop pair of the abono; it works in both directions. */
+  origenNombre: string;
+  destinoNombre: string;
+  iniciales: number;
+  /** With «valido» it already discounts this scan («17 de 20»). */
+  saldo: number;
+  /** Calendar month as local dates «yyyy-MM-dd». */
+  vigenteDesde: string;
+  vigenteHasta: string;
+}
+
+export interface ResultadoValidacionAbonoDto {
+  tipo: 'abono';
+  abono: AbonoValidadoDto;
+}
+
+/** A `tipo` or `abono.resultado` this app does not know: nothing is confirmed. */
+export interface ResultadoValidacionDesconocidoDto {
+  tipo: 'desconocido';
+}
+
+/** What the collector's screen receives, discriminated by `tipo`. */
+export type ResultadoValidacionDto = ResultadoValidacionTicketDto | ResultadoValidacionAbonoDto | ResultadoValidacionDesconocidoDto;
 
 export type TicketValidationFailure = 'unauthenticated' | 'forbidden' | 'invalid' | 'network' | 'server'
   | 'configuration' | 'invalidResponse' | 'cancelled';
