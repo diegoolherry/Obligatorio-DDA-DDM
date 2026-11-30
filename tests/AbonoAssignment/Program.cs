@@ -495,6 +495,42 @@ await Caso("opciones-mes", async () =>
     Verificar(enEnero.Abonos.Count == 1 && enEnero.Mes == "2027-01", "L9: asignar el directo en enero, donde sí tiene servicios");
 });
 
+// ---------- MVP-006 L22: el escenario demo del reinicio local tiene servicios hasta el 2026-12-31 ----------
+await Caso("escenario-demo-diciembre", async () =>
+{
+    var semilla = new DateTime(2026, 12, 1);
+    var fin = new DateOnly(2026, 12, 31);
+    var escenario = API_Berruti.Data.EscenarioOperativoDemo.ConstruirRango(semilla, fin);
+    var dias = escenario.Servicios.Select(s => s.Salida.Date).Distinct().Order().ToList();
+    Verificar(dias.Count == 31 && dias[0] == semilla && dias[^1] == new DateTime(2026, 12, 31) && escenario.Servicios.Count == 62,
+        "L22: el escenario demo genera los 2 servicios de cada día del 2026-12-01 al 2026-12-31 (62)");
+    Verificar(escenario.Servicios.All(s => DateOnly.FromDateTime(s.Salida) <= fin && DateOnly.FromDateTime(s.Llegada) <= fin),
+        "L22: ningún servicio demo sale ni llega después del 2026-12-31");
+    Verificar(escenario.Paradas.Count == 3 && escenario.Tramos.Count == 2 && escenario.Tarifas.Count == 2 &&
+        escenario.Servicios.All(s => escenario.Tramos.Any(t => t.Id == s.TramoId)),
+        "L22: las paradas, los tramos y las tarifas se siembran una sola vez y todos los servicios los referencian");
+    Verificar(escenario.Servicios.Select(s => s.Id).Distinct().Count() == 62 && escenario.Salidas.Select(s => s.Id).Distinct().Count() == 31 &&
+        escenario.Salidas.Select(s => s.Id).Order().SequenceEqual(Enumerable.Range(1, 31).Select(n => $"SA-{n}").Order()),
+        "L22: cada día tiene su salida SA-n única y los servicios con salida la referencian");
+    var conSalida = escenario.Servicios.Where(s => s.SalidaId is not null).ToList();
+    Verificar(conSalida.Count == 31 && conSalida.All(s => escenario.Salidas.Single(x => x.Id == s.SalidaId).Fecha == DateOnly.FromDateTime(s.Salida)) &&
+        escenario.AsientosSalida.Count == 31 * 46 && escenario.ParadasSalida.Count == 31 * 2 &&
+        escenario.AsientosSalida.GroupBy(a => a.SalidaId).All(g => g.Count() == 46),
+        "L22: 46 asientos y 2 paradas por salida, y cada servicio con salida la tiene el mismo día");
+    Verificar(escenario.Tarifas.All(t => t.VigenteDesde <= semilla && t.VigenteHasta >= fin.ToDateTime(TimeOnly.MinValue)),
+        "L22: las tarifas rigen durante todo el rango sembrado");
+    // Una semilla posterior al fin no recorta el comportamiento de un solo día.
+    var unico = API_Berruti.Data.EscenarioOperativoDemo.ConstruirRango(new DateTime(2027, 2, 3), fin);
+    Verificar(unico.Servicios.Count == 2 && unico.Salidas.Count == 1, "L22: una semilla posterior al 2026-12-31 siembra solo ese día, como antes");
+
+    var busqueda = new EscenarioBusqueda(escenario);
+    var servicio = new AbonosService(NuevoRepo(), new ItinerariosService(busqueda), new RelojPrueba(ahora), parametros);
+    var diciembre = await servicio.ListarOpcionesAsync(escenario.Paradas[0].Id, escenario.Paradas[2].Id, "2026-12");
+    Verificar(diciembre.Count == 1 && diciembre[0].Tramos.Count == 2, "L22: con el escenario demo hay una opción Ombúes→Colonia (un transbordo) para 2026-12");
+    var enero = await Capturar(() => servicio.ListarOpcionesAsync(escenario.Paradas[0].Id, escenario.Paradas[2].Id, "2027-01"));
+    Verificar(enero is KeyNotFoundException, "L22: no hay opciones para 2027-01 (L12 sigue vigente: mes sin servicios → 404)");
+});
+
 // ---------- F4b: suspender / reactivar con el conjunto reemplazado entre la lectura y la escritura ----------
 await Caso("suspension-concurrente", async () =>
 {
@@ -1119,4 +1155,17 @@ sealed class FakeAbonosRepository : IAbonosRepository
             return Task.FromResult(true);
         }
     }
+}
+
+// Repositorio de búsqueda que sirve los servicios y tarifas de un escenario demo ya construido.
+sealed class EscenarioBusqueda(API_Berruti.Data.EscenarioOperativo escenario) : IBusquedaItinerariosRepository
+{
+    public Task<List<Parada>> ListarParadasAsync() => Task.FromResult(escenario.Paradas.ToList());
+    public Task<List<Tramo>> ListarTramosAsync() => Task.FromResult(escenario.Tramos.ToList());
+    public Task<List<Servicio>> ListarServiciosAsync(DateTime desde, DateTime hasta) =>
+        Task.FromResult(escenario.Servicios.Where(s => s.Salida >= desde && s.Salida < hasta).ToList());
+    public Task<List<Tarifa>> ListarTarifasVigentesAsync(DateTime dia) =>
+        Task.FromResult(escenario.Tarifas.Where(t => t.VigenteDesde <= dia && t.VigenteHasta >= dia).ToList());
+    public Task<List<Tarifa>> ListarTarifasDelPeriodoAsync(DateTime desde, DateTime hasta) =>
+        Task.FromResult(escenario.Tarifas.Where(t => t.VigenteDesde <= hasta && t.VigenteHasta >= desde).ToList());
 }

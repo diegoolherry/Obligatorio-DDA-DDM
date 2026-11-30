@@ -16,17 +16,47 @@ public sealed record EscenarioOperativo(
 
 public static class EscenarioOperativoDemo
 {
-    public static EscenarioOperativo Construir(DateTime fecha)
+    // Último día con servicios demo (hora de Uruguay): el reinicio local cubre hasta el fin de diciembre de 2026 (MVP-006 L22).
+    public static readonly DateOnly UltimoDiaDemo = new(2026, 12, 31);
+
+    public static EscenarioOperativo Construir(DateTime fecha) => ConstruirRango(fecha, DateOnly.FromDateTime(fecha));
+
+    // Un día de servicios por cada fecha de [desde, hasta]; si hasta es anterior a desde, solo el día de desde.
+    // Paradas, tramos y tarifas (vigentes un año desde el primer día) se crean una sola vez; cada día lleva su salida SA-n.
+    public static EscenarioOperativo ConstruirRango(DateTime desde, DateOnly hasta)
     {
-        var dia = fecha.Date;
+        var dia = desde.Date;
         var ombues = new Parada { Nombre = "Ombúes" };
         var radial = new Parada { Nombre = "Radial de Conchillas" };
         var colonia = new Parada { Nombre = "Colonia" };
 
         var ombuesRadial = new Tramo { OrigenId = ombues.Id, DestinoId = radial.Id };
         var radialColonia = new Tramo { OrigenId = radial.Id, DestinoId = colonia.Id };
-        var salida = new Salida { Id = "SA-1", Fecha = DateOnly.FromDateTime(dia) };
+        var dias = Enumerable.Range(0, Math.Max(0, hasta.DayNumber - DateOnly.FromDateTime(dia).DayNumber) + 1)
+            .Select(n => CrearDia(dia.AddDays(n), n + 1, ombuesRadial, radialColonia, radial, colonia))
+            .ToList();
 
+        var tarifas = new[]
+        {
+            new Tarifa { TramoId = ombuesRadial.Id, Importe = 100.00m, VigenteDesde = dia, VigenteHasta = dia.AddYears(1) },
+            new Tarifa { TramoId = radialColonia.Id, Importe = 250.00m, VigenteDesde = dia, VigenteHasta = dia.AddYears(1) },
+        };
+
+        return new EscenarioOperativo([ombues, radial, colonia], [ombuesRadial, radialColonia],
+            dias.SelectMany(d => d.Servicios).ToList(), tarifas)
+        {
+            Salidas = dias.Select(d => d.Salida).ToList(),
+            ParadasSalida = dias.SelectMany(d => d.ParadasSalida).ToList(),
+            AsientosSalida = dias.SelectMany(d => d.AsientosSalida).ToList()
+        };
+    }
+
+    private sealed record DiaDemo(Servicio[] Servicios, Salida Salida, ParadaSalida[] ParadasSalida, AsientoSalida[] AsientosSalida);
+
+    // Servicios, salida, paradas e inventario de asientos de un día; es la generación diaria que reutiliza todo el rango.
+    private static DiaDemo CrearDia(DateTime dia, int numeroSalida, Tramo ombuesRadial, Tramo radialColonia, Parada radial, Parada colonia)
+    {
+        var salida = new Salida { Id = $"SA-{numeroSalida}", Fecha = DateOnly.FromDateTime(dia) };
         var servicios = new[]
         {
             new Servicio
@@ -41,24 +71,13 @@ public static class EscenarioOperativoDemo
                 OrdenEmbarque = 1, OrdenDesembarque = 2
             },
         };
-
-        var tarifas = new[]
-        {
-            new Tarifa { TramoId = ombuesRadial.Id, Importe = 100.00m, VigenteDesde = dia, VigenteHasta = dia.AddYears(1) },
-            new Tarifa { TramoId = radialColonia.Id, Importe = 250.00m, VigenteDesde = dia, VigenteHasta = dia.AddYears(1) },
-        };
-
-        return new EscenarioOperativo([ombues, radial, colonia], [ombuesRadial, radialColonia], servicios, tarifas)
-        {
-            Salidas = [salida],
-            ParadasSalida =
+        return new DiaDemo(servicios, salida,
             [
                 new ParadaSalida { SalidaId = salida.Id, Orden = 1, ParadaId = radial.Id },
                 new ParadaSalida { SalidaId = salida.Id, Orden = 2, ParadaId = colonia.Id }
             ],
-            AsientosSalida = Enumerable.Range(1, 46)
+            Enumerable.Range(1, 46)
                 .Select(numeroAsiento => new AsientoSalida { SalidaId = salida.Id, NumeroAsiento = numeroAsiento })
-                .ToArray()
-        };
+                .ToArray());
     }
 }

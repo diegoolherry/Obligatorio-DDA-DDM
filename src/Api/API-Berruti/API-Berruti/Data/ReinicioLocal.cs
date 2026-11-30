@@ -41,8 +41,12 @@ public static class ReinicioLocal
 
         if (!sembrar) return 0;
 
+        // Los servicios demo van desde mañana (respecto del día del reinicio) hasta el 31/12/2026, un día por salida SA-n
+        // (MVP-006 L22); las tarifas cubren desde mañana por un año. El contador SA- queda en la última salida sembrada.
+        var fecha = DateTime.Today.AddDays(1);
+        var escenario = EscenarioOperativoDemo.ConstruirRango(fecha, EscenarioOperativoDemo.UltimoDiaDemo);
         contexto.Contadores.AddRange(new ContadorEntidad { Prefijo = "US-" }, new ContadorEntidad { Prefijo = "RO-" },
-            new ContadorEntidad { Prefijo = "SA-", Ultimo = 1 });
+            new ContadorEntidad { Prefijo = "SA-", Ultimo = escenario.Salidas.Count });
         await contexto.SaveChangesAsync();
         contexto.ChangeTracker.Clear();
 
@@ -58,9 +62,6 @@ public static class ReinicioLocal
             Console.WriteLine($"Reinicio local: cuenta {correo} ({rolIngreso}).");
         }
 
-        // La fecha del servicio es mañana respecto del día del reinicio; las tarifas la cubren por un año.
-        var fecha = DateTime.Today.AddDays(1);
-        var escenario = EscenarioOperativoDemo.Construir(fecha);
         contexto.Paradas.AddRange(escenario.Paradas);
         contexto.Tramos.AddRange(escenario.Tramos);
         contexto.Salidas.AddRange(escenario.Salidas);
@@ -80,7 +81,7 @@ public static class ReinicioLocal
         contexto.Abonos.AddRange(abonosDemo);
         await contexto.SaveChangesAsync();
         Console.WriteLine($"Reinicio local: abonos demo del pasajero ({abonosDemo.Count} abonos de 20 unidades, mes {conjuntoDemo.VigenteDesde:yyyy-MM}).");
-        Console.WriteLine($"Reinicio local: escenario operativo {fecha:yyyy-MM-dd} ({escenario.Paradas.Count} paradas, {escenario.Tramos.Count} tramos, {escenario.Salidas.Count} salidas, {escenario.AsientosSalida.Count} asientos de salida, {escenario.Servicios.Count} servicios, {escenario.Tarifas.Count} tarifas, {cobradores.Count * escenario.Servicios.Count} asignaciones de cobrador).");
+        Console.WriteLine($"Reinicio local: escenario operativo {fecha:yyyy-MM-dd} a {EscenarioOperativoDemo.UltimoDiaDemo:yyyy-MM-dd} ({escenario.Paradas.Count} paradas, {escenario.Tramos.Count} tramos, {escenario.Salidas.Count} salidas, {escenario.AsientosSalida.Count} asientos de salida, {escenario.Servicios.Count} servicios, {escenario.Tarifas.Count} tarifas, {cobradores.Count * escenario.Servicios.Count} asignaciones de cobrador).");
         // FIN-001: catálogo transcripto del horario publicado. Reutiliza las paradas del escenario por nombre.
         var catalogo = HorariosPublicados.Construir(HorariosPublicados.LeerRecurso(), escenario.Paradas);
         contexto.Paradas.AddRange(catalogo.ParadasNuevas);
