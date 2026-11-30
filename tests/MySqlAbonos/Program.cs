@@ -250,6 +250,7 @@ static async Task ValidacionAsync(Fixture f)
         "after the suspension commits every scan is rejected and the balance no longer changes");
 
     await IdempotenciaAsync(f);
+    await IdempotenciaTicketAsync(f);
 }
 
 // ---------- MVP-006 L18: idValidacion contra MySQL real ----------
@@ -316,6 +317,51 @@ static async Task IdempotenciaAsync(Fixture f)
     await f.EscanearAsync(sinId.Abonos[0].QrOpaco, f.ServicioP1P2);
     Verificar((await f.LeerAbonoAsync(sinId.Abonos[0].QrOpaco)).Saldo == 1 && await f.ContarAsync("SELECT COUNT(*) FROM validacion_procesada") == filasAntes,
         "scans without idValidacion keep discounting one unit each and store no idempotency row");
+}
+
+// ---------- MVP-006 L18/L19: idValidacion sobre TICKETS contra MySQL real (READ COMMITTED + transacción compartida) ----------
+static async Task IdempotenciaTicketAsync(Fixture f)
+{
+    static string Cuerpo(ResultadoValidacionTicketDto r) => System.Text.Json.JsonSerializer.Serialize(r);
+
+    // (a) N solicitudes simultáneas con el mismo idValidacion sobre un ticket: un solo consumo y todas las respuestas iguales.
+    for (var ronda = 1; ronda <= 3; ronda++)
+    {
+        var qr = await f.SembrarTicketAsync(await f.NuevoPasajeroAsync(), f.ServicioP1P2);
+        var id = Guid.NewGuid().ToString("D");
+        var respuestas = await Simultaneos(8, () => f.EscanearAsync(qr, f.ServicioP1P2, idValidacion: id));
+        Verificar(respuestas.All(r => r.Tipo == TipoCodigoValidado.Ticket && r.Resultado == ResultadoValidacion.Valido && r.UsadoUtc is not null),
+            $"ticket round {ronda}: eight concurrent scans with the same idValidacion all report válido");
+        Verificar(respuestas.Select(Cuerpo).Distinct().Count() == 1, $"ticket round {ronda}: all eight responses are identical");
+        var uso = await f.LeerTicketAsync(qr);
+        Verificar(uso.UsadoUtc is not null && uso.ValidadoPor == f.CobradorId && await f.ContarAsync("SELECT COUNT(*) FROM ticket WHERE qr_opaco = @q AND usado_utc IS NOT NULL", ("@q", qr)) == 1,
+            $"ticket round {ronda}: the ticket was consumed exactly once by the collector");
+        Verificar(await f.ContarAsync("SELECT COUNT(*) FROM validacion_procesada WHERE id_validacion = @i", ("@i", id)) == 1,
+            $"ticket round {ronda}: exactly one idempotency row was stored");
+        // (c) repetición con la misma clave tras terminar: la respuesta guardada, aunque el ticket ya esté usado.
+        var despues = await f.EscanearAsync(qr, f.ServicioP1P2, idValidacion: id.ToUpperInvariant());
+        Verificar(despues.Resultado == ResultadoValidacion.Valido && Cuerpo(despues) == Cuerpo(respuestas[0]) && (await f.LeerTicketAsync(qr)).UsadoUtc == uso.UsadoUtc,
+            $"ticket round {ronda}: a later retry with the same id returns the stored válido and changes nothing");
+        var sinClave = await f.EscanearAsync(qr, f.ServicioP1P2);
+        Verificar(sinClave.Resultado == ResultadoValidacion.YaUtilizado, $"ticket round {ronda}: a scan without idValidacion after the consumption is yaUtilizado");
+    }
+
+    // (b) ids distintos simultáneos sobre un ticket: exactamente un válido y el resto yaUtilizado.
+    for (var ronda = 1; ronda <= 3; ronda++)
+    {
+        var qr = await f.SembrarTicketAsync(await f.NuevoPasajeroAsync(), f.ServicioP1P2);
+        var ids = Enumerable.Range(0, 8).Select(_ => Guid.NewGuid().ToString("D")).ToArray();
+        var siguiente = -1;
+        var respuestas = await Simultaneos(8, () => f.EscanearAsync(qr, f.ServicioP1P2, idValidacion: ids[Interlocked.Increment(ref siguiente)]));
+        Verificar(respuestas.Count(r => r.Resultado == ResultadoValidacion.Valido) == 1 && respuestas.Count(r => r.Resultado == ResultadoValidacion.YaUtilizado) == 7,
+            $"ticket distinct ids round {ronda}: eight concurrent scans -> exactly one válido and seven yaUtilizado");
+        var uso = await f.LeerTicketAsync(qr);
+        Verificar(uso.UsadoUtc is not null && respuestas.Where(r => r.Resultado == ResultadoValidacion.YaUtilizado).All(r => r.UsadoUtc is not null),
+            $"ticket distinct ids round {ronda}: the ticket is used once and every yaUtilizado reports the first use");
+        var guardadas = 0L;
+        foreach (var id in ids) guardadas += await f.ContarAsync("SELECT COUNT(*) FROM validacion_procesada WHERE id_validacion = @i AND cobrador_id = @c", ("@i", id), ("@c", f.CobradorId));
+        Verificar(guardadas == 8, $"ticket distinct ids round {ronda}: each of the eight scans stored its own idempotency row");
+    }
 }
 
 // ---------- F-B: caminos reales de AbonosRepository ----------
@@ -571,6 +617,48 @@ sealed class Fixture
         await using var contexto = Crear(Conexion);
         var fila = await contexto.Abonos.AsNoTracking().Where(a => a.QrOpaco == qr).Select(a => new { a.Saldo, a.Iniciales }).SingleAsync();
         return (fila.Saldo, fila.Iniciales);
+    }
+
+    public async Task<(DateTime? UsadoUtc, string? ValidadoPor)> LeerTicketAsync(string qr)
+    {
+        await using var contexto = Crear(Conexion);
+        var fila = await contexto.Set<Ticket>().AsNoTracking().Where(t => t.QrOpaco == qr).Select(t => new { t.UsadoUtc, t.ValidadoPorUsuarioId }).SingleAsync();
+        return (fila.UsadoUtc, fila.ValidadoPorUsuarioId);
+    }
+
+    // Siembra intento → tramo → pago aprobado → compra → compra_servicio → ticket (un tramo, del servicio indicado, hoy en Uruguay).
+    public async Task<string> SembrarTicketAsync(PasajeroPrueba pasajero, string servicioId)
+    {
+        await using var contexto = Crear(Conexion);
+        var contadores = new ContadoresRepository(contexto, new Correlativo());
+        var ahora = DateTime.UtcNow;
+        ahora = new DateTime(ahora.Ticks - ahora.Ticks % 10, DateTimeKind.Utc);
+        var salida = TimeZoneInfo.ConvertTimeFromUtc(ahora, Zona).Date.AddHours(23);
+        await using var transaccion = await contexto.Database.BeginTransactionAsync();
+        var intentoId = await contadores.IncrementarAsync("IC-");
+        var pagoId = await contadores.IncrementarAsync("PG-");
+        var compraId = await contadores.IncrementarAsync("CO-");
+        var csId = await contadores.IncrementarAsync("CS-");
+        var ticketId = await contadores.IncrementarAsync("TI-");
+        contexto.IntentosCompra.Add(new IntentoCompra { Id = intentoId, UsuarioId = pasajero.Id, CreadoUtc = ahora.AddMinutes(-5), HoldVenceUtc = ahora.AddMinutes(10) });
+        contexto.TramosIntentoCompra.Add(new TramoIntentoCompra
+        {
+            IntentoId = intentoId, Orden = 1, ServicioId = servicioId, TramoId = "tramo-1", OrigenId = P1, OrigenNombre = "Abonos A",
+            DestinoId = P2, DestinoNombre = "Abonos B", Salida = salida, Llegada = salida.AddHours(1), Importe = 100m, PoliticaAsiento = PoliticaAsiento.SinAsiento
+        });
+        contexto.Set<Pago>().Add(new Pago
+        {
+            Id = pagoId, IntentoId = intentoId, ImporteEsperado = 100m, ImportePagado = 100m, Moneda = "UYU", Estado = EstadoPago.Aprobado,
+            ClaveCreacion = Guid.NewGuid(), OrdenProveedorId = $"TEST-{Guid.NewGuid():N}", CreadoUtc = ahora.AddMinutes(-4), ActualizadoUtc = ahora.AddMinutes(-3)
+        });
+        contexto.Set<TramoPago>().Add(new TramoPago { PagoId = pagoId, IntentoId = intentoId, Orden = 1, Importe = 100m });
+        contexto.Set<Compra>().Add(new Compra { Id = compraId, IntentoId = intentoId, PagoId = pagoId, ImporteTotal = 100m, ConfirmadoUtc = ahora.AddMinutes(-2) });
+        contexto.Set<CompraServicio>().Add(new CompraServicio { Id = csId, CompraId = compraId, IntentoId = intentoId, PagoId = pagoId, Orden = 1, Importe = 100m });
+        var qr = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        contexto.Set<Ticket>().Add(new Ticket { Id = ticketId, CompraServicioId = csId, QrOpaco = qr, EmitidoUtc = ahora.AddMinutes(-2) });
+        await contexto.SaveChangesAsync();
+        await transaccion.CommitAsync();
+        return qr;
     }
 
     public async Task<long> ContarAsync(string sql, params (string Nombre, object Valor)[] parametros)
