@@ -22,7 +22,7 @@ High-risk units for later slices: atomic one-unit discount without negative bala
 | T2b API: collector validation of abono QRs in the existing ticket validation endpoint (API tells ticket from abono), atomic one-unit discount on the current tramo only, rejections sin saldo/agotado, vencido, suspendido, otro tramo without changes, never negative, concurrency tests (in-process + MySQL harness like MySqlTicketValidation) | S4, S5, S6 | gentle-ai-worker ×2; verify mx2gtpj0 PASS; AbonoValidation 86/86, TicketValidation 73/73 (unchanged vs f2e539f), AbonoAssignment 212/212; real MySQL MySqlAbonos --run exit 0, «MySQL abono checks passed» (L16) | 0fcbb3c, 440b33a, fd06a00 |
 | T3 Web (Blazor): admin assign/renew and passenger «Mis abonos» with QR | S2, S3, S6 | pending | — |
 | T5 Demo seed: services through 31/12/2026 in the local reset so abonos can be assigned or renewed into December (L22) | S2b, S6 | gentle-ai-worker; RED 218/221 → GREEN AbonoAssignment 221/221, RouteCatalog 201/201, PurchaseHolds 83/83; +1590 rows per reset; seed starts tomorrow (current month has no services after a reset) | see L23 |
-| T6 Location lists: today's services, else the next day with services (L25), for passenger and collector lists | S6 | pending (item 3: shared existing endpoints) | — |
+| T6 Location lists: today's services, else the next day with services (L25), for passenger and collector lists | S6 | gentle-ai-worker; RED 27/35 → GREEN Geolocation 35/35; AbonoValidation 128/128, TicketValidation 73/73, AbonoAssignment 221/221; real API check in L26 | see L26 |
 | T4 Mobile: passenger «Mis abonos» with QR; collector validates abonos in «Validar» | S3–S6 | pending | — |
 
 ## Log
