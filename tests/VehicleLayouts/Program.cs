@@ -8,6 +8,7 @@ var failures = new List<string>();
 var checkCount = 0;
 void Check(bool ok, string name) { checkCount++; if (!ok) failures.Add(name); }
 bool Throws<T>(Action accion) where T : Exception { try { accion(); return false; } catch (T) { return true; } }
+T? Capturar<T>(Action accion) where T : Exception { try { accion(); return null; } catch (T e) { return e; } }
 
 try
 {
@@ -97,6 +98,23 @@ try
     Check(Throws<ConfiguracionAsientosException>(() => InventarioSalida.CrearAsientos(s3, v46)), "vehículo distinto del asignado: incompatible");
     Check(Throws<ConfiguracionAsientosException>(() => InventarioSalida.CrearAsientos(new Salida { Id = "SA-14", Fecha = s1.Fecha, VehiculoId = "VE-30" }, new Vehiculo { Id = "VE-30", Nombre = "x", CantidadAsientos = 30 })),
         "vehículo con configuración desconocida: error explícito");
+
+    // Vehicle reassignment (S4): accepted only when every sold or held seat exists in the new plan.
+    var v22 = vehiculos.Single(v => v.CantidadAsientos == 22);
+    var de46 = Enumerable.Range(1, 46).ToList();
+    var achica = ReasignacionVehiculo.Planificar("SA-20", de46, [3, 28], v28);
+    Check(achica.Agregar.Count == 0 && achica.Quitar.SequenceEqual(Enumerable.Range(29, 18)), "46 → 28 con asientos 3 y 28 usados: quita 29..46");
+    var agranda = ReasignacionVehiculo.Planificar("SA-20", Enumerable.Range(1, 28).ToList(), [1], v46);
+    Check(agranda.Quitar.Count == 0 && agranda.Agregar.SequenceEqual(Enumerable.Range(29, 18)), "28 → 46: agrega 29..46 y conserva los números");
+    var igual = ReasignacionVehiculo.Planificar("SA-20", de46, [46], v46);
+    Check(igual.Agregar.Count == 0 && igual.Quitar.Count == 0, "mismo vehículo: no cambia el inventario");
+    var sinPlano = ReasignacionVehiculo.Planificar("SA-20", [], [], v22);
+    Check(sinPlano.Quitar.Count == 0 && sinPlano.Agregar.SequenceEqual(Enumerable.Range(1, 22)), "salida sin asientos: recibe el plano completo del vehículo");
+    var rechazo = Capturar<VehiculoIncompatibleException>(() => ReasignacionVehiculo.Planificar("SA-20", de46, [5, 30, 23], v22));
+    Check(rechazo is not null && rechazo.Message.Contains("SA-20") && rechazo.Message.Contains("23, 30") && !rechazo.Message.Contains(" 5"),
+        "46 → 22 con asientos 23 y 30 usados: rechazo que nombra la salida y solo los asientos fuera del plano");
+    Check(Throws<ConfiguracionAsientosException>(() => ReasignacionVehiculo.Planificar("SA-20", de46, [], new Vehiculo { Id = "VE-30", Nombre = "x", CantidadAsientos = 30 })),
+        "reasignar a una configuración desconocida no inventa un plano");
 }
 catch (Exception e)
 {

@@ -10,17 +10,25 @@ High-risk: migration (item 1) → independent verification.
 - **S3 Sin plano inventado.** Backlog criterion: «Configuración ausente o incompatible no ofrece un plano inventado; cambios de vehículo fuerzan revalidación y la política de reasignación se acuerda antes de implementarla.»
 - **S4 Política de reasignación (acordada).** Diego, 2026-12-03, eligió «Permitir solo si entran todos (recomendado)»: «El cambio se acepta si cada asiento vendido o retenido existe en el plano nuevo; si no, se rechaza con 409. Los números se conservan porque la numeración por fila es la misma.»
 - **S5 Mapa ruta→vehículo.** Approved in FIN-017 S4 («Sí, esta propuesta»): Nueva Palmira–Colonia and Polancos variants 46; Carmelo–Mercedes 42; short routes (Ombúes/Conchillas–Radial, Carmelo–Nueva Palmira, Nueva Palmira–Agraciada) 28; demo Radial→Colonia 46.
+- **S7 Retenciones vencidas.** Diego, 2026-12-03, eligió «Bloquear el cambio (recomendado)»: «Ese asiento cuenta como «usado» y se devuelve 409, así no se borra historial.» Any `hold_asiento` row of the salida (active or expired) and every sold ticket seat counts as used.
+- **S8 Web admin.** Diego, 2026-12-03, eligió «API + Web admin (recomendado)»: «En Administración operativa, junto a cada servicio, se ve el vehículo de la salida, con un selector para cambiarlo y el mensaje si se rechaza.» Context (Diego): «un usuario no puede cambiar el obmnibus, o eso seria para admin» → only the Administrador role.
+- **S9 API contract (parent design, all under `[Authorize(Roles = "Administrador")]`, controller `Controllers/Operational/SalidasController.cs`, route `api/administracion/salidas`).**
+  - `GET api/administracion/salidas/vehiculos` → 200 `VehiculoDto[]` `{ id, nombre, cantidadAsientos }` ordered by cantidadAsientos.
+  - `GET api/administracion/salidas?fecha=yyyy-MM-dd` → 200 `SalidaVehiculoDto[]` `{ salidaId, fecha, vehiculoId (nullable), cantidadAsientos (nullable) }` for salidas of that date ordered by id; bad/missing fecha → 400 «La fecha debe tener el formato yyyy-MM-dd.».
+  - `PUT api/administracion/salidas/{salidaId}/vehiculo` body `CambioVehiculoDto { vehiculoId }` (required) → 200 `SalidaVehiculoDto`; unknown salida → 404; unknown vehiculoId → 400 «El vehículo {id} no existe.»; `VehiculoIncompatibleException` → 409 with its message; `DbUpdateException` (lock timeout) → 409 «No se pudo guardar porque otra operación está usando el mismo dato. Volvé a intentarlo.».
+  - PUT runs in one `ReadCommitted` transaction that first locks the salida row with `SELECT fecha FROM salida WHERE salida_id = @salidaId FOR UPDATE` (same lock purchase and confirmation take), then reads used seats (sold: `OcupacionAsientosCompra.TicketsConfirmados(...)` where `SalidaId == salidaId && NumeroAsiento.HasValue`, no interval filter; held: every `HoldsAsiento` row with that `SalidaId`), calls `ReasignacionVehiculo.Planificar`, adds/removes `AsientoSalida` rows, sets `Salida.VehiculoId` and sets `Capacidad` of the salida's `Servicio` rows with `PoliticaAsiento.AsignacionAutomatica`, saves and commits. Same vehicle → no changes, 200.
 - **S6 Sin afirmar flota real.** Backlog description: «sin afirmar planos oficiales ni asignaciones de línea regular.»
 
 ## Tasks
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 Backlog FIN-002 in_progress, feature doc, final-scope policy | S4 | inline | |
-| T2 Port layouts, Vehiculo, route map, InventarioSalida + tests/VehicleLayouts | S1, S3, S5, S6 | inline | |
-| T3 Vehiculo table, vehiculo_id on ruta/salida, demo salidas use their vehicle; migration + SQL regenerated on main | S2, S5 | inline, verify (item 1) | |
-| T4 Vehicle reassignment of a salida with revalidation (API + tests) | S3, S4 | inline | |
-| T5 Web: show vehicle/plan of a salida and change it (admin) | S2, S4 | inline | |
+| T1 Backlog FIN-002 in_progress, feature doc, final-scope policy | S4 | inline | c2ab7f3 |
+| T2 Port layouts, Vehiculo, route map, InventarioSalida + tests/VehicleLayouts | S1, S3, S5, S6 | inline | c182bd6 |
+| T3 Vehiculo table, vehiculo_id on ruta/salida, demo salidas use their vehicle; migration + SQL regenerated on main | S2, S5 | inline, verify (item 1) | 39842f6, 64448ca |
+| T4a Pure reassignment rule `ReasignacionVehiculo` + VehicleLayouts checks | S3, S4, S7 | inline | (next commit) |
+| T4 Vehicle reassignment endpoints (controller/service/repository, DI, tests) | S3, S4, S7, S9 | worker (context backstop), verify (item 4) | |
+| T5 Web: vehicle of each salida + selector in Administración operativa | S8, S9 | worker (context backstop) | |
 | T6 Docs (api.md, data-model, final-scope), manual walkthrough | S1-S6 | inline | |
 
 ## Log
@@ -28,3 +36,6 @@ High-risk: migration (item 1) → independent verification.
 - **L1** (2026-12-03, Diego): «arrancamos con FIN-002 de @docs/tasks.json , antes deberias de hacer git pull en main»
 - **L2** (2026-12-03, Diego): reassignment policy «Permitir solo si entran todos (recomendado)»; on prior work asked «y que pasa con FIN-017?», then chose «PR propio reusando los commits (recomendado)».
 - **L3** `git pull` on main: already up to date at ca18a43.
+- **L4** T3 independent verify (mx878gee-3-zqoe): migration generated, additive, SQL byte-identical, no pending model changes; S2 and S5 PASS. Defect: RouteCatalog stopped compiling (HorariosPublicados referenced EscenarioOperativoDemo) → fixed in 64448ca, RouteCatalog 201/201, VehicleLayouts 83/83. Pre-existing on main (not this branch): tests/OperationalAdministration does not compile (AbonosService/TicketsService need ParametrosUbicacion). Open reading to confirm: NP-CAR-P/CAR-NP-P Polancos variants get 28 as short routes.
+- **L5** (2026-12-03, Diego): expired holds on a seat to remove → «Bloquear el cambio (recomendado)». Web scope question answered with «para pero un usuario no puede cambiar el obmnibus, o eso seria para admin, aca me perdi» (pending clarification).
+- **L6** (2026-12-03, Diego): after the explanation that only the admin changes the vehicle, chose «API + Web admin (recomendado)». T4a RED observed (ReasignacionVehiculo missing), GREEN VehicleLayouts 89/89.
