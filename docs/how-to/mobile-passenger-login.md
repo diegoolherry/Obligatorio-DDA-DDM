@@ -43,7 +43,7 @@ La barra de pestañas está abajo y muestra solo las pestañas del rol de la ses
 | Sesión | Pestañas |
 |---|---|
 | Sin sesión o administrador | Buscar viaje, Ingreso |
-| Pasajero | Buscar viaje, Ingreso, Tickets, Ubicación del servicio |
+| Pasajero | Buscar viaje, Ingreso, Tickets, Abonos, Ubicación del servicio |
 | Cobrador | Ingreso, Validar, Compartir ubicación |
 
 Cada sesión trae un único `rol` y muestra sus pestañas. Si la pestaña abierta deja de corresponder (por ejemplo, al cerrar la sesión), la app vuelve a Ingreso. Ocultar una pestaña no es un control de acceso: la API sigue autorizando cada solicitud y cada pantalla avisa si el rol no corresponde.

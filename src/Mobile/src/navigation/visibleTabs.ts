@@ -1,15 +1,15 @@
 import type { RolIngreso } from '../contracts/authentication';
 
 /** Route file names in src/app, in tab bar order. */
-export type TabRoute = 'index' | 'ingreso' | 'tickets' | 'validar' | 'compartir' | 'ubicacion';
+export type TabRoute = 'index' | 'ingreso' | 'tickets' | 'abonos' | 'validar' | 'compartir' | 'ubicacion';
 
-const TAB_ORDER: readonly TabRoute[] = ['index', 'ingreso', 'tickets', 'validar', 'compartir', 'ubicacion'];
+const TAB_ORDER: readonly TabRoute[] = ['index', 'ingreso', 'tickets', 'abonos', 'validar', 'compartir', 'ubicacion'];
 
 /** Shown without a session and to a role that does not use Mobile (the administrator works in Web). */
 const PUBLIC_TABS: readonly TabRoute[] = ['index', 'ingreso'];
 
 const TABS_BY_ROLE: Record<RolIngreso, readonly TabRoute[]> = {
-  pasajero: ['index', 'ingreso', 'tickets', 'ubicacion'],
+  pasajero: ['index', 'ingreso', 'tickets', 'abonos', 'ubicacion'],
   // Ubicación del servicio is passenger only in the API (GET /api/ubicacion/servicios), so the collector does not get it.
   cobrador: ['ingreso', 'validar', 'compartir'],
   administrador: PUBLIC_TABS,

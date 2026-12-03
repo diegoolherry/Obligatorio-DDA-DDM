@@ -19,6 +19,7 @@ export default function RootLayout() {
               <Tabs.Screen name="index" options={{ title: 'Buscar viaje' }} />
               <Tabs.Screen name="ingreso" options={{ title: 'Ingreso' }} />
               <Tabs.Screen name="tickets" options={{ title: 'Tickets' }} />
+              <Tabs.Screen name="abonos" options={{ title: 'Abonos' }} />
               {/* Mounted with the app so a validation in flight is not lost while the tab is hidden. */}
               <Tabs.Screen name="validar" options={{ title: 'Validar', lazy: false }} />
               {/* Mounted with the app and never unmounted, so the collector keeps sharing from any tab (foreground only). */}

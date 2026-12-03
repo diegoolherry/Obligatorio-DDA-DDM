@@ -23,14 +23,31 @@ const messageText: Record<ResultTone, string> = {
   warning: 'text-center text-lg text-warning-800',
 };
 
+const highlightText: Record<ResultTone, string> = {
+  success: 'text-5xl font-extrabold text-success-700',
+  error: 'text-5xl font-extrabold text-error-700',
+  warning: 'text-5xl font-extrabold text-warning-800',
+};
+const captionText: Record<ResultTone, string> = {
+  success: 'text-base font-semibold text-success-700',
+  error: 'text-base font-semibold text-error-700',
+  warning: 'text-base font-semibold text-warning-800',
+};
+
 /** Result of a scan: icon + title + message + data rows. The words carry the meaning, not only the color. */
 export function ValidationResultCard({ view }: { view: ResultView }) {
   return (
     <View className="gap-4">
-      <View className={box[view.tone]} accessibilityLiveRegion="assertive" accessible accessibilityLabel={`${view.title}. ${view.message}`}>
+      <View className={box[view.tone]} accessibilityLiveRegion="assertive" accessible accessibilityLabel={`${view.title}. ${view.message}${view.highlight ? ` ${view.highlight.value} ${view.highlight.caption}.` : ''}`}>
         <Text className={glyphText[view.tone]} accessibilityElementsHidden importantForAccessibility="no">{view.glyph}</Text>
         <Text accessibilityRole="header" className={titleText[view.tone]}>{view.title}</Text>
         <Text className={messageText[view.tone]}>{view.message}</Text>
+        {view.highlight && (
+          <View className="items-center">
+            <Text className={highlightText[view.tone]}>{view.highlight.value}</Text>
+            <Text className={captionText[view.tone]}>{view.highlight.caption}</Text>
+          </View>
+        )}
       </View>
       <View className="gap-3 rounded-xl border border-border-200 bg-surface-0 p-4">
         {view.rows.map(row => (

@@ -10,7 +10,7 @@ import { TicketValidationFlow } from '../../services/TicketValidation/TicketVali
 import type { CameraPermissionInfo } from '../../services/TicketValidation/TicketValidationFlow';
 import type { ITicketValidationService } from '../../services/TicketValidation/ITicketValidationService';
 import {
-  canRetryFailure, describeResult, describeUnconfirmed,
+  canRetryFailure, describeUnconfirmed, describeValidation,
 } from '../../services/TicketValidation/ticketValidationFormat';
 import type { ChosenService } from '../../services/TicketValidation/ticketValidationFormat';
 import { Banner } from '../ui/Banner';
@@ -111,7 +111,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
   if (!allowed) {
     return (
       <View className="gap-3 p-4">
-        <Text accessibilityRole="header" className="text-2xl font-bold text-ink-900">Validar ticket</Text>
+        <Text accessibilityRole="header" className="text-2xl font-bold text-ink-900">Validar ticket o abono</Text>
         <Banner kind="warning">
           {!authenticated ? 'Ingresá como cobrador en la pestaña «Ingreso» para validar tickets.'
             : 'Esta pantalla es solo para cuentas de cobrador.'}
@@ -129,7 +129,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
       {state.kind === 'selecting' && (
         <>
           <View>
-            <Text accessibilityRole="header" className="text-3xl font-bold text-ink-900">Validar ticket</Text>
+            <Text accessibilityRole="header" className="text-3xl font-bold text-ink-900">Validar ticket o abono</Text>
             <Text className="text-base text-ink-500">Elegí el tramo del servicio actual.</Text>
           </View>
           {services.status === 'loading' && (
@@ -147,7 +147,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
           {services.status === 'ready' && (
             <>
               <ServiceChooser services={services.services} selectedId={state.servicioId} onSelect={id => flow.selectService(id)} />
-              <Text className="text-base text-ink-500">Solo se aceptan tickets de este tramo.</Text>
+              <Text className="text-base text-ink-500">Solo se aceptan tickets y abonos de este tramo.</Text>
               <Button label="Escanear" disabled={state.servicioId === undefined}
                 onPress={() => { void withPermission(readPermission, info => flow.requestScan(info)); }} />
             </>
@@ -159,7 +159,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
         <View className="rounded-xl border border-border-200 bg-surface-0 p-3" accessible
           accessibilityLabel={`Tramo: ${chosen.origen} a ${chosen.destino}`}>
           <Text className="text-lg font-bold text-ink-900">{chosen.origen} a {chosen.destino}</Text>
-          <Text className="text-base text-ink-500">Solo se aceptan tickets de este tramo.</Text>
+          <Text className="text-base text-ink-500">Solo se aceptan tickets y abonos de este tramo.</Text>
         </View>
       )}
 
@@ -199,7 +199,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
               />
             )}
           </View>
-          <Text className="text-center text-lg font-semibold text-ink-900" accessibilityLiveRegion="polite">Apuntá al código QR del ticket</Text>
+          <Text className="text-center text-lg font-semibold text-ink-900" accessibilityLiveRegion="polite">Apuntá al código QR del ticket o abono</Text>
           <Button label="Cancelar" variant="secondary" onPress={() => flow.cancel()} />
         </View>
       )}
@@ -214,7 +214,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
 
       {state.kind === 'result' && (
         <>
-          <ValidationResultCard view={describeResult(state.result, chosen, formatUruguayDateTime)} />
+          <ValidationResultCard view={describeValidation(state.result, chosen, formatUruguayDateTime)} />
           <Button label="Escanear otro" onPress={() => flow.scanAnother()} />
           <Button label="Cambiar tramo" variant="secondary" onPress={() => flow.backToSelection()} />
         </>

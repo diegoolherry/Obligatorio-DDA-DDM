@@ -1,6 +1,6 @@
 import type { ITicketValidationService } from './ITicketValidationService';
 import type {
-  ResultadoValidacion, ResultadoValidacionTicketDto, TicketValidadoDto, TicketValidationFailure, TicketValidationResult,
+  AbonoValidadoDto, ResultadoValidacion, ResultadoValidacionAbono, ResultadoValidacionDto, ResultadoValidacionTicketDto, TicketValidadoDto, TicketValidationFailure, TicketValidationResult,
 } from '../../contracts/ticketValidation';
 import type { AuthorizedRequest, AuthorizedResult } from '../../contracts/session';
 
@@ -21,6 +21,7 @@ const messages: Record<TicketValidationFailure, string> = {
 };
 
 const results: readonly ResultadoValidacion[] = ['valido', 'yaUtilizado', 'vencido', 'tramoIncorrecto', 'codigoInexistente'];
+const abonoResults: readonly ResultadoValidacionAbono[] = ['valido', 'sinSaldo', 'vencido', 'noVigente', 'suspendido', 'tramoIncorrecto'];
 
 function fail<T>(failure: TicketValidationFailure, status?: number): TicketValidationResult<T> {
   return status === undefined ? { ok: false, failure, message: messages[failure] }
@@ -42,8 +43,7 @@ function toTicket(value: unknown): TicketValidadoDto | undefined {
   };
 }
 
-function toValidation(value: unknown): ResultadoValidacionTicketDto | undefined {
-  if (!record(value)) return undefined;
+function toTicketValidation(value: Record<string, unknown>): ResultadoValidacionTicketDto | undefined {
   const resultado = results.find(item => item === value.resultado);
   if (resultado === undefined) return undefined;
   const used = value.usadoUtc;
@@ -53,7 +53,42 @@ function toValidation(value: unknown): ResultadoValidacionTicketDto | undefined 
   if (ticket === undefined) return undefined;
   // Only an unknown code may come without a ticket; a ticket-less success is never trusted.
   if (ticket === null && resultado !== 'codigoInexistente') return undefined;
-  return { resultado, ticket, usadoUtc: used ?? null };
+  return { tipo: 'ticket', resultado, ticket, usadoUtc: used ?? null };
+}
+
+function whole(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value);
+}
+function day(value: unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+/** A known abono result must carry all its data; saldo is never negative nor above iniciales. */
+function toAbono(value: Record<string, unknown>, resultado: ResultadoValidacionAbono): AbonoValidadoDto | undefined {
+  if (!text(value.abonoId) || !whole(value.orden) || !text(value.origenNombre) || !text(value.destinoNombre)
+    || !whole(value.iniciales) || !whole(value.saldo) || value.saldo < 0 || value.saldo > value.iniciales
+    || !day(value.vigenteDesde) || !day(value.vigenteHasta)) return undefined;
+  return {
+    resultado, abonoId: value.abonoId, orden: value.orden, origenNombre: value.origenNombre, destinoNombre: value.destinoNombre,
+    iniciales: value.iniciales, saldo: value.saldo, vigenteDesde: value.vigenteDesde, vigenteHasta: value.vigenteHasta,
+  };
+}
+
+/**
+ * Reads `tipo` first. A missing or «ticket» tipo takes the unchanged ticket path; «abono» reads abono.resultado;
+ * a tipo or abono result this app does not know becomes «desconocido» (nothing is confirmed) instead of failing.
+ */
+function toValidation(value: unknown): ResultadoValidacionDto | undefined {
+  if (!record(value)) return undefined;
+  const tipo = value.tipo;
+  if (tipo === undefined || tipo === null || tipo === 'ticket') return toTicketValidation(value);
+  if (tipo !== 'abono') return typeof tipo === 'string' ? { tipo: 'desconocido' } : undefined;
+  const raw = value.abono;
+  if (!record(raw) || !text(raw.resultado)) return undefined;
+  const resultado = abonoResults.find(item => item === raw.resultado);
+  if (resultado === undefined) return { tipo: 'desconocido' };
+  const abono = toAbono(raw, resultado);
+  return abono === undefined ? undefined : { tipo: 'abono', abono };
 }
 
 export class TicketValidationService implements ITicketValidationService {
@@ -63,10 +98,10 @@ export class TicketValidationService implements ITicketValidationService {
     this.session = session;
   }
 
-  async validate(qrOpaco: string, servicioId: string): Promise<TicketValidationResult<ResultadoValidacionTicketDto>> {
-    if (!qrOpaco || !servicioId) return fail('invalid');
+  async validate(qrOpaco: string, servicioId: string, idValidacion: string): Promise<TicketValidationResult<ResultadoValidacionDto>> {
+    if (!qrOpaco || !servicioId || !idValidacion) return fail('invalid');
     const result = await this.session.authorizedRequest({
-      method: 'POST', path: '/api/validaciones-ticket', body: { qrOpaco, servicioId },
+      method: 'POST', path: '/api/validaciones-ticket', body: { qrOpaco, servicioId, idValidacion },
     });
     switch (result.outcome) {
       case 'unauthenticated': return fail('unauthenticated', result.status);

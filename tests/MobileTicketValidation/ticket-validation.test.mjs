@@ -18,6 +18,7 @@ const ticket = {
   ticketId: 'TI-01', servicioId: 'SV-01', tramoId: 'TR-01', origenNombre: 'Ombúes de Lavalle', destinoNombre: 'Radial',
   salida: '2026-11-13T07:00:00', llegada: '2026-11-13T07:40:00',
 };
+const ID = '3f2b8c1e-7a4d-4e0b-9c55-0d1f6a2b7e91';
 const answer = (status, body) => ({ outcome: 'response', status, ...(body === undefined ? {} : { body }) });
 
 /** Fake session: records the authorized requests and answers with scripted results. */
@@ -36,14 +37,14 @@ function serviceFixture(...results) {
 
 test('validate posts qrOpaco and servicioId to the exact route through the session', async () => {
   const { service, requests } = serviceFixture(answer(200, { resultado: 'valido', ticket, usadoUtc: '2026-11-13T10:02:00Z' }));
-  const result = await service.validate('qr-abc', 'SV-01');
-  assert.deepEqual(result, { ok: true, data: { resultado: 'valido', ticket, usadoUtc: '2026-11-13T10:02:00Z' } });
-  assert.deepEqual(requests, [{ method: 'POST', path: '/api/validaciones-ticket', body: { qrOpaco: 'qr-abc', servicioId: 'SV-01' } }]);
+  const result = await service.validate('qr-abc', 'SV-01', ID);
+  assert.deepEqual(result, { ok: true, data: { tipo: 'ticket', resultado: 'valido', ticket, usadoUtc: '2026-11-13T10:02:00Z' } });
+  assert.deepEqual(requests, [{ method: 'POST', path: '/api/validaciones-ticket', body: { qrOpaco: 'qr-abc', servicioId: 'SV-01', idValidacion: ID } }]);
 });
 
 test('the QR content is sent unchanged (case and symbols are significant)', async () => {
   const { service, requests } = serviceFixture(answer(200, { resultado: 'codigoInexistente' }));
-  await service.validate('AbC-dEf_123', 'SV-01');
+  await service.validate('AbC-dEf_123', 'SV-01', ID);
   assert.equal(requests[0].body.qrOpaco, 'AbC-dEf_123');
 });
 
@@ -56,7 +57,7 @@ test('maps the five business results, all answered with 200', async () => {
     answer(200, { resultado: 'codigoInexistente' }),
   );
   const results = [];
-  for (let i = 0; i < 5; i++) results.push(await service.validate('qr', 'SV-01'));
+  for (let i = 0; i < 5; i++) results.push(await service.validate('qr', 'SV-01', ID));
   assert.deepEqual(results.map(r => r.ok && r.data.resultado), ['valido', 'yaUtilizado', 'vencido', 'tramoIncorrecto', 'codigoInexistente']);
   assert.equal(results[0].data.usadoUtc, '2026-11-13T10:02:00Z');
   assert.equal(results[1].data.usadoUtc, '2026-11-13T09:58:00Z');
@@ -84,7 +85,7 @@ test('network, server, auth and invalid-response failures never produce ok', asy
   ];
   for (const [scripted, failure] of cases) {
     const { service } = serviceFixture(scripted);
-    const result = await service.validate('qr', 'SV-01');
+    const result = await service.validate('qr', 'SV-01', ID);
     assert.equal(result.ok, false, failure);
     assert.equal(result.failure, failure);
     assert.ok(result.message.length > 0);
@@ -100,7 +101,7 @@ test('a 200 with an unknown result or a malformed body is not trusted as success
   ];
   for (const body of bodies) {
     const { service } = serviceFixture(answer(200, body));
-    const result = await service.validate('qr', 'SV-01');
+    const result = await service.validate('qr', 'SV-01', ID);
     assert.equal(result.ok, false, JSON.stringify(body));
     assert.equal(result.failure, 'invalidResponse');
   }
@@ -109,10 +110,12 @@ test('a 200 with an unknown result or a malformed body is not trusted as success
 test('an empty code or service fails locally without a request', async () => {
   const { service, requests } = serviceFixture();
   for (const [code, id] of [['', 'SV-01'], ['qr', '']]) {
-    const result = await service.validate(code, id);
+    const result = await service.validate(code, id, ID);
     assert.equal(result.ok, false);
     assert.equal(result.failure, 'invalid');
   }
+  const noId = await service.validate('qr', 'SV-01', '');
+  assert.equal(noId.failure, 'invalid'); // a scan without its idValidacion is never sent
   assert.equal(requests.length, 0);
 });
 
@@ -127,8 +130,8 @@ const validResult = { resultado: 'valido', ticket, usadoUtc: '2026-11-13T10:02:0
 function pendingService() {
   const calls = [];
   const service = {
-    validate(qr, id) {
-      return new Promise(resolve => calls.push({ qr, id, resolve }));
+    validate(qr, id, vid) {
+      return new Promise(resolve => calls.push({ qr, id, vid, resolve }));
     },
   };
   return { service, calls };
@@ -293,7 +296,7 @@ test('shortDateTime keeps day/month and hour:minute of the Uruguay formatted ins
 
 test('403 (service not assigned) is a clear non-success message, never a result', async () => {
   const { service } = serviceFixture(answer(403));
-  const result = await service.validate('qr', 'SV-09');
+  const result = await service.validate('qr', 'SV-09', ID);
   assert.equal(result.ok, false);
   assert.equal(result.failure, 'forbidden');
   assert.equal(result.status, 403);
@@ -378,4 +381,214 @@ test('the screen reads QR only, with the agreed camera API and no success on its
   assert.ok(screenSource.indexOf("state.kind === 'scanning' &&") >= 0
     && screenSource.indexOf("state.kind === 'scanning' &&") < screenSource.indexOf('<CameraView'));
   assert.equal((screenSource.match(/<CameraView/g) ?? []).length, 1);
+});
+
+// ---- Abonos (MVP-006, T4) ---------------------------------------------------------------------
+
+const abono = {
+  resultado: 'valido', abonoId: 'AB-01', orden: 1, origenNombre: 'Ombúes de Lavalle', destinoNombre: 'Radial',
+  iniciales: 20, saldo: 17, vigenteDesde: '2026-11-01', vigenteHasta: '2026-11-30',
+};
+const abonoBody = (resultado, extra = {}) => ({ tipo: 'abono', resultado: null, ticket: null, usadoUtc: null, abono: { ...abono, resultado, ...extra } });
+const chosenService = { origen: 'Ombúes de Lavalle', destino: 'Radial', salida: '2026-11-13T07:00:00' };
+const abonoView = (resultado, extra) => format.describeValidation({ tipo: 'abono', abono: { ...abono, resultado, ...extra } }, chosenService, formatUruguayDateTime);
+
+test('every abono result is parsed from abono.resultado, with the remaining saldo and iniciales', async () => {
+  const names = ['valido', 'sinSaldo', 'vencido', 'noVigente', 'suspendido', 'tramoIncorrecto'];
+  const { service } = serviceFixture(...names.map(name => answer(200, abonoBody(name, name === 'sinSaldo' ? { saldo: 0 } : {}))));
+  for (const name of names) {
+    const result = await service.validate('qr-abono', 'SV-01', ID);
+    assert.equal(result.ok, true, name);
+    assert.equal(result.data.tipo, 'abono');
+    assert.equal(result.data.abono.resultado, name);
+    assert.equal(result.data.abono.iniciales, 20);
+    assert.equal(result.data.abono.saldo, name === 'sinSaldo' ? 0 : 17);
+    assert.equal(result.data.abono.vigenteDesde, '2026-11-01');
+    assert.equal('ticket' in result.data, false); // the ticket fields of an abono answer are never read
+  }
+});
+
+test('an explicit tipo ticket and a legacy answer without tipo both take the ticket path', async () => {
+  const { service } = serviceFixture(
+    answer(200, { tipo: 'ticket', resultado: 'codigoInexistente', ticket: null, usadoUtc: null, abono: null }),
+    answer(200, { resultado: 'yaUtilizado', ticket, usadoUtc: '2026-11-13T09:58:00Z' }),
+  );
+  const unknownCode = await service.validate('qr', 'SV-01', ID);
+  assert.deepEqual(unknownCode, { ok: true, data: { tipo: 'ticket', resultado: 'codigoInexistente', ticket: null, usadoUtc: null } });
+  const legacy = await service.validate('qr', 'SV-01', ID);
+  assert.equal(legacy.data.tipo, 'ticket');
+  assert.equal(legacy.data.resultado, 'yaUtilizado');
+});
+
+test('unknown abono results or tipo values never crash: they parse as «desconocido», not as a result', async () => {
+  const { service } = serviceFixture(
+    answer(200, abonoBody('caducadoRaro')),
+    answer(200, { tipo: 'abono', resultado: null, ticket: null, usadoUtc: null, abono: { resultado: 'nuevoEstado' } }),
+    answer(200, { tipo: 'pase', resultado: null }),
+  );
+  for (let i = 0; i < 3; i++) {
+    const result = await service.validate('qr', 'SV-01', ID);
+    assert.deepEqual(result, { ok: true, data: { tipo: 'desconocido' } }, String(i));
+  }
+});
+
+test('a malformed abono answer is not trusted: invalidResponse, never a success', async () => {
+  const bodies = [
+    { tipo: 'abono', resultado: null, abono: null },
+    { tipo: 'abono', resultado: null },
+    abonoBody('valido', { abonoId: undefined }),
+    abonoBody('valido', { saldo: '17' }),
+    abonoBody('valido', { saldo: -1 }),
+    abonoBody('valido', { saldo: 21 }), // never more than iniciales
+    abonoBody('valido', { iniciales: 1.5 }),
+    abonoBody('valido', { vigenteDesde: 'noviembre' }),
+    abonoBody('sinSaldo', { origenNombre: '' }),
+    { tipo: 'ticket', resultado: null, ticket: null }, // a ticket answer must carry its resultado
+    { tipo: 'ticket', resultado: 'valido', ticket: null },
+  ];
+  for (const body of bodies) {
+    const { service } = serviceFixture(answer(200, body));
+    const result = await service.validate('qr', 'SV-01', ID);
+    assert.equal(result.ok, false, JSON.stringify(body));
+    assert.equal(result.failure, 'invalidResponse');
+  }
+});
+
+test('the idValidacion helper makes UUID v4 strings that differ on every call', async () => {
+  const { module: { newIdValidacion } } = await load('services/TicketValidation/TicketValidationFlow.ts');
+  const ids = new Set(Array.from({ length: 50 }, () => newIdValidacion()));
+  assert.equal(ids.size, 50);
+  for (const id of ids) assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+/** Flow with a predictable id generator: id-1, id-2, … */
+function flowWithIds(service) {
+  let n = 0;
+  return new TicketValidationFlow(service, () => `id-${++n}`);
+}
+
+test('«Reintentar» reuses the idValidacion of that scan on every retry (L14 F1: no second discount)', async () => {
+  const { service, calls } = pendingService();
+  const flow = flowWithIds(service);
+  flow.selectService('SV-01');
+  flow.requestScan(granted);
+  flow.codeScanned('qr-abono');
+  calls[0].resolve({ ok: false, failure: 'network', message: 'sin conexión' });
+  await settle();
+  flow.retry();
+  calls[1].resolve({ ok: false, failure: 'server', message: 'caído' });
+  await settle();
+  flow.retry();
+  calls[2].resolve({ ok: true, data: validResult });
+  await settle();
+  assert.deepEqual(calls.map(call => call.vid), ['id-1', 'id-1', 'id-1']);
+  assert.deepEqual(calls.map(call => call.qr), ['qr-abono', 'qr-abono', 'qr-abono']);
+  assert.equal(flow.state.kind, 'result');
+});
+
+test('a new scan gets a new idValidacion, even for the same code and after a failed scan', async () => {
+  const { service, calls } = pendingService();
+  const flow = flowWithIds(service);
+  flow.selectService('SV-01');
+  flow.requestScan(granted);
+  flow.codeScanned('qr-abono');
+  calls[0].resolve({ ok: false, failure: 'network', message: 'x' });
+  await settle();
+  flow.scanAnother(); // gives up on the first scan
+  flow.codeScanned('qr-abono'); // same code, but a different scan
+  calls[1].resolve({ ok: true, data: validResult });
+  await settle();
+  flow.scanAnother();
+  flow.codeScanned('qr-abono');
+  assert.deepEqual(calls.map(call => call.vid), ['id-1', 'id-2', 'id-3']);
+});
+
+test('duplicate barcode frames of one scan do not spend extra ids or requests', async () => {
+  const { service, calls } = pendingService();
+  const flow = flowWithIds(service);
+  flow.selectService('SV-01');
+  flow.requestScan(granted);
+  flow.codeScanned('qr');
+  flow.codeScanned('qr');
+  assert.equal(calls.length, 1);
+  calls[0].resolve({ ok: true, data: validResult });
+  await settle();
+  flow.scanAnother();
+  flow.codeScanned('qr-2');
+  assert.deepEqual(calls.map(call => call.vid), ['id-1', 'id-2']);
+});
+
+test('the default flow generates its own idValidacion and the service receives it', () => {
+  const { service, calls } = pendingService();
+  const flow = new TicketValidationFlow(service);
+  flow.selectService('SV-01');
+  flow.requestScan(granted);
+  flow.codeScanned('qr');
+  assert.match(calls[0].vid, /^[0-9a-f-]{36}$/);
+});
+
+test('abono results: each has its own title; only valido is a success and shows «17 de 20»', () => {
+  const names = ['valido', 'sinSaldo', 'vencido', 'noVigente', 'suspendido', 'tramoIncorrecto'];
+  const views = names.map(name => abonoView(name, name === 'sinSaldo' ? { saldo: 0 } : {}));
+  assert.deepEqual(views.map(view => view.title), [
+    'Abono válido', 'Sin saldo', 'Abono vencido', 'Todavía no vigente', 'Abono suspendido', 'Tramo incorrecto',
+  ]);
+  assert.deepEqual(views.map(view => view.tone), ['success', 'error', 'error', 'error', 'error', 'error']);
+  assert.deepEqual(views[0].highlight, { value: '17 de 20', caption: 'viajes restantes' });
+  assert.match(views[0].message, /Se descontó 1 viaje/);
+  assert.deepEqual(views[1].highlight, { value: '0 de 20', caption: 'viajes restantes' });
+  for (const view of views.slice(2)) assert.equal(view.highlight, undefined);
+  for (const view of views.slice(1)) assert.doesNotMatch(JSON.stringify(view), /Puede viajar|Confirmado/);
+  for (const view of views) assert.ok(view.glyph.length > 0);
+});
+
+test('abono result rows follow M36–M40: tramo actual, abono and vigencia in month words', () => {
+  const valido = abonoView('valido');
+  assert.deepEqual(valido.rows, [
+    { label: 'Tramo actual', value: 'Ombúes de Lavalle a Radial' },
+    { label: 'Abono', value: 'Ombúes de Lavalle – Radial (ida y vuelta)' },
+    { label: 'Vigencia', value: 'Noviembre 2026' },
+  ]);
+  assert.deepEqual(abonoView('sinSaldo', { saldo: 0 }).rows[1], { label: 'Abono', value: 'Ombúes de Lavalle – Radial' });
+  const wrong = abonoView('tramoIncorrecto', { origenNombre: 'Radial', destinoNombre: 'Colonia' });
+  assert.deepEqual(wrong.rows.slice(0, 2), [
+    { label: 'Tramo actual', value: 'Ombúes de Lavalle a Radial' }, { label: 'Tramo del abono', value: 'Radial a Colonia' },
+  ]);
+  assert.ok(wrong.rows.some(row => row.label === 'Abono' && /No se descontó ningún viaje/.test(row.value)));
+  assert.ok(wrong.rows.some(row => /muestre el abono de este tramo/.test(row.value)));
+  const expired = abonoView('vencido', { saldo: 3, vigenteDesde: '2026-10-01', vigenteHasta: '2026-10-31' });
+  assert.deepEqual(expired.rows.find(row => row.label === 'Vigencia'), { label: 'Vigencia', value: 'Octubre 2026 (terminó el 31/10)' });
+  assert.deepEqual(expired.rows.at(-1), { label: 'Saldo', value: 'No se modificó' });
+  assert.deepEqual(abonoView('suspendido').rows.at(-1), { label: 'Saldo', value: 'No se modificó' });
+});
+
+test('noVigente says «Todavía no vigente» and shows vigenteDesde; nothing was discounted', () => {
+  const view = abonoView('noVigente', { vigenteDesde: '2026-12-01', vigenteHasta: '2026-12-31' });
+  assert.equal(view.title, 'Todavía no vigente');
+  assert.deepEqual(view.rows.find(row => row.label === 'Vigente desde'), { label: 'Vigente desde', value: '01/12/2026' });
+  assert.deepEqual(view.rows.find(row => row.label === 'Vigencia'), { label: 'Vigencia', value: 'Diciembre 2026' });
+  assert.deepEqual(view.rows.at(-1), { label: 'Saldo', value: 'No se modificó' });
+  assert.match(view.message, /todavía no comenzó/);
+});
+
+test('an unknown result is a warning that says nothing was confirmed, with no success wording', () => {
+  const view = format.describeValidation({ tipo: 'desconocido' }, chosenService, formatUruguayDateTime);
+  assert.equal(view.tone, 'warning');
+  assert.equal(view.title, 'Resultado desconocido');
+  assert.match(view.message, /no se confirmó/i);
+  assert.deepEqual(view.rows.at(-1), { label: 'Estado', value: 'Sin confirmar' });
+  assert.doesNotMatch(JSON.stringify(view), /válido|Puede viajar|descontó/);
+});
+
+test('describeValidation keeps the ticket presentation unchanged for tipo ticket', () => {
+  const data = { tipo: 'ticket', resultado: 'valido', ticket, usadoUtc: '2026-11-13T10:02:00Z' };
+  const view = format.describeValidation(data, chosenService, formatUruguayDateTime);
+  assert.deepEqual(view, format.describeResult(data, chosenService, formatUruguayDateTime));
+  assert.equal(view.title, 'Ticket válido');
+});
+
+test('the screen renders any answer through describeValidation', () => {
+  assert.match(screenSource, /describeValidation\(state\.result, chosen, formatUruguayDateTime\)/);
+  assert.doesNotMatch(screenSource, /describeResult\(/);
+  assert.match(screenSource, /<ValidationResultCard view=\{/);
 });
