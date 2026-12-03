@@ -10,4 +10,6 @@ public class RutaCatalogo
     public string Nombre { get; set; } = string.Empty;
     // FIN-008: eliminar desde la administración es una baja lógica; los Servicios ya generados se conservan.
     public bool Activo { get; set; } = true;
+    // FIN-002: vehículo con el que se opera la ruta (mapa aprobado en FIN-017 S4); nulo en rutas sin asignar.
+    public string? VehiculoId { get; set; }
 }
