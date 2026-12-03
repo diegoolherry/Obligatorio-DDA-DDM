@@ -175,7 +175,7 @@ public static class VehiculosPorRuta
     };
 
     // La salida demo Radial → Colonia (FIN-017 S4) usa un vehículo de 46 asientos.
-    public const int AsientosDemoRadialColonia = 46;
+    public const int AsientosDemoRadialColonia = EscenarioOperativoDemo.AsientosVehiculoDemo;
 
     // Errores del mapa frente a las rutas de la transcripción: rutas sin vehículo, rutas inexistentes o configuraciones no soportadas.
     public static List<string> Validar(ArchivoHorarios archivo)

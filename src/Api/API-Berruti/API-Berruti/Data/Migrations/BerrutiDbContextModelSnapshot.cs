@@ -354,6 +354,11 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnType("varchar(100)")
                         .HasColumnName("nombre");
 
+                    b.Property<string>("VehiculoId")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("vehiculo_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BloqueId");
@@ -361,6 +366,8 @@ namespace API_Berruti.Data.Migrations
                     b.HasIndex("Clave")
                         .IsUnique()
                         .HasDatabaseName("ux_ruta_clave");
+
+                    b.HasIndex("VehiculoId");
 
                     b.ToTable("ruta", (string)null);
                 });
@@ -1032,7 +1039,14 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("fecha");
 
+                    b.Property<string>("VehiculoId")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("vehiculo_id");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("VehiculoId");
 
                     b.ToTable("salida", null, t =>
                         {
@@ -1417,6 +1431,57 @@ namespace API_Berruti.Data.Migrations
                     b.ToTable("validacion_procesada", (string)null);
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Operational.Vehiculo", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("vehiculo_id");
+
+                    b.Property<int>("CantidadAsientos")
+                        .HasColumnType("int")
+                        .HasColumnName("cantidad_asientos");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("nombre");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("vehiculo", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_vehiculo_asientos", "cantidad_asientos IN (22, 28, 42, 46)");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = "VE-22",
+                            CantidadAsientos = 22,
+                            Nombre = "Vehículo académico de 22 asientos"
+                        },
+                        new
+                        {
+                            Id = "VE-28",
+                            CantidadAsientos = 28,
+                            Nombre = "Vehículo académico de 28 asientos"
+                        },
+                        new
+                        {
+                            Id = "VE-42",
+                            CantidadAsientos = 42,
+                            Nombre = "Vehículo académico de 42 asientos"
+                        },
+                        new
+                        {
+                            Id = "VE-46",
+                            CantidadAsientos = 46,
+                            Nombre = "Vehículo académico de 46 asientos"
+                        });
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Authentication.UsuarioRol", b =>
                 {
                     b.HasOne("API_Berruti.Models.Authentication.Rol", null)
@@ -1473,6 +1538,12 @@ namespace API_Berruti.Data.Migrations
                         .HasForeignKey("BloqueId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("API_Berruti.Models.Operational.Vehiculo", null)
+                        .WithMany()
+                        .HasForeignKey("VehiculoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_ruta_vehiculo");
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Catalogo.SalidaCatalogo", b =>
@@ -1671,6 +1742,15 @@ namespace API_Berruti.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_parada_salida_salida");
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Operational.Salida", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Operational.Vehiculo", null)
+                        .WithMany()
+                        .HasForeignKey("VehiculoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_salida_vehiculo");
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Operational.Servicio", b =>

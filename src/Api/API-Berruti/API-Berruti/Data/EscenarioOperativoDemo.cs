@@ -1,4 +1,5 @@
 using API_Berruti.Models.Operational;
+using API_Berruti.Services.Vehiculos;
 
 namespace API_Berruti.Data;
 
@@ -18,6 +19,9 @@ public static class EscenarioOperativoDemo
 {
     // Último día con servicios demo (hora de Uruguay): el reinicio local cubre hasta el fin de diciembre de 2026 (MVP-006 L22).
     public static readonly DateOnly UltimoDiaDemo = new(2026, 12, 31);
+
+    // FIN-002 (mapa aprobado en FIN-017 S4): la salida demo Radial → Colonia usa el vehículo académico de 46 asientos.
+    public const int AsientosVehiculoDemo = 46;
 
     public static EscenarioOperativo Construir(DateTime fecha) => ConstruirRango(fecha, DateOnly.FromDateTime(fecha));
 
@@ -56,7 +60,9 @@ public static class EscenarioOperativoDemo
     // Servicios, salida, paradas e inventario de asientos de un día; es la generación diaria que reutiliza todo el rango.
     private static DiaDemo CrearDia(DateTime dia, int numeroSalida, Tramo ombuesRadial, Tramo radialColonia, Parada radial, Parada colonia)
     {
-        var salida = new Salida { Id = $"SA-{numeroSalida}", Fecha = DateOnly.FromDateTime(dia) };
+        // FIN-002: el vehículo asignado a la salida determina su capacidad y su inventario de asientos.
+        var vehiculo = Vehiculo.Academicos.Single(v => v.CantidadAsientos == AsientosVehiculoDemo);
+        var salida = new Salida { Id = $"SA-{numeroSalida}", Fecha = DateOnly.FromDateTime(dia), VehiculoId = vehiculo.Id };
         var servicios = new[]
         {
             new Servicio
@@ -67,7 +73,7 @@ public static class EscenarioOperativoDemo
             new Servicio
             {
                 TramoId = radialColonia.Id, Salida = dia.AddHours(8).AddMinutes(45), Llegada = dia.AddHours(10),
-                Capacidad = 46, PoliticaAsiento = PoliticaAsiento.AsignacionAutomatica, SalidaId = salida.Id,
+                Capacidad = vehiculo.CantidadAsientos, PoliticaAsiento = PoliticaAsiento.AsignacionAutomatica, SalidaId = salida.Id,
                 OrdenEmbarque = 1, OrdenDesembarque = 2
             },
         };
@@ -76,8 +82,6 @@ public static class EscenarioOperativoDemo
                 new ParadaSalida { SalidaId = salida.Id, Orden = 1, ParadaId = radial.Id },
                 new ParadaSalida { SalidaId = salida.Id, Orden = 2, ParadaId = colonia.Id }
             ],
-            Enumerable.Range(1, 46)
-                .Select(numeroAsiento => new AsientoSalida { SalidaId = salida.Id, NumeroAsiento = numeroAsiento })
-                .ToArray());
+            InventarioSalida.CrearAsientos(salida, vehiculo).ToArray());
     }
 }
