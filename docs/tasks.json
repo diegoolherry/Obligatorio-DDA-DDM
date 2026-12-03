@@ -1370,7 +1370,7 @@
     {
       "id": "FIN-022",
       "name": "Asistente de IA para pasajeros sobre horarios y viajes",
-      "description": "Devolución del profesor sobre la Web Blazor (2026-12-03). Apuntes del equipo: «-Mapa-Asistente de IA -Alta paradas (colocarlas mediante mapa) -Mostrar las compras en el blazor». Punto «Asistente de IA». Decisión del equipo (2026-12-03): «la 1 es el objetivo principal, pero el 2 me gusta pero ese lo vemos luego, lo principal es el 1», donde 1 es ayudar al pasajero con horarios y viajes y 2 es ayudar al administrador con estadísticas. Esta tarea cubre solo al pasajero; la variante para el administrador queda para una tarea futura, después de MVP-007. El proveedor de IA y el manejo de su clave se deciden con el equipo antes de implementar.",
+      "description": "Devolución del profesor sobre la Web Blazor (2026-12-03). Apuntes del equipo: «-Mapa-Asistente de IA -Alta paradas (colocarlas mediante mapa) -Mostrar las compras en el blazor». Punto «Asistente de IA». Decisión del equipo (2026-12-03): «la 1 es el objetivo principal, pero el 2 me gusta pero ese lo vemos luego, lo principal es el 1», donde 1 es ayudar al pasajero con horarios y viajes y 2 es ayudar al administrador con estadísticas; la variante para el administrador queda para una tarea futura, después de MVP-007. Se sigue el patrón de la clase DDA_Chatbot_Equipments_OpenRouter.pptx (Blazor → Controller → ChatService → Repository/EF y OpenRouterService). Decisiones del equipo (2026-12-03): proveedor OpenRouter con el modelo openrouter/free; clave en IConfiguration como Mercado Pago («IConfiguration como Mercado Pago (user-secrets/env)»); historial en MySQL como en la presentación («si en la precentacion aparece asi si»); la API arma el mensaje system con paradas y salidas de hoy y mañana del catálogo para que el asistente responda con datos del sistema («la uno me parece mejor»). Detalle y desvíos respecto de la clase: .agents/skills/ctc-dda-blazor/references/chatbot-openrouter.md.",
       "priority": "media",
       "area": [
         "API",
@@ -1388,10 +1388,12 @@
         "MVP-003"
       ],
       "acceptanceCriteria": [
-        "El proveedor de IA y el modelo quedan aprobados por el equipo y anotados en el PR antes de implementar.",
-        "La clave del proveedor vive solo en la configuración de la API (user-secrets o variables de entorno), nunca en Blazor ni en el repositorio; Blazor consulta al asistente a través de un endpoint propio de la API con DTO de solicitud y respuesta.",
-        "Ante una pregunta como «¿cómo llego a Colonia mañana a las 8?», el asistente responde con horarios e itinerarios obtenidos de la búsqueda de itinerarios existente y no inventa servicios, horarios ni tarifas que el sistema no tenga.",
-        "Si el proveedor falla, tarda demasiado o la pregunta no trata de viajes, la Web muestra un mensaje claro y la búsqueda de itinerarios sigue disponible; el recorrido manual del camino feliz queda descrito en el PR."
+        "La clave de OpenRouter se lee de OpenRouter:ApiKey en IConfiguration (user-secrets o variable de entorno), nunca está en Blazor ni en el repositorio, y la Web consulta al asistente solo a través de endpoints propios de la API con DTO de solicitud y respuesta separados del formato de OpenRouter.",
+        "Antes de cada consulta, la API arma el mensaje system con paradas y salidas de hoy y mañana (horarios y tarifas) del catálogo y le indica al modelo responder solo con esos datos; ante «¿cómo llego a Colonia mañana a las 8?» la respuesta usa esos horarios y la pantalla ofrece siempre el acceso a «Buscar itinerario» para confirmar.",
+        "Las conversaciones se guardan en MySQL con mensajes por conversación asociados al pasajero, guardando pregunta y respuesta juntas solo si la IA respondió y enviando a la IA los últimos 10 mensajes; la migración EF Core se revisa y su script SQL generado queda en scripts/database/.",
+        "Los endpoints exigen sesión de pasajero; un pasajero no puede leer ni continuar una conversación ajena, y una prueba automatizada cubre esa autorización.",
+        "Si OpenRouter falla, agota la cuota (429) o tarda más que el tiempo de espera configurado, la API responde 502 sin detalles internos, la Web muestra un mensaje claro y la búsqueda de itinerarios sigue disponible; al modelo no se envían datos personales del pasajero.",
+        "Las pruebas de la API pasan y el recorrido manual del camino feliz (preguntar, repreguntar con contexto, nuevo chat y error de clave) queda descrito en el PR."
       ]
     }
   ]
