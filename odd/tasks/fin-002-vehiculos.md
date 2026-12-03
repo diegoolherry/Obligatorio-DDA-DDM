@@ -26,9 +26,9 @@ High-risk: migration (item 1) → independent verification.
 | T1 Backlog FIN-002 in_progress, feature doc, final-scope policy | S4 | inline | c2ab7f3 |
 | T2 Port layouts, Vehiculo, route map, InventarioSalida + tests/VehicleLayouts | S1, S3, S5, S6 | inline | c182bd6 |
 | T3 Vehiculo table, vehiculo_id on ruta/salida, demo salidas use their vehicle; migration + SQL regenerated on main | S2, S5 | inline, verify (item 1) | 39842f6, 64448ca |
-| T4a Pure reassignment rule `ReasignacionVehiculo` + VehicleLayouts checks | S3, S4, S7 | inline | (next commit) |
-| T4 Vehicle reassignment endpoints (controller/service/repository, DI, tests) | S3, S4, S7, S9 | worker (context backstop), verify (item 4) | |
-| T5 Web: vehicle of each salida + selector in Administración operativa | S8, S9 | worker (context backstop) | |
+| T4a Pure reassignment rule `ReasignacionVehiculo` + VehicleLayouts checks | S3, S4, S7 | inline | f3d5412 |
+| T4 Vehicle reassignment endpoints (controller/service/repository, DI, tests) | S3, S4, S7, S9 | worker (context backstop), verify (item 4) | d4e86ce |
+| T5 Web: vehicle of each salida + selector in Administración operativa | S8, S9 | worker (context backstop) | e0b4055 |
 | T6 Docs (api.md, data-model, final-scope), manual walkthrough | S1-S6 | inline | |
 
 ## Log
@@ -39,3 +39,4 @@ High-risk: migration (item 1) → independent verification.
 - **L4** T3 independent verify (mx878gee-3-zqoe): migration generated, additive, SQL byte-identical, no pending model changes; S2 and S5 PASS. Defect: RouteCatalog stopped compiling (HorariosPublicados referenced EscenarioOperativoDemo) → fixed in 64448ca, RouteCatalog 201/201, VehicleLayouts 83/83. Pre-existing on main (not this branch): tests/OperationalAdministration does not compile (AbonosService/TicketsService need ParametrosUbicacion). Open reading to confirm: NP-CAR-P/CAR-NP-P Polancos variants get 28 as short routes.
 - **L5** (2026-12-03, Diego): expired holds on a seat to remove → «Bloquear el cambio (recomendado)». Web scope question answered with «para pero un usuario no puede cambiar el obmnibus, o eso seria para admin, aca me perdi» (pending clarification).
 - **L6** (2026-12-03, Diego): after the explanation that only the admin changes the vehicle, chose «API + Web admin (recomendado)». T4a RED observed (ReasignacionVehiculo missing), GREEN VehicleLayouts 89/89.
+- **L7** T4 worker: endpoints, VehicleLayouts 110/110 (RED CS0246 first). T5 worker: «Vehículos por salida» table (ServicioDto has no SalidaId), WebVehicles 22/22. Parent found Web `SalidaId` typed `int` vs API string `SA-n` (S9 did not fix the type); RED with real ids, fixed to string + `Uri.EscapeDataString`, WebVehicles 22/22, Web build OK. T4 independent verify mx87ntey pending.
