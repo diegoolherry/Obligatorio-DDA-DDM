@@ -12,8 +12,24 @@ public class UbicacionService(IUbicacionRepository repository, ParametrosUbicaci
     public async Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsignadosAsync(string identificadorPublico)
     {
         var usuarioId = await BuscarCobradorAsync(identificadorPublico);
-        return await repository.ListarServiciosAsignadosAsync(usuarioId);
+        return await ListarDelDiaAsync(usuarioId);
     }
+
+    // MVP-006 L25: los servicios de hoy (hora de Uruguay); si no hay, los del próximo día que tenga servicios.
+    // Con usuarioId (cobrador) se consideran solo sus servicios asignados.
+    private async Task<IReadOnlyList<ServicioUbicacionDto>> ListarDelDiaAsync(string? usuarioId)
+    {
+        var hoy = TimeZoneInfo.ConvertTimeFromUtc(PoliticaSesion.AhoraUtc(reloj), parametros.ZonaHoraria).Date;
+        var lista = await ListarDiaAsync(usuarioId, hoy);
+        if (lista.Count > 0) return lista;
+        var proxima = await repository.BuscarProximaSalidaAsync(hoy.AddDays(1), usuarioId);
+        return proxima == null ? lista : await ListarDiaAsync(usuarioId, proxima.Value.Date);
+    }
+
+    private Task<IReadOnlyList<ServicioUbicacionDto>> ListarDiaAsync(string? usuarioId, DateTime dia) =>
+        usuarioId == null
+            ? repository.ListarServiciosAsync(dia, dia.AddDays(1))
+            : repository.ListarServiciosAsignadosAsync(usuarioId, dia, dia.AddDays(1));
 
     public async Task<PublicacionPosicionResponse> PublicarAsync(string identificadorPublico, string servicioId, PublicarPosicionRequest solicitud)
     {
@@ -50,7 +66,7 @@ public class UbicacionService(IUbicacionRepository repository, ParametrosUbicaci
         };
     }
 
-    public Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync() => repository.ListarServiciosAsync();
+    public Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync() => ListarDelDiaAsync(null);
 
     public async Task<ConsultaUbicacionResponse> ConsultarAsync(string servicioId)
     {

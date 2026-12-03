@@ -14,13 +14,25 @@ public class UbicacionRepository(BerrutiDbContext contexto) : IUbicacionReposito
     public Task<ServicioUbicacionDto?> BuscarServicioAsync(string servicioId) =>
         Servicios().FirstOrDefaultAsync(s => s.Id == servicioId);
 
-    public async Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync() =>
-        await Servicios().OrderBy(s => s.Salida).ToListAsync();
+    public async Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync(DateTime desde, DateTime hasta) =>
+        await Servicios().Where(s => s.Salida >= desde && s.Salida < hasta).OrderBy(s => s.Salida).ToListAsync();
 
-    public async Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsignadosAsync(string usuarioId)
+    public async Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsignadosAsync(string usuarioId, DateTime desde, DateTime hasta)
     {
-        var asignados = contexto.AsignacionesCobrador.Where(a => a.UsuarioId == usuarioId).Select(a => a.ServicioId);
-        return await Servicios().Where(s => asignados.Contains(s.Id)).OrderBy(s => s.Salida).ToListAsync();
+        var asignados = Asignados(usuarioId);
+        return await Servicios().Where(s => s.Salida >= desde && s.Salida < hasta && asignados.Contains(s.Id))
+            .OrderBy(s => s.Salida).ToListAsync();
+    }
+
+    public async Task<DateTime?> BuscarProximaSalidaAsync(DateTime desde, string? usuarioId)
+    {
+        var servicios = contexto.Servicios.AsNoTracking().Where(s => s.Salida >= desde);
+        if (usuarioId != null)
+        {
+            var asignados = Asignados(usuarioId);
+            servicios = servicios.Where(s => asignados.Contains(s.Id));
+        }
+        return await servicios.OrderBy(s => s.Salida).Select(s => (DateTime?)s.Salida).FirstOrDefaultAsync();
     }
 
     public Task<bool> EstaAsignadoAsync(string usuarioId, string servicioId) =>
@@ -33,6 +45,9 @@ public class UbicacionRepository(BerrutiDbContext contexto) : IUbicacionReposito
     public async Task AgregarPosicionAsync(PosicionRecibida posicion) => await contexto.PosicionesRecibidas.AddAsync(posicion);
 
     public Task GuardarAsync() => contexto.SaveChangesAsync();
+
+    private IQueryable<string> Asignados(string usuarioId) =>
+        contexto.AsignacionesCobrador.Where(a => a.UsuarioId == usuarioId).Select(a => a.ServicioId);
 
     private IQueryable<ServicioUbicacionDto> Servicios() =>
         from s in contexto.Servicios.AsNoTracking()

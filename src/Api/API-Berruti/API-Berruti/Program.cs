@@ -32,6 +32,7 @@ builder.Services.AddScoped<ITarifasRepository, TarifasRepository>();
 builder.Services.AddScoped<ITarifasService, TarifasService>();
 builder.Services.AddScoped<IBusquedaItinerariosRepository, BusquedaItinerariosRepository>();
 builder.Services.AddScoped<IItinerariosService, ItinerariosService>();
+builder.Services.AddScoped<IItinerariosPeriodoService, ItinerariosService>();
 builder.Services.AddScoped<IIntentosCompraRepository, IntentosCompraRepository>();
 builder.Services.AddScoped<IIntentosCompraService, IntentosCompraService>();
 builder.Services.AddScoped<ICotizacionesCompraService, CotizacionesCompraService>();
@@ -43,6 +44,10 @@ builder.Services.AddScoped<IIntentosPendientesRepository, IntentosPendientesRepo
 builder.Services.AddScoped<IIntentosPendientesService, IntentosPendientesService>();
 builder.Services.AddScoped<ITicketsRepository, TicketsRepository>();
 builder.Services.AddScoped<ITicketsService, TicketsService>();
+builder.Services.AddScoped<IAbonosRepository, AbonosRepository>();
+builder.Services.AddScoped<IAbonosValidacionRepository, AbonosValidacionRepository>();
+builder.Services.AddScoped<IValidacionesProcesadasRepository, ValidacionesProcesadasRepository>();
+builder.Services.AddScoped<IAbonosService, AbonosService>();
 builder.Services.AddSingleton(ParametrosCompra.Desde(builder.Configuration));
 builder.Services.AddSingleton<ParametrosMercadoPago>(servicios =>
     ParametrosMercadoPago.Desde(servicios.GetRequiredService<IConfiguration>()));

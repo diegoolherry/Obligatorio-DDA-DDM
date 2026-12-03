@@ -243,6 +243,80 @@ await Prueba("S5 appsettings.json de la API define la sección Ubicacion válida
     return Task.FromResult(p.Destinos.ContainsKey("Colonia") && p.Destinos.ContainsKey("Radial de Conchillas"));
 });
 
+// MVP-006 L25: las listas de ubicación muestran los servicios de hoy (hora de Uruguay) o, si no hay, los del próximo día con servicios.
+static ServicioUbicacionDto Srv(string id, DateTime salida) => new()
+    { Id = id, Origen = "A", Destino = "B", Salida = salida, Llegada = salida.AddHours(1) };
+// Ahora = 2026-11-11 09:00 en Uruguay. Hoy ya trae SV-COLONIA (08:45) y SV-SIN-DESTINO (08:00).
+(RepositorioMemoria, RelojFijo, UbicacionService) CrearL25(params ServicioUbicacionDto[] extra)
+{
+    var (repo, reloj, service) = Crear();
+    repo.Servicios.AddRange(extra);
+    return (repo, reloj, service);
+}
+static string Ids(IEnumerable<ServicioUbicacionDto> l) => string.Join(",", l.Select(s => s.Id));
+await Prueba("L25 lista del pasajero: solo los servicios de hoy, ordenados por salida; no ayer ni mañana", async () =>
+{
+    var (_, _, service) = CrearL25(Srv("AYER", new DateTime(2026, 11, 10, 9, 0, 0)), Srv("HOY-TARDE", new DateTime(2026, 11, 11, 23, 30, 0)),
+        Srv("MANANA", new DateTime(2026, 11, 12, 6, 0, 0)));
+    return Ids(await service.ListarServiciosAsync()) == "SV-SIN-DESTINO,SV-COLONIA,HOY-TARDE";
+});
+await Prueba("L25 lista del pasajero: sin servicios hoy, devuelve solo los del próximo día con servicios", async () =>
+{
+    var (repo, _, service) = CrearL25(Srv("AYER", new DateTime(2026, 11, 10, 9, 0, 0)), Srv("D13-B", new DateTime(2026, 11, 13, 18, 0, 0)),
+        Srv("D13-A", new DateTime(2026, 11, 13, 7, 0, 0)), Srv("D15", new DateTime(2026, 11, 15, 7, 0, 0)));
+    repo.Servicios.RemoveAll(s => s.Id is ServicioId or ServicioSinDestino);
+    return Ids(await service.ListarServiciosAsync()) == "D13-A,D13-B";
+});
+await Prueba("L25 lista del pasajero: nada hoy ni después (solo pasado o vacío) devuelve vacío", async () =>
+{
+    var (repo, _, service) = CrearL25(Srv("AYER", new DateTime(2026, 11, 10, 9, 0, 0)));
+    repo.Servicios.RemoveAll(s => s.Id is ServicioId or ServicioSinDestino);
+    var soloPasado = await service.ListarServiciosAsync();
+    repo.Servicios.Clear();
+    return soloPasado.Count == 0 && (await service.ListarServiciosAsync()).Count == 0;
+});
+await Prueba("L25 lista del cobrador: hoy y solo asignados; no ajenos ni de otros días", async () =>
+{
+    var (repo, _, service) = CrearL25(Srv("HOY-AJENO", new DateTime(2026, 11, 11, 7, 0, 0)), Srv("MANANA-PROPIO", new DateTime(2026, 11, 12, 7, 0, 0)));
+    repo.Asignaciones.Add(("US-2", "MANANA-PROPIO"));
+    return Ids(await service.ListarServiciosAsignadosAsync(Cobrador)) == "SV-SIN-DESTINO,SV-COLONIA"
+        && (await service.ListarServiciosAsignadosAsync(OtroCobrador)).Count == 0;
+});
+await Prueba("L25 lista del cobrador: sin asignados hoy, el próximo día con servicios asignados (ignora días con servicios ajenos)", async () =>
+{
+    var (repo, _, service) = CrearL25(Srv("D12-AJENO", new DateTime(2026, 11, 12, 7, 0, 0)), Srv("D14-B", new DateTime(2026, 11, 14, 9, 0, 0)),
+        Srv("D14-A", new DateTime(2026, 11, 14, 6, 0, 0)), Srv("D16", new DateTime(2026, 11, 16, 6, 0, 0)));
+    repo.Servicios.RemoveAll(s => s.Id is ServicioId or ServicioSinDestino);
+    repo.Asignaciones.Clear();
+    foreach (var id in new[] { "D14-A", "D14-B", "D16" }) repo.Asignaciones.Add(("US-2", id));
+    var asignados = await service.ListarServiciosAsignadosAsync(Cobrador);
+    return Ids(asignados) == "D14-A,D14-B" && (await service.ListarServiciosAsignadosAsync(OtroCobrador)).Count == 0;
+});
+await Prueba("L25 lista del cobrador: nada asignado hoy ni después devuelve vacío", async () =>
+{
+    var (repo, _, service) = CrearL25(Srv("AYER", new DateTime(2026, 11, 10, 9, 0, 0)));
+    repo.Asignaciones.Clear();
+    repo.Asignaciones.Add(("US-2", "AYER"));
+    return (await service.ListarServiciosAsignadosAsync(Cobrador)).Count == 0;
+});
+await Prueba("L25 medianoche de Uruguay: 23:59:59 sigue siendo hoy y 00:00:00 ya es el día siguiente (no la medianoche UTC)", async () =>
+{
+    var (_, reloj, service) = CrearL25(Srv("D12", new DateTime(2026, 11, 12, 0, 0, 0)));
+    reloj.Avanzar(TimeSpan.FromHours(11.5)); // 11/11 23:30Z = 20:30 en Uruguay
+    var antesUtc = Ids(await service.ListarServiciosAsync());
+    reloj.Avanzar(TimeSpan.FromHours(3) + TimeSpan.FromMinutes(29) + TimeSpan.FromSeconds(59)); // 12/11 02:59:59Z = 11/11 23:59:59 UY
+    var ultimoSegundo = Ids(await service.ListarServiciosAsync());
+    reloj.Avanzar(TimeSpan.FromSeconds(1)); // 12/11 03:00:00Z = 12/11 00:00:00 UY
+    var nuevoDia = Ids(await service.ListarServiciosAsync());
+    return antesUtc == "SV-SIN-DESTINO,SV-COLONIA" && ultimoSegundo == "SV-SIN-DESTINO,SV-COLONIA" && nuevoDia == "D12";
+});
+await Prueba("L25 UTC ya en el día siguiente pero Uruguay no: sigue mostrando hoy de Uruguay", async () =>
+{
+    var (_, reloj, service) = CrearL25(Srv("D12", new DateTime(2026, 11, 12, 8, 0, 0)));
+    reloj.Avanzar(TimeSpan.FromHours(14)); // 12/11 02:00Z = 11/11 23:00 UY
+    return Ids(await service.ListarServiciosAsync()) == "SV-SIN-DESTINO,SV-COLONIA";
+});
+
 // RN-12: roles exigidos por endpoint y traducción HTTP del controlador.
 await Prueba("RN-12 publicación y servicios asignados exigen Cobrador; consultas exigen Pasajero", () =>
 {
@@ -299,9 +373,14 @@ sealed class RepositorioMemoria : IUbicacionRepository
 
     public Task<string?> BuscarUsuarioIdPorPublicoAsync(string identificadorPublico) => Task.FromResult(Usuarios.GetValueOrDefault(identificadorPublico));
     public Task<ServicioUbicacionDto?> BuscarServicioAsync(string servicioId) => Task.FromResult(Servicios.FirstOrDefault(s => s.Id == servicioId));
-    public Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync() => Task.FromResult<IReadOnlyList<ServicioUbicacionDto>>(Servicios.ToArray());
-    public Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsignadosAsync(string usuarioId) =>
-        Task.FromResult<IReadOnlyList<ServicioUbicacionDto>>(Servicios.Where(s => Asignaciones.Contains((usuarioId, s.Id))).ToArray());
+    public Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync(DateTime desde, DateTime hasta) =>
+        Task.FromResult<IReadOnlyList<ServicioUbicacionDto>>(Servicios.Where(s => s.Salida >= desde && s.Salida < hasta).OrderBy(s => s.Salida).ToArray());
+    public Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsignadosAsync(string usuarioId, DateTime desde, DateTime hasta) =>
+        Task.FromResult<IReadOnlyList<ServicioUbicacionDto>>(Servicios.Where(s => s.Salida >= desde && s.Salida < hasta && Asignaciones.Contains((usuarioId, s.Id)))
+            .OrderBy(s => s.Salida).ToArray());
+    public Task<DateTime?> BuscarProximaSalidaAsync(DateTime desde, string? usuarioId) =>
+        Task.FromResult(Servicios.Where(s => s.Salida >= desde && (usuarioId == null || Asignaciones.Contains((usuarioId, s.Id))))
+            .Select(s => (DateTime?)s.Salida).Min());
     public Task<bool> EstaAsignadoAsync(string usuarioId, string servicioId) => Task.FromResult(Asignaciones.Contains((usuarioId, servicioId)));
     public Task<PosicionRecibida?> BuscarUltimaPosicionAsync(string servicioId) =>
         Task.FromResult(Posiciones.Where(p => p.ServicioId == servicioId).OrderByDescending(p => p.RecibidaUtc).FirstOrDefault());

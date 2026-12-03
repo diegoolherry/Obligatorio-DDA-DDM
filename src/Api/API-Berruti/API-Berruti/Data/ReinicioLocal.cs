@@ -3,6 +3,8 @@ using API_Berruti.DTOs.Authentication;
 using API_Berruti.Models.Authentication;
 using API_Berruti.Models.Location;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Services.Location;
+using API_Berruti.Services.Operational;
 using Microsoft.EntityFrameworkCore;
 
 namespace API_Berruti.Data;
@@ -39,24 +41,27 @@ public static class ReinicioLocal
 
         if (!sembrar) return 0;
 
+        // Los servicios demo van desde mañana (respecto del día del reinicio) hasta el 31/12/2026, un día por salida SA-n
+        // (MVP-006 L22); las tarifas cubren desde mañana por un año. El contador SA- queda en la última salida sembrada.
+        var fecha = DateTime.Today.AddDays(1);
+        var escenario = EscenarioOperativoDemo.ConstruirRango(fecha, EscenarioOperativoDemo.UltimoDiaDemo);
         contexto.Contadores.AddRange(new ContadorEntidad { Prefijo = "US-" }, new ContadorEntidad { Prefijo = "RO-" },
-            new ContadorEntidad { Prefijo = "SA-", Ultimo = 1 });
+            new ContadorEntidad { Prefijo = "SA-", Ultimo = escenario.Salidas.Count });
         await contexto.SaveChangesAsync();
         contexto.ChangeTracker.Clear();
 
         var cuentas = alcance.ServiceProvider.GetRequiredService<ICuentasRepository>();
         var cobradores = new List<string>();
+        string? pasajeroDemoId = null;
         foreach (var (correo, rolIngreso) in CuentasDemo)
         {
             var rol = await cuentas.CrearRolAsync(rolIngreso);
             var usuario = await cuentas.CrearUsuarioAsync(correo, contrasena!, rol.Identificador);
             if (rolIngreso == RolIngreso.Cobrador) cobradores.Add(usuario.Identificador);
+            if (rolIngreso == RolIngreso.Pasajero) pasajeroDemoId = usuario.Identificador;
             Console.WriteLine($"Reinicio local: cuenta {correo} ({rolIngreso}).");
         }
 
-        // La fecha del servicio es mañana respecto del día del reinicio; las tarifas la cubren por un año.
-        var fecha = DateTime.Today.AddDays(1);
-        var escenario = EscenarioOperativoDemo.Construir(fecha);
         contexto.Paradas.AddRange(escenario.Paradas);
         contexto.Tramos.AddRange(escenario.Tramos);
         contexto.Salidas.AddRange(escenario.Salidas);
@@ -68,7 +73,15 @@ public static class ReinicioLocal
         contexto.AsignacionesCobrador.AddRange(cobradores.SelectMany(usuarioId =>
             escenario.Servicios.Select(s => new AsignacionCobrador { UsuarioId = usuarioId, ServicioId = s.Id })));
         await contexto.SaveChangesAsync();
-        Console.WriteLine($"Reinicio local: escenario operativo {fecha:yyyy-MM-dd} ({escenario.Paradas.Count} paradas, {escenario.Tramos.Count} tramos, {escenario.Salidas.Count} salidas, {escenario.AsientosSalida.Count} asientos de salida, {escenario.Servicios.Count} servicios, {escenario.Tarifas.Count} tarifas, {cobradores.Count * escenario.Servicios.Count} asignaciones de cobrador).");
+        // MVP-006: el pasajero demo tiene un conjunto de 20 unidades por tramo (Ombúes → Colonia, un transbordo) en el mes en curso de Uruguay.
+        var (conjuntoDemo, abonosDemo) = FabricaAbonos.Construir(pasajeroDemoId!,
+            escenario.Tramos.Select(t => (t.OrigenId, t.DestinoId)).ToList(),
+            FabricaAbonos.PrimerDiaDelMes(DateTime.UtcNow, alcance.ServiceProvider.GetRequiredService<ParametrosUbicacion>().ZonaHoraria), 20, 1, DateTime.UtcNow);
+        contexto.AsignacionesAbonos.Add(conjuntoDemo);
+        contexto.Abonos.AddRange(abonosDemo);
+        await contexto.SaveChangesAsync();
+        Console.WriteLine($"Reinicio local: abonos demo del pasajero ({abonosDemo.Count} abonos de 20 unidades, mes {conjuntoDemo.VigenteDesde:yyyy-MM}).");
+        Console.WriteLine($"Reinicio local: escenario operativo {fecha:yyyy-MM-dd} a {EscenarioOperativoDemo.UltimoDiaDemo:yyyy-MM-dd} ({escenario.Paradas.Count} paradas, {escenario.Tramos.Count} tramos, {escenario.Salidas.Count} salidas, {escenario.AsientosSalida.Count} asientos de salida, {escenario.Servicios.Count} servicios, {escenario.Tarifas.Count} tarifas, {cobradores.Count * escenario.Servicios.Count} asignaciones de cobrador).");
         // FIN-001: catálogo transcripto del horario publicado. Reutiliza las paradas del escenario por nombre.
         var catalogo = HorariosPublicados.Construir(HorariosPublicados.LeerRecurso(), escenario.Paradas);
         contexto.Paradas.AddRange(catalogo.ParadasNuevas);

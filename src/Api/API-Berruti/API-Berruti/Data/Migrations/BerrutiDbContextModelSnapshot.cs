@@ -476,6 +476,77 @@ namespace API_Berruti.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Operational.Abono", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("abono_id");
+
+                    b.Property<string>("AsignacionId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("asignacion_id");
+
+                    b.Property<string>("ExtremoAId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("extremo_a_id");
+
+                    b.Property<string>("ExtremoBId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("extremo_b_id");
+
+                    b.Property<int>("Iniciales")
+                        .HasColumnType("int")
+                        .HasColumnName("iniciales");
+
+                    b.Property<int>("Orden")
+                        .HasColumnType("int")
+                        .HasColumnName("orden");
+
+                    b.Property<string>("QrOpaco")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("qr_opaco")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<int>("Saldo")
+                        .HasColumnType("int")
+                        .HasColumnName("saldo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExtremoAId");
+
+                    b.HasIndex("ExtremoBId");
+
+                    b.HasIndex("QrOpaco")
+                        .IsUnique()
+                        .HasDatabaseName("uq_abono_qr_opaco");
+
+                    b.HasIndex("AsignacionId", "Orden")
+                        .IsUnique()
+                        .HasDatabaseName("uq_abono_asignacion_orden");
+
+                    b.ToTable("abono", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_abono_extremos", "extremo_a_id <> extremo_b_id");
+
+                            t.HasCheckConstraint("ck_abono_iniciales", "iniciales >= 1 AND iniciales <= 60");
+
+                            t.HasCheckConstraint("ck_abono_orden", "orden >= 1");
+
+                            t.HasCheckConstraint("ck_abono_saldo", "saldo >= 0 AND saldo <= iniciales");
+                        });
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Operational.AsientoSalida", b =>
                 {
                     b.Property<string>("SalidaId")
@@ -494,6 +565,91 @@ namespace API_Berruti.Data.Migrations
                     b.ToTable("asiento_salida", null, t =>
                         {
                             t.HasCheckConstraint("ck_asiento_salida_numero", "numero_asiento >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Operational.AsignacionAbonos", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("asignacion_id");
+
+                    b.Property<string>("ClaveItinerario")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("clave_itinerario")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("creado_utc");
+
+                    b.Property<string>("DestinoId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("destino_id");
+
+                    b.Property<int>("Generacion")
+                        .HasColumnType("int")
+                        .HasColumnName("generacion");
+
+                    b.Property<string>("OrigenId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("origen_id");
+
+                    b.Property<string>("PasajeroId")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("pasajero_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<DateTime?>("ReemplazadaUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("reemplazada_utc");
+
+                    b.Property<bool>("Suspendida")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("suspendida");
+
+                    b.Property<bool?>("Vigente")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("vigente");
+
+                    b.Property<DateTime>("VigenteDesde")
+                        .HasColumnType("date")
+                        .HasColumnName("vigente_desde");
+
+                    b.Property<DateTime>("VigenteHasta")
+                        .HasColumnType("date")
+                        .HasColumnName("vigente_hasta");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DestinoId");
+
+                    b.HasIndex("OrigenId");
+
+                    b.HasIndex("PasajeroId", "ClaveItinerario", "VigenteDesde", "Vigente")
+                        .IsUnique()
+                        .HasDatabaseName("uq_asignacion_abonos_vigente");
+
+                    b.ToTable("asignacion_abonos", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_asignacion_abonos_extremos", "origen_id <> destino_id");
+
+                            t.HasCheckConstraint("ck_asignacion_abonos_generacion", "generacion >= 1");
+
+                            t.HasCheckConstraint("ck_asignacion_abonos_vigencia", "vigente_hasta >= vigente_desde");
+
+                            t.HasCheckConstraint("ck_asignacion_abonos_vigente", "(vigente IS NOT NULL AND vigente = 1 AND reemplazada_utc IS NULL) OR (vigente IS NULL AND reemplazada_utc IS NOT NULL)");
                         });
                 });
 
@@ -1225,6 +1381,42 @@ namespace API_Berruti.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Operational.ValidacionProcesadaRegistro", b =>
+                {
+                    b.Property<string>("IdValidacion")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("id_validacion")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("CobradorId")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("cobrador_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<DateTime>("CreadaUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("creada_utc");
+
+                    b.Property<string>("RespuestaJson")
+                        .IsRequired()
+                        .HasColumnType("longtext")
+                        .HasColumnName("respuesta_json");
+
+                    b.HasKey("IdValidacion");
+
+                    b.HasIndex("CobradorId");
+
+                    b.HasIndex("CreadaUtc")
+                        .HasDatabaseName("ix_validacion_procesada_creada");
+
+                    b.ToTable("validacion_procesada", (string)null);
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Authentication.UsuarioRol", b =>
                 {
                     b.HasOne("API_Berruti.Models.Authentication.Rol", null)
@@ -1319,6 +1511,30 @@ namespace API_Berruti.Data.Migrations
                         .HasConstraintName("fk_posicion_asignacion");
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Operational.Abono", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Operational.AsignacionAbonos", null)
+                        .WithMany()
+                        .HasForeignKey("AsignacionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_abono_asignacion");
+
+                    b.HasOne("API_Berruti.Models.Operational.Parada", null)
+                        .WithMany()
+                        .HasForeignKey("ExtremoAId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_abono_extremo_a");
+
+                    b.HasOne("API_Berruti.Models.Operational.Parada", null)
+                        .WithMany()
+                        .HasForeignKey("ExtremoBId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_abono_extremo_b");
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Operational.AsientoSalida", b =>
                 {
                     b.HasOne("API_Berruti.Models.Operational.Salida", null)
@@ -1327,6 +1543,30 @@ namespace API_Berruti.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_asiento_salida_salida");
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Operational.AsignacionAbonos", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Operational.Parada", null)
+                        .WithMany()
+                        .HasForeignKey("DestinoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asignacion_abonos_destino");
+
+                    b.HasOne("API_Berruti.Models.Operational.Parada", null)
+                        .WithMany()
+                        .HasForeignKey("OrigenId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asignacion_abonos_origen");
+
+                    b.HasOne("API_Berruti.Models.Authentication.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("PasajeroId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_asignacion_abonos_pasajero");
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Operational.Compra", b =>
@@ -1544,6 +1784,16 @@ namespace API_Berruti.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_tramo_pago_pago_intento");
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Operational.ValidacionProcesadaRegistro", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Authentication.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("CobradorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_validacion_procesada_cobrador");
                 });
 #pragma warning restore 612, 618
         }
