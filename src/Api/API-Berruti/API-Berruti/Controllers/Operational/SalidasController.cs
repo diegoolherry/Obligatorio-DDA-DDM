@@ -30,6 +30,8 @@ public class SalidasController(ISalidasService service) : ControllerBase
         catch (KeyNotFoundException) { return NotFound(); }
         catch (ArgumentException e) { return BadRequest(e.Message); }
         catch (VehiculoIncompatibleException e) { return Conflict(e.Message); }
-        catch (DbUpdateException) { return Conflict("No se pudo guardar porque otra operación está usando el mismo dato. Volvé a intentarlo."); }
+        catch (ConfiguracionAsientosException e) { return Conflict(e.Message); }
+        // La espera agotada del bloqueo FOR UPDATE de la salida (MySQL 1205) llega como DbException, no como DbUpdateException.
+        catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException) { return Conflict("No se pudo guardar porque otra operación está usando el mismo dato. Volvé a intentarlo."); }
     }
 }

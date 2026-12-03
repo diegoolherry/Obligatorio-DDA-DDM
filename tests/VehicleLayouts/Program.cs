@@ -137,6 +137,8 @@ try
     Check(await Cambiar(new ArgumentException("El vehículo VE-9 no existe.")) is BadRequestObjectResult { Value: "El vehículo VE-9 no existe." }, "S9 PUT: ArgumentException → 400 con su mensaje");
     Check(await Cambiar(new VehiculoIncompatibleException("asientos 23 usados")) is ConflictObjectResult { Value: "asientos 23 usados" }, "S9 PUT: VehiculoIncompatibleException → 409 con su mensaje exacto");
     Check(await Cambiar(new DbUpdateException("lock")) is ConflictObjectResult { Value: MensajeConflicto }, "S9 PUT: DbUpdateException → 409 genérico");
+    Check(await Cambiar(new EsperaBloqueoAgotada()) is ConflictObjectResult { Value: MensajeConflicto }, "S9 PUT: espera del bloqueo de la salida agotada (DbException, MySQL 1205) → 409 genérico");
+    Check(await Cambiar(new ConfiguracionAsientosException("No hay configuración de asientos para 30.")) is ConflictObjectResult { Value: "No hay configuración de asientos para 30." }, "S3 PUT: configuración no soportada → 409 con su mensaje, sin plano inventado");
 
     var controlador = new SalidasController(new ServicioSalidasFalso(null, okDto));
     Check((await controlador.Listar("03/12/2026")).Result is BadRequestObjectResult { Value: "La fecha debe tener el formato yyyy-MM-dd." }, "S9 GET salidas: fecha mal formada → 400");
@@ -203,3 +205,6 @@ sealed class RepositorioSalidasFalso : ISalidasRepository
         return Task.FromResult(new Salida { Id = salidaId, Fecha = new DateOnly(2026, 12, 3), VehiculoId = nuevo.Id });
     }
 }
+
+// Simula el error 1205 de MySQL al agotar la espera del bloqueo FOR UPDATE: llega como DbException, no DbUpdateException.
+sealed class EsperaBloqueoAgotada() : System.Data.Common.DbException("Lock wait timeout exceeded; try restarting transaction");
