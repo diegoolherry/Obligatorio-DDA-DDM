@@ -72,6 +72,10 @@ const BADGE = {
   vencido: ["Vencido", "calendar-x", "error-100", "error-700"],
   pendiente: ["Pendiente", "clock", "warning-100", "warning-800"],
   offline: ["Sin conexión", "wifi-off", "ink-900", "surface-0"],
+  // Abonos (MVP-006): Activo / Agotado / Vencido (reutiliza «vencido») / Suspendido
+  activo: ["Activo", "circle-check", "success-100", "success-700"],
+  agotado: ["Agotado", "circle-slash", "surface-100", "ink-700"],
+  suspendido: ["Suspendido", "circle-pause", "warning-100", "warning-800"],
 };
 function Badge(p, kind) {
   const [txt, ic, bg, fg] = BADGE[kind];

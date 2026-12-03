@@ -10,7 +10,7 @@ op start --headless --file design/fin-010-03/berrutti-web.op   # servidor sin ve
 op stop
 ```
 
-Páginas del archivo: **Base** (navegación), **Home** (3 direcciones), **Paginas** (desktop 1280), **Narrow** (390). Los PNG están en `exports/` (desktop a escala 1, angostos a escala 2; ≈ 2,1 MB). `scripts/` contiene los generadores: `run.sh <página> <script>` los ejecuta con el servidor iniciado y `fin.sh <página>` corre `design:refine` y restablece `height: fit_content` (refine lo fija en un valor). Los tokens se cargan con `op vars:set @scripts/vars.json --replace` (copia de `design/fin-010/scripts/vars.json`).
+Páginas del archivo: **Base** (navegación), **Home** (3 direcciones), **Paginas** (desktop 1280, W00 a W16), **Narrow** (390). Los PNG están en `exports/` (desktop a escala 1, angostos a escala 2; ≈ 2,1 MB). `scripts/` contiene los generadores: `run.sh <página> <script>` los ejecuta con el servidor iniciado y `fin.sh <página> [prefijo]` corre `design:refine` (solo las raíces cuyo nombre empieza por el prefijo, si se indica) y restablece `height: fit_content` (refine lo fija en un valor). Ambos aceptan `OP_PORT=<n>` para apuntar a un servidor en otro puerto, y `run.sh` admite archivos auxiliares después del script (`scripts/run.sh n4 p-abonos-lista.js abonos-common.js`); sin esas opciones se comportan como antes. Los tokens se cargan con `op vars:set @scripts/vars.json --replace` (copia de `design/fin-010/scripts/vars.json`).
 
 ## Home: dirección elegida y alternativas
 
@@ -39,10 +39,25 @@ Lectura de diseño: portal web de transporte interurbano para pasajeros, estilo 
 | `exports/W06-administracion-operativa.png` | Administración: vista de Paradas con lista, formulario con error de campo, aviso de éxito y confirmación de eliminación |
 | `exports/W07-ubicacion-del-servicio.png`, `W08-ubicacion-desactualizada.png` | Ubicación vigente y desactualizada (sin llegada ni demora) |
 | `exports/W09-estados.png` | Carga, vacío, error (con Reintentar), sin sesión, sin permiso y éxito de cada página |
+| `exports/W10-abonos-lista.png` | MVP-006 · Administración «Abonos»: lista por pasajero con un bloque por conjunto (un pasajero puede tener dos en el mismo mes con itinerarios distintos), un abono por tramo con vigencia, saldo y estado (Activo, Agotado, Vencido, Suspendido); Renovar, Suspender y Reactivar actúan sobre el conjunto entero |
+| `exports/W11-abonos-asignar.png` | MVP-006 · Asignar abonos: pasajero, origen, destino, mes y unidades, con vista previa de los abonos que se crearán (uno por tramo) antes de confirmar |
+| `exports/W12-abonos-asignar-errores.png` | MVP-006 · Asignar: errores por campo (confirmar deshabilitado) fallo del envío sin éxito supuesto (datos conservados, consultar antes de reintentar, estado «Confirmando…») e itinerario repetido en el mismo mes (rechazado, «Usá Renovar») |
+| `exports/W13-abonos-renovar.png` | MVP-006 · Renovar: conjunto actual frente al nuevo, aviso de que el nuevo reemplaza al actual y de que el saldo sobrante se pierde (por abono) |
+| `exports/W14-abonos-suspender-reactivar.png` | MVP-006 · Confirmaciones de suspender y reactivar el conjunto entero, con la lista de abonos afectados, fallo, espera y resultado confirmado |
+| `exports/W15-mis-abonos.png` | MVP-006 · Pasajero «Mis abonos» (Blazor): una tarjeta por abono (par de paradas, vigencia, saldo, estado), estados Suspendido, Agotado y Vencido, vacío, error y carga |
+| `exports/W16-abono-qr.png` | MVP-006 · Detalle de un abono con su QR (marcador de posición), saldo consultado, otro abono del conjunto y aviso cuando no está activo |
 | `exports/N2-home-B-centro-de-tareas.png` (Home elegido), `N1-home-A-busqueda-primero.png`, `N3-home-C-salidas-de-hoy.png` | Home angosto (390) |
 | `exports/N4-buscar-viaje.png`, `N5-menu-desplegado.png` | Buscar viaje angosto con resultados; menú desplegado (pasajero) |
 
 Counter y Weather (plantilla) no se diseñan: se retiran en la implementación.
+
+## MVP-006: abonos (W10 a W16, propuesta para revisar)
+
+Mockups Web de `odd/tasks/mvp-006-abonos.md` (T1; S1, S2, S2b, S3, S5 y S6 en su parte Web). Reglas de Diego que fijan el diseño: renovar crea un conjunto nuevo que reemplaza al anterior; la vigencia es un mes calendario; el administrador elige origen y destino y se crea un abono por tramo del itinerario (dos con un transbordo, uno si es directo), con las mismas unidades iniciales y saldos independientes; el administrador puede suspender y reactivar; el cobrador usa el mismo escáner. Estados: Activo, Agotado, Vencido y Suspendido, siempre con texto e icono. Ningún saldo ni estado cambia en pantalla sin confirmación remota: la vista previa dice «Todavía no se asignó nada», el fallo dice que no se sabe si se crearon y la consulta muestra la hora de los saldos.
+
+- **Navegación:** se agregan «Abonos» (administrador) y «Mis abonos» (pasajero) solo en W10 a W16 (`scripts/abonos-common.js`). W00 a W09 no se regeneraron y no los muestran: falta actualizar W00 si se aprueba.
+- **Copia:** el texto en español es una propuesta (ver preguntas 9 a 14; 9, 10, 11 y 14 con decisión de Diego del 2026-11-29). Datos de ejemplo: pasajeros (Lucía Pereyra, Valentina Núñez, Mateo Silva, Camila Rocha), importes de unidades (20 y 10), saldos, el itinerario Ombúes, Radial de Conchillas y Colonia, y los meses Octubre, Noviembre y Diciembre 2026 con la fecha de maqueta vie 13/11/2026. El QR es un marcador de posición, sin código real.
+- **No cubierto aquí:** Mobile y los resultados del cobrador (otras tareas de T1), y versiones angostas (390) de W10 a W16.
 
 ## Decisiones de diseño (para revisar)
 
@@ -60,6 +75,7 @@ Counter y Weather (plantilla) no se diseñan: se retiran en la implementación.
 
 ## Verificaciones
 
+- MVP-006: `op design:refine --root-id <id>` en las 7 raíces nuevas (W10 a W16, `fin.sh n4 W1<n>`): solo ajusta la altura de la raíz (se restableció `fit_content`). `op design:lint` por raíz: 31 advertencias de estilo, ninguna de contraste: 23 `sibling-inconsistency` (20 advertencias y 3 informativas: alturas fijas de botones, campos y filas frente a `fit_content`), 6 `mixed-sibling-corner-radius` y 2 `mixed-sibling-padding` (cifras tras la revisión L5 de W10, W12, W13 y W14). Se aceptan, igual que arriba.
 - `op design:refine --root-id <id>` en las 18 raíces (1 + 4 + 8 + 5, con `fin.sh`): solo ajusta la altura de la raíz; se restableció `fit_content` después de cada refine.
 - `op design:lint` por raíz: 43 advertencias de estilo, ninguna de contraste: 22 `sibling-inconsistency` (alturas fijas de botones y campos frente a `fit_content`), 9 `mixed-sibling-corner-radius`, 4 `mixed-sibling-padding`, 7 `text-explicit-height` (celdas vacías de la columna «Códigos» que conservan el ancho de columna) y 1 `info`. Se aceptan.
 - La revisión visual se hizo sobre los PNG exportados. No se probó en navegador, con teclado real ni con lector de pantalla.
@@ -117,3 +133,9 @@ Resultados sobre los mockups; lo que depende de código queda como pendiente par
 6. **Importes y itinerarios:** ¿deben coincidir con el seed (FIN-001) y con la ruta Ombúes, Radial, Colonia del MVP?
 7. **Ingreso:** la página actual ofrece «Comprobar acceso de administrador» con la sesión abierta; el diseño solo muestra el estado de sesión iniciada en `W09`. ¿Se conserva ese botón?
 8. **Fuente:** Inter es la fuente de diseño; el render de OpenPencil puede sustituirla. ¿Se empaqueta en el sitio?
+9. **Abonos, suspensión: resuelta (Diego, 2026-11-29, L5).** Decisión: «El conjunto entero». Suspender y reactivar actúan sobre el conjunto completo, nunca por abono; W10 y W14 muestran las acciones en el encabezado de cada conjunto y W14 lista los abonos afectados.
+10. **Abonos, renovación: resuelta (Diego, 2026-11-29, L5).** Decisión: el saldo sobrante «se pierde»; W13 lo indica en el aviso y en cada abono actual («Se pierden N unidades»). Queda como detalle de diseño sin decisión: W10 muestra solo el conjunto vigente y no hay un estado «Reemplazado» para el anterior.
+11. **Abonos, alcance de la asignación:** resuelta la parte de duplicados (Diego, 2026-11-29, L5): un pasajero puede tener dos conjuntos en el mismo mes solo con itinerarios distintos; el mismo itinerario en el mismo mes se rechaza y se usa Renovar (W10 muestra dos conjuntos de Lucía Pereyra en Noviembre 2026; W12 muestra el error). Sigue abierta: ¿se permite elegir un mes pasado (W12 lo rechaza) o el mes en curso ya empezado?
+12. **Abonos, unidades y mes:** 20 unidades por abono (ejemplo de la consigna) y 10 en el directo son de maqueta; ¿hay un tope o valores fijos? La vigencia se muestra como `01/11 al 30/11/2026` y «Noviembre 2026»: ¿se prefiere otro formato?
+13. **Abonos, itinerario:** el origen y el destino aceptan cualquier par del catálogo (L4). ¿El formulario avisa cuando no hay itinerario o hay varios con distinto transbordo? W11 solo muestra el caso de un transbordo en Radial de Conchillas.
+14. **Abonos, pasajero: resuelta la parte del QR (Diego, 2026-11-29, L5).** Decisión: el QR de un abono suspendido, agotado o vencido se oculta y se muestra el motivo (W15, W16). Siguen como propuestas de copia: la frase «Sirve en ambos sentidos» (sale de RN-13), el nombre «Mis abonos» del menú y la posición del enlace (después de Ubicación).
