@@ -5,6 +5,7 @@ using Web_App.Services.Location;
 using Web_App.Services.Operational;
 using Web_App.Services.Catalogo;
 using Web_App.Services.Purchase;
+using Web_App.Services.Abonos;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -17,6 +18,7 @@ builder.Services.AddScoped<CatalogoCliente>();
 builder.Services.AddScoped<AdministracionCatalogoCliente>();
 builder.Services.AddScoped<CompraCliente>();
 builder.Services.AddScoped<UbicacionPasajeroCliente>();
+builder.Services.AddScoped<AbonosCliente>();
 builder.Services.AddHttpClient("Autenticacion", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);

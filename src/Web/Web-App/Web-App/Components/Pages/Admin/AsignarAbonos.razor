@@ -1,0 +1,300 @@
+@page "/admin/abonos/asignar"
+@using Web_App.Components.Abonos
+@using Web_App.Models.Abonos
+@using Web_App.Models.Operational
+@using Web_App.Services.Abonos
+@using Web_App.Services.Authentication
+@using Web_App.Services.Operational
+@inject ISesionCliente Sesion
+@inject AbonosCliente Cliente
+@inject BusquedaItinerariosCliente Busqueda
+@inject TimeProvider Reloj
+
+<PageTitle>Asignar abonos · Berrutti</PageTitle>
+<div class="page-header">
+    <h1>Asignar abonos</h1>
+    <p>Elegí el pasajero, el itinerario, el mes y las unidades. Revisá los abonos antes de confirmar.</p>
+</div>
+@if (!Sesion.Estado.Autenticada)
+{
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
+        Ingresá con la cuenta de administrador para continuar.
+        <br /><a class="btn btn-primary" href="/ingreso">Ir al ingreso</a>
+    </Alerta>
+}
+else if (!_autorizado)
+{
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Acceso no confirmado">
+        @_mensajeAcceso
+        <br /><button type="button" class="btn btn-secondary" @onclick="ComprobarAccesoAsync" disabled="@_comprobando">Comprobar acceso</button>
+    </Alerta>
+}
+else if (_errorParadas is not null)
+{
+    <Alerta Tipo="TipoAviso.Error" Titulo="No se pudieron cargar las paradas">
+        @_errorParadas
+        <br /><button type="button" class="btn btn-secondary" @onclick="CargarParadasAsync">Reintentar</button>
+    </Alerta>
+}
+else
+{
+    <div @ref="_aviso" tabindex="-1">
+        @if (_creada is { } creada)
+        {
+            <Alerta Tipo="TipoAviso.Exito" Titulo="Abonos asignados">
+                El sistema confirmó la asignación de @MesesAbono.Etiqueta(creada.Mes) para @creada.CorreoPasajero (@creada.Origen.Nombre a @creada.Destino.Nombre):
+                <ul>
+                    @foreach (var a in creada.Abonos.OrderBy(a => a.Orden))
+                    {
+                        <li>Abono @a.Orden, @a.Origen.Nombre a @a.Destino.Nombre: @a.Saldo de @a.Iniciales unidades (@InsigniaEstadoAbono.TextoDe(a.Estado))</li>
+                    }
+                </ul>
+                <a class="btn btn-secondary" href="@("admin/abonos?correo=" + Uri.EscapeDataString(creada.CorreoPasajero))">Ver abonos del pasajero</a>
+            </Alerta>
+        }
+        @if (_error is not null)
+        {
+            <Alerta Tipo="TipoAviso.Error" Titulo="@(_incierto ? "No se pudo confirmar la asignación" : "Revisá el formulario")">
+                @_error
+                <br />@(_incierto ? "No sabemos si los abonos se crearon." : "No se creó ningún abono.")
+            </Alerta>
+            @if (_incierto)
+            {
+                <Alerta Tipo="TipoAviso.Advertencia" Titulo="Antes de reintentar, consultá la lista">
+                    Revisá si @_form.CorreoPasajero ya tiene un conjunto de @(_form.Mes is null ? "ese mes" : MesesAbono.Etiqueta(_form.Mes)) con este itinerario; si lo tiene, el sistema rechazará repetirlo.
+                    <br /><a class="btn btn-secondary" href="@("admin/abonos?correo=" + Uri.EscapeDataString(_form.CorreoPasajero))">Consultar la lista</a>
+                </Alerta>
+            }
+            @if (_duplicado)
+            {
+                <p><a class="btn btn-secondary" href="@("admin/abonos?correo=" + Uri.EscapeDataString(_form.CorreoPasajero))">Ir a Renovar</a>
+                    <span class="text-muted small">Con otro itinerario, el mismo mes sí se puede asignar.</span></p>
+            }
+        }
+    </div>
+    <div class="abono-comparar">
+        <EditForm Model="_form" OnValidSubmit="ConfirmarAsync" class="card" novalidate>
+            <DataAnnotationsValidator />
+            <ResumenValidacion />
+            <h2>Datos de la asignación</h2>
+            <div class="field">
+                <label for="asignar-correo">Pasajero (correo exacto de la cuenta)</label>
+                <InputText id="asignar-correo" @bind-Value="_form.CorreoPasajero" type="email" autocomplete="off" />
+                <ValidationMessage For="() => _form.CorreoPasajero" />
+            </div>
+            <div class="field">
+                <label for="asignar-origen">Origen</label>
+                <InputSelect id="asignar-origen" Value="_form.OrigenId" ValueChanged="(string? v) => CambiarItinerario(() => _form.OrigenId = v)" ValueExpression="() => _form.OrigenId">
+                    <option value="">Elegí el origen</option>
+                    @foreach (var p in _paradas) { <option value="@p.Id">@p.Nombre</option> }
+                </InputSelect>
+                <ValidationMessage For="() => _form.OrigenId" />
+            </div>
+            <div class="field">
+                <label for="asignar-destino">Destino</label>
+                <InputSelect id="asignar-destino" Value="_form.DestinoId" ValueChanged="(string? v) => CambiarItinerario(() => _form.DestinoId = v)" ValueExpression="() => _form.DestinoId">
+                    <option value="">Elegí el destino</option>
+                    @foreach (var p in _paradas) { <option value="@p.Id">@p.Nombre</option> }
+                </InputSelect>
+                <ValidationMessage For="() => _form.DestinoId" />
+            </div>
+            <div class="grid-form">
+                <div class="field">
+                    <label for="asignar-mes">Mes</label>
+                    <InputSelect id="asignar-mes" Value="_form.Mes" ValueChanged="(string? v) => CambiarItinerario(() => _form.Mes = v)" ValueExpression="() => _form.Mes">
+                        <option value="">Elegí el mes</option>
+                        @foreach (var m in _meses) { <option value="@m">@MesesAbono.Etiqueta(m)</option> }
+                    </InputSelect>
+                    <p class="field-hint">@(_form.Mes is { Length: > 0 } mes && MesesAbono.TryLeer(mes, out _) ? $"Vigencia: {MesesAbono.Fecha(MesesAbono.Vigencia(mes).Desde)} al {MesesAbono.Fecha(MesesAbono.Vigencia(mes).Hasta)}" : "El mes en curso o uno futuro.")</p>
+                    <ValidationMessage For="() => _form.Mes" />
+                </div>
+                <div class="field">
+                    <label for="asignar-unidades">Unidades</label>
+                    <InputNumber id="asignar-unidades" @bind-Value="_form.Unidades" />
+                    <p class="field-hint">Por abono, entre 1 y 60.</p>
+                    <ValidationMessage For="() => _form.Unidades" />
+                </div>
+            </div>
+
+            <fieldset class="field" aria-describedby="asignar-itin-ayuda">
+                <legend class="field-label">Itinerario</legend>
+                <p id="asignar-itin-ayuda" class="field-hint">Buscá los itinerarios que ofrecen los servicios de ese mes y elegí uno.</p>
+                <button type="button" class="btn btn-secondary" disabled="@(!PuedeBuscarOpciones || _cargandoOpciones || _operando)" @onclick="CargarOpcionesAsync">@(_cargandoOpciones ? "Buscando…" : "Ver itinerarios")</button>
+                @if (_errorOpciones is not null)
+                {
+                    <Alerta Tipo="TipoAviso.Advertencia" Titulo="No se puede asignar">@_errorOpciones <br />Sin itinerario no se puede confirmar la asignación.</Alerta>
+                }
+                @if (_opciones is { } opciones)
+                {
+                    @for (var i = 0; i < opciones.Count; i++)
+                    {
+                        var indice = i;
+                        var opcion = opciones[i];
+                        <label class="opcion-itinerario @(_elegida == i ? "elegida" : null)">
+                            <input type="radio" name="opcion-itinerario" checked="@(_elegida == indice)" @onchange="() => _elegida = indice" />
+                            @DescribirOpcion(opcion)
+                        </label>
+                    }
+                }
+                @if (_errorItinerario is not null) { <p class="validation-message">@_errorItinerario</p> }
+            </fieldset>
+
+            <div class="cluster">
+                <button class="btn btn-primary" disabled="@(_operando || _cargandoOpciones)">@(_operando ? "Confirmando…" : (_incierto ? "Reintentar" : "Confirmar asignación"))</button>
+                <a class="btn btn-secondary" href="admin/abonos">Cancelar</a>
+            </div>
+            <p class="field-hint mb-hint">La vista previa aparece cuando el itinerario está elegido.</p>
+        </EditForm>
+
+        <section class="card" aria-labelledby="titulo-previa" aria-live="polite">
+            @if (OpcionElegida is { } elegida && _form.Mes is { Length: > 0 } mesPrevia && MesesAbono.TryLeer(mesPrevia, out _))
+            {
+                var vigencia = MesesAbono.Vigencia(mesPrevia);
+                <h2 id="titulo-previa">Se @(elegida.Tramos.Count == 1 ? "creará 1 abono" : $"crearán {elegida.Tramos.Count} abonos")</h2>
+                <p class="text-muted">@DescribirOpcion(elegida): un abono por tramo, con las mismas unidades iniciales y saldos independientes.</p>
+                @foreach (var t in elegida.Tramos.OrderBy(t => t.Orden))
+                {
+                    <Tarjeta Clase="mb-card">
+                        <p class="abono-tarjeta-cab"><span>Abono @t.Orden</span><Insignia Tipo="TipoAviso.Advertencia">Sin crear</Insignia></p>
+                        <p class="abono-tramo">@t.Origen.Nombre → @t.Destino.Nombre</p>
+                        <dl class="abono-datos">
+                            <div><dt>Vigencia</dt><dd>@MesesAbono.Fecha(vigencia.Desde) al @MesesAbono.Fecha(vigencia.Hasta)</dd></div>
+                            <div><dt>Unidades iniciales</dt><dd>@(_form.Unidades?.ToString() ?? "–")</dd></div>
+                        </dl>
+                    </Tarjeta>
+                    @if (elegida.Transbordo is { } tr && t.Orden == 1 && elegida.Tramos.Count > 1)
+                    {
+                        <p class="card-soft">Transbordo en @tr.Nombre</p>
+                    }
+                }
+                <Alerta Titulo="Todavía no se asignó nada">Los abonos se crean recién cuando confirmás y el sistema lo confirma.</Alerta>
+                <p class="text-muted small">Un itinerario directo crea un solo abono. Cada abono sirve en ambos sentidos de su par de paradas.</p>
+            }
+            else
+            {
+                <h2 id="titulo-previa">Vista previa</h2>
+                <p class="text-muted">Elegí el origen, el destino, el mes y un itinerario para ver los abonos que se van a crear.</p>
+            }
+        </section>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "correo")] public string? CorreoInicial { get; set; }
+
+    private FormularioAsignacion _form = default!;
+    private IReadOnlyList<ParadaDto> _paradas = [];
+    private IReadOnlyList<string> _meses = [];
+    private List<OpcionItinerarioAbonoDto>? _opciones;
+    private AsignacionAbonosDto? _creada;
+    private int _elegida = -1;
+    private string _mensajeAcceso = "Verificando tus permisos…";
+    private string? _errorParadas, _errorOpciones, _errorItinerario, _error;
+    private bool _autorizado, _comprobando, _cargandoOpciones, _operando, _incierto, _duplicado, _enfocarAviso;
+    private ElementReference _aviso;
+
+    private OpcionItinerarioAbonoDto? OpcionElegida => _opciones is { } o && _elegida >= 0 && _elegida < o.Count ? o[_elegida] : null;
+
+    private bool PuedeBuscarOpciones =>
+        !string.IsNullOrEmpty(_form.OrigenId) && !string.IsNullOrEmpty(_form.DestinoId) && _form.OrigenId != _form.DestinoId
+        && MesesAbono.EsActualOFuturo(_form.Mes, Reloj);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _meses = MesesAbono.Disponibles(Reloj);
+        _form = new FormularioAsignacion(Reloj) { CorreoPasajero = CorreoInicial ?? string.Empty, Mes = _meses[0] };
+        if (Sesion.Estado.Autenticada) await ComprobarAccesoAsync();
+        else _mensajeAcceso = "Ingresá con una sesión activa.";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_enfocarAviso) return;
+        _enfocarAviso = false;
+        try { await _aviso.FocusAsync(); } catch (InvalidOperationException) { }
+    }
+
+    private async Task ComprobarAccesoAsync()
+    {
+        if (!Sesion.Estado.Autenticada) { _mensajeAcceso = "Ingresá con una sesión activa."; return; }
+        _comprobando = true;
+        var acceso = await Sesion.ProbarAdministradorAsync();
+        _autorizado = acceso.Exito;
+        _mensajeAcceso = acceso.Mensaje;
+        _comprobando = false;
+        if (_autorizado) await CargarParadasAsync();
+    }
+
+    private async Task CargarParadasAsync()
+    {
+        var r = await Busqueda.ListarParadasAsync();
+        _paradas = r.Items;
+        _errorParadas = r.Error;
+    }
+
+    // Cambiar origen, destino o mes invalida las opciones ya cargadas: son del mes y el par de paradas anteriores.
+    private void CambiarItinerario(Action cambiar)
+    {
+        cambiar();
+        _opciones = null; _elegida = -1; _errorOpciones = null; _errorItinerario = null; _error = null; _duplicado = false; _incierto = false;
+    }
+
+    private async Task CargarOpcionesAsync()
+    {
+        if (!PuedeBuscarOpciones || _cargandoOpciones) return;
+        _cargandoOpciones = true; _opciones = null; _elegida = -1; _errorOpciones = null; _errorItinerario = null;
+        try
+        {
+            var r = await Cliente.ListarOpcionesAsync(_form.OrigenId!, _form.DestinoId!, _form.Mes!);
+            if (r.Datos is { Count: > 0 } datos) { _opciones = datos; if (datos.Count == 1) _elegida = 0; }
+            else _errorOpciones = r.Datos is not null ? "No hay itinerarios entre esas paradas en ese mes." : r.Error;
+        }
+        finally { _cargandoOpciones = false; }
+    }
+
+    private static string DescribirOpcion(OpcionItinerarioAbonoDto o)
+    {
+        var ordenados = o.Tramos.OrderBy(t => t.Orden).ToList();
+        if (ordenados.Count == 0) return "Itinerario sin tramos";
+        var origen = ordenados[0].Origen.Nombre;
+        var destino = ordenados[^1].Destino.Nombre;
+        return o.Transbordo is { } t && ordenados.Count > 1
+            ? $"{origen} a {destino} con {ordenados.Count - 1} transbordo en {t.Nombre}: " + string.Join(" → ", ordenados.Select(x => x.Origen.Nombre).Append(destino))
+            : $"{origen} a {destino}, directo";
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        if (_operando) return;
+        _error = null; _errorItinerario = null; _duplicado = false; _incierto = false; _creada = null;
+        if (OpcionElegida is not { } opcion)
+        {
+            _errorItinerario = "Elegí un itinerario. Buscá los itinerarios del mes y seleccioná uno.";
+            _error = "Falta elegir el itinerario. No se envió nada.";
+            return;
+        }
+        _operando = true;
+        try
+        {
+            var r = await Cliente.AsignarAsync(new AsignarAbonosRequestDto
+            {
+                CorreoPasajero = _form.CorreoPasajero,
+                OrigenId = _form.OrigenId!,
+                DestinoId = _form.DestinoId!,
+                TramoIds = [.. opcion.Tramos.OrderBy(t => t.Orden).Select(t => t.TramoId)],
+                Mes = _form.Mes!,
+                Unidades = _form.Unidades!.Value
+            });
+            if (r.Datos is { } creada)
+            {
+                _creada = creada;
+                _opciones = null; _elegida = -1;
+            }
+            else
+            {
+                _error = r.Error; _incierto = r.Incierto; _duplicado = r.EstadoHttp == 409;
+            }
+        }
+        finally { _operando = false; _enfocarAviso = true; }
+    }
+}

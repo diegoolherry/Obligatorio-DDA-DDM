@@ -356,3 +356,32 @@ summary { min-height: var(--touch-min); display: flex; align-items: center; font
 
 /* FocusOnNavigate enfoca el h1 por programa para anunciar la página; no es un control, así que no lleva contorno */
 h1:focus { outline: none; }
+
+/* MVP-006: abonos (W10–W16) */
+.abono-conjunto { margin-bottom: var(--spacing-4); }
+.abono-conjunto-cab { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--spacing-3); margin-bottom: var(--spacing-3); }
+.abono-conjunto-cab h3 { margin: 0; }
+.abono-fila { display: grid; gap: var(--spacing-2) var(--spacing-4); align-items: center; padding: var(--spacing-3) 0; border-top: 1px solid var(--color-border-200); }
+@media (min-width: 48em) {
+    .abono-fila { grid-template-columns: 2fr 1.2fr 1.4fr auto; }
+}
+.abono-tramo { font-weight: 700; }
+.saldo-valor { font-size: var(--text-heading); font-weight: 800; }
+.saldo-total { font-size: var(--text-body-sm); color: var(--color-ink-700); }
+.saldo-barra { height: 0.5rem; background: var(--color-surface-100); border-radius: var(--radius-full); overflow: hidden; margin-top: var(--spacing-1); }
+.saldo-barra > span { display: block; height: 100%; background: var(--color-ink-900); }
+.abono-tarjetas { display: grid; gap: var(--spacing-4); margin-bottom: var(--spacing-4); }
+@media (min-width: 48em) {
+    .abono-tarjetas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .abono-comparar { display: grid; grid-template-columns: 1fr 1fr; gap: var(--spacing-6); align-items: start; }
+    .abono-detalle { display: grid; grid-template-columns: 22rem 1fr; gap: var(--spacing-6); align-items: start; }
+}
+.abono-tarjeta-cab { display: flex; justify-content: space-between; align-items: center; gap: var(--spacing-2); font-size: var(--text-body-sm); color: var(--color-ink-700); }
+.abono-tarjeta .abono-tramo { font-size: var(--text-subtitle); margin: var(--spacing-3) 0 var(--spacing-1); }
+.abono-datos { display: flex; flex-wrap: wrap; gap: var(--spacing-2) var(--spacing-8); margin: var(--spacing-3) 0; padding-top: var(--spacing-3); border-top: 1px solid var(--color-border-200); }
+.abono-datos dt { font-size: var(--text-caption); color: var(--color-ink-500); }
+.abono-datos dd { margin: 0; font-weight: 600; }
+.codigo-qr { display: block; width: 100%; max-width: 17.5rem; margin: var(--spacing-4) auto; border: 2px solid var(--color-ink-900); border-radius: var(--radius-md); background: #FFFFFF; }
+.opcion-itinerario { display: block; padding: var(--spacing-3) var(--spacing-4); border: 1.5px solid var(--color-border-200); border-radius: var(--radius-md); margin-bottom: var(--spacing-2); }
+.opcion-itinerario.elegida { border-color: var(--color-primary-600); border-width: 2px; }
+.opcion-itinerario input { width: auto; min-height: 0; margin-right: var(--spacing-2); }

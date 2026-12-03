@@ -14,12 +14,14 @@
         @* Cada enlace se muestra según el rol de la sesión. Ocultarlos no autoriza nada: la API comprueba cada permiso. *@
         @if (EsPasajero)
         {
+            <li><NavLink class="nav-link" href="pasajero/abonos">Mis abonos</NavLink></li>
             <li><NavLink class="nav-link" href="pasajero/ubicacion">Ubicación del servicio</NavLink></li>
         }
         @if (EsAdministrador)
         {
             <li><NavLink class="nav-link" href="admin/operativa">Administración operativa</NavLink></li>
             <li><NavLink class="nav-link" href="admin/catalogo">Catálogo de rutas</NavLink></li>
+            <li><NavLink class="nav-link" href="admin/abonos">Abonos</NavLink></li>
         }
     </ul>
     <div class="nav-session">

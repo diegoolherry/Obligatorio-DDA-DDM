@@ -96,6 +96,6 @@ Después del inicio de sesión, mostrar solo navegación pertinente al rol. Un a
 
 - **Decidido (2026-11-12, Diego; Enzo confirma en `FIN-010-01`):** nombre Berrutti y paleta basada en su identidad, sin logo ni fotografías. Diseño primero en OpenPencil y después en código, empezando por Mobile; Mobile migra a NativeWind si su compatibilidad con Expo 58 se verifica.
 - **Hecho en `FIN-010-01`:** tokens (§3) y 13 mockups Mobile en `design/fin-010/`, aprobados por Diego el 2026-11-12.
-- **Pendiente:** confirmación de Enzo; mockups de Mis abonos, Cuenta, confirmación de pago, permiso de cámara denegado y listas vacías o cargando; revisión contra la consigna oficial del curso.
+- **Pendiente:** confirmación de Enzo; mockups de Cuenta, confirmación de pago, permiso de cámara denegado y listas vacías o cargando; revisión contra la consigna oficial del curso. Los mockups de abonos ya existen (M28–M40 en `design/fin-010`, W10–W16 en `design/fin-010-03`, MVP-006).
 - Confirmar con la consigna los límites de cada pantalla, parámetros académicos de publicación/desactualización y datos ficticios. No incorporar servicios, horarios, reservas ni información de contacto reales.
 - Para aprobar wireframes: cada rol debe completar su tarea principal, cada QR debe tener tramo explícito, cada validación no confirmada debe ser distinguible del éxito y la ubicación desactualizada no debe aparentar tiempo real. Revisar contraste de las combinaciones finales y el recorrido con teclado/tacto antes de implementar UI.

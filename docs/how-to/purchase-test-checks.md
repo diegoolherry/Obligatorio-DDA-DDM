@@ -100,6 +100,20 @@ Qué comprueba `--run` (sale con código 0 si todo pasa, 1 ante el primer fallo 
 
 Un bloqueo o interbloqueo de MySQL (1205/1213) en las asignaciones o renovaciones simultáneas se acepta como perdedor (nunca como escritura parcial); el descuento de abonos no lo tolera: ante un error de MySQL la suite falla.
 
+## Pantallas Web de abonos (MVP-006, T3)
+
+Rutas de Blazor: `/admin/abonos` (lista, renovar, suspender y reactivar), `/admin/abonos/asignar` (asignar) y `/pasajero/abonos` («Mis abonos» con el QR). Consumen los endpoints de [Abonos (MVP-006)](../reference/api.md#abonos-mvp-006-corte-api-de-asignación-y-consulta); el diseño sale de `design/fin-010-03` (W10–W16).
+
+**Verificación automática:** `dotnet run --project tests/WebAbonos/WebAbonos.csproj` (rutas, métodos y cuerpos del cliente, rol usado por cada llamada, una escritura sin respuesta confirmada, `5xx` o con cuerpo ilegible queda «incierta» y nunca se muestra como éxito, mes en hora de Uruguay, validación de los formularios y el QR: la matriz se vuelve a leer con un lector aparte, con máscara, BCH del formato y síndrome Reed-Solomon). Además se comparó, fuera del repositorio, la matriz con la librería `qrcode` (en modo byte, misma versión y máscara) para ocho códigos de 64 hexadecimales: 0 módulos distintos. No se escaneó con una cámara y las pantallas Razor no tienen pruebas automatizadas de renderizado.
+
+**Recorrido manual (camino feliz).** Con la API local y los datos de demostración:
+
+1. Ingresar como administrador → «Abonos» → escribir `pasajero.demo@example.test` → «Buscar abonos»: se ve el conjunto sembrado (dos abonos, saldo y estado).
+2. «Asignar abonos» → pasajero, origen, destino, mes y unidades → «Ver itinerarios» → elegir una opción: la vista previa lista un abono por tramo → «Confirmar asignación»: el aviso verde sale de la respuesta de la API. Repetir el mismo itinerario y mes: aparece el error de duplicado con «Ir a Renovar».
+3. En la lista: «Suspender conjunto» → confirmar: los estados cambian solo cuando responde la API. «Renovar conjunto» queda deshabilitado mientras esté suspendido; «Reactivar conjunto» lo habilita. «Renovar conjunto» → mes y unidades → «Confirmar renovación» (el saldo sobrante se pierde, como avisa la pantalla).
+4. Salir e ingresar como `pasajero.demo@example.test` → «Mis abonos»: una tarjeta por abono con vigencia, saldo y estado; «Mostrar QR de este abono» solo en abonos activos; en los demás se ve el motivo. En el detalle, «Actualizar saldo» vuelve a pedir los datos a la API.
+5. Fallos: detener la API y pulsar «Actualizar» o «Confirmar asignación»: se muestra el error con «Reintentar» y, en las escrituras, «No sabemos si los abonos se crearon» sin ningún cambio de saldo.
+
 ## Comprobaciones SQL posteriores de solo lectura
 
 Ejecuta estas consultas únicamente con autorización de lectura al fixture y reemplaza `<IC>` y `<PG>` por identificadores observados. No selecciones ni copies `qr_opaco`; informa solo cantidades/identificadores de ticket. La suite ya se ejecutó; estas consultas son una comprobación posterior opcional, no autorizan cambios ni una nueva corrida. Las cantidades de una DB con datos retenidos no son un nuevo resultado limpio de suite.

@@ -1,0 +1,353 @@
+@page "/admin/abonos"
+@using Web_App.Components.Abonos
+@using Web_App.Models.Abonos
+@using Web_App.Services.Abonos
+@using Web_App.Services.Authentication
+@inject ISesionCliente Sesion
+@inject AbonosCliente Cliente
+@inject TimeProvider Reloj
+@inject NavigationManager Navegacion
+
+<PageTitle>Abonos · Berrutti</PageTitle>
+@if (!Sesion.Estado.Autenticada)
+{
+    <div class="page-header"><h1>Abonos</h1></div>
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
+        Ingresá con la cuenta de administrador para continuar.
+        <br /><a class="btn btn-primary" href="/ingreso">Ir al ingreso</a>
+    </Alerta>
+}
+else if (!_autorizado)
+{
+    <div class="page-header"><h1>Abonos</h1></div>
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Acceso no confirmado">
+        @_mensajeAcceso
+        <br /><button type="button" class="btn btn-secondary" @onclick="ComprobarAccesoAsync" disabled="@_comprobando">Comprobar acceso</button>
+    </Alerta>
+}
+else if (_renovando is { } actual && _formRenovacion is not null)
+{
+    @* W13: renovar. El conjunto actual sigue vigente, con su saldo, hasta que la API confirme la renovación. *@
+    (DateOnly Desde, DateOnly Hasta)? vigenciaNueva = _formRenovacion.Mes is { } m && MesesAbono.TryLeer(m, out _) ? MesesAbono.Vigencia(m) : null;
+    <div class="page-header">
+        <h1 @ref="_titulo" tabindex="-1">Renovar abonos</h1>
+        <p>Revisá el conjunto actual y el nuevo antes de confirmar.</p>
+    </div>
+    <p><strong>@actual.CorreoPasajero</strong></p>
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="El conjunto nuevo reemplaza al actual">
+        Los abonos de @MesesAbono.Etiqueta(actual.Mes) dejan de usarse y el saldo sobrante se pierde: no se traslada al conjunto nuevo. Esta acción no se puede deshacer.
+    </Alerta>
+    @if (_errorRenovacion is not null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="@(_renovacionIncierta ? "No se pudo confirmar la renovación" : "No se renovó el conjunto")">
+            @_errorRenovacion
+            @if (_renovacionIncierta)
+            {
+                <br /><span>Antes de reintentar, consultá la lista: si el conjunto ya figura renovado, el sistema rechazará repetirlo.</span>
+            }
+        </Alerta>
+    }
+    <div class="abono-comparar mb-section">
+        <Tarjeta>
+            <h2>Conjunto actual <Insignia>Se reemplaza</Insignia></h2>
+            <p class="text-muted">@MesesAbono.Etiqueta(actual.Mes) · @MesesAbono.Fecha(actual.VigenteDesde) al @MesesAbono.Fecha(actual.VigenteHasta)</p>
+            @foreach (var abono in actual.Abonos.OrderBy(a => a.Orden))
+            {
+                <div class="abono-fila">
+                    <span class="abono-tramo">@abono.Origen.Nombre → @abono.Destino.Nombre</span>
+                    <SaldoAbono Saldo="abono.Saldo" Iniciales="abono.Iniciales" />
+                    <span><InsigniaEstadoAbono Estado="abono.Estado" /> @(abono.Saldo > 0 ? $"Se pierden {abono.Saldo} unidades" : "Sin saldo sobrante")</span>
+                </div>
+            }
+        </Tarjeta>
+        <Tarjeta>
+            <h2>Conjunto nuevo <Insignia Tipo="TipoAviso.Advertencia">Sin crear</Insignia></h2>
+            <p class="text-muted">
+                @(vigenciaNueva is { } v ? $"{MesesAbono.Etiqueta(_formRenovacion.Mes!)} · {MesesAbono.Fecha(v.Desde)} al {MesesAbono.Fecha(v.Hasta)}" : "Elegí el mes")
+            </p>
+            @foreach (var abono in actual.Abonos.OrderBy(a => a.Orden))
+            {
+                <div class="abono-fila">
+                    <span class="abono-tramo">@abono.Origen.Nombre → @abono.Destino.Nombre</span>
+                    <span class="text-muted small">Unidades iniciales <strong>@(_formRenovacion.Unidades?.ToString() ?? "–")</strong></span>
+                </div>
+            }
+        </Tarjeta>
+    </div>
+    <EditForm Model="_formRenovacion" OnValidSubmit="RenovarAsync" class="card mb-section">
+        <DataAnnotationsValidator />
+        <ResumenValidacion />
+        <h2>Datos de la renovación</h2>
+        <div class="grid-form">
+            <div class="field">
+                <label for="renovar-mes">Mes</label>
+                <InputSelect id="renovar-mes" @bind-Value="_formRenovacion.Mes">
+                    @foreach (var mes in _meses) { <option value="@mes">@MesesAbono.Etiqueta(mes)</option> }
+                </InputSelect>
+                <p class="field-hint">El mes en curso o uno futuro, del primer al último día.</p>
+                <ValidationMessage For="() => _formRenovacion.Mes" />
+            </div>
+            <div class="field">
+                <label for="renovar-unidades">Unidades por abono</label>
+                <InputNumber id="renovar-unidades" @bind-Value="_formRenovacion.Unidades" />
+                <p class="field-hint">Entre 1 y 60; la misma cantidad inicial para todos los abonos.</p>
+                <ValidationMessage For="() => _formRenovacion.Unidades" />
+            </div>
+        </div>
+        <p class="field-hint mb-hint">Itinerario: @actual.Origen.Nombre a @actual.Destino.Nombre (se conserva el del conjunto actual).</p>
+        <div class="cluster">
+            <button class="btn btn-primary" disabled="@_operando">@(_operando ? "Renovando…" : (_renovacionIncierta ? "Reintentar renovación" : "Confirmar renovación"))</button>
+            <button type="button" class="btn btn-secondary" disabled="@_operando" @onclick="CancelarRenovacion">Cancelar</button>
+            <span class="text-muted small">El conjunto actual sigue vigente, con su saldo, hasta que el sistema confirme la renovación.</span>
+        </div>
+    </EditForm>
+}
+else
+{
+    <div class="page-header">
+        <h1>Abonos</h1>
+        <p>Conjuntos de abonos de un pasajero: un abono por tramo del itinerario, cada uno con su saldo. Suspender y reactivar afectan al conjunto entero.</p>
+    </div>
+    <EditForm Model="_busqueda" OnValidSubmit="BuscarAsync" class="grid-search mb-section">
+        <div class="field">
+            <label for="abonos-correo">Pasajero (correo exacto de la cuenta)</label>
+            <InputText id="abonos-correo" @bind-Value="_busqueda.Correo" type="email" autocomplete="off" />
+            <ValidationMessage For="() => _busqueda.Correo" />
+        </div>
+        <div class="field"><button class="btn btn-secondary" disabled="@(_cargando || _operando)">@(_cargando ? "Buscando…" : "Buscar abonos")</button></div>
+        <div class="field"><a class="btn btn-primary" href="@RutaAsignar">Asignar abonos</a></div>
+        <DataAnnotationsValidator />
+    </EditForm>
+    <div @ref="_aviso" tabindex="-1">
+        @if (_resultado is not null) { <Alerta Tipo="TipoAviso.Exito">@_resultado</Alerta> }
+        @if (_errorOperacion is not null)
+        {
+            <Alerta Tipo="TipoAviso.Error" Titulo="@(_operacionIncierta ? "No se pudo confirmar el cambio" : "No se hizo el cambio")">
+                @_errorOperacion
+                @if (_operacionIncierta) { <br /><span>Consultá la lista antes de reintentar.</span> }
+            </Alerta>
+        }
+    </div>
+    @if (_cargando)
+    {
+        <Alerta>Cargando los abonos del pasajero…</Alerta>
+    }
+    else if (_errorLista is not null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No se pudieron cargar los abonos">
+            @_errorLista
+            <br /><button type="button" class="btn btn-secondary" @onclick="BuscarAsync" disabled="@_operando">Reintentar</button>
+        </Alerta>
+    }
+    else if (_conjuntos is null)
+    {
+        <Alerta>Ingresá el correo de un pasajero para ver sus conjuntos de abonos.</Alerta>
+    }
+    else if (_conjuntos.Count == 0)
+    {
+        <Alerta Titulo="Sin conjuntos vigentes">@_correoConsultado no tiene abonos asignados. Podés <a href="@RutaAsignar">asignar abonos</a>.</Alerta>
+    }
+    else
+    {
+        @foreach (var conjunto in _conjuntos)
+        {
+            AccionConjunto? pendiente = _pendiente is { } p && p.Id == conjunto.Id ? p.Accion : null;
+            <section class="card abono-conjunto" aria-labelledby="@("c-" + conjunto.Id)">
+                <div class="abono-conjunto-cab">
+                    <div>
+                        <h2 id="@("c-" + conjunto.Id)" class="h3">@conjunto.CorreoPasajero</h2>
+                        <p class="text-muted small">Conjunto de <Insignia Acento="true">@MesesAbono.Etiqueta(conjunto.Mes)</Insignia> · @conjunto.Origen.Nombre a @conjunto.Destino.Nombre (@Tramos(conjunto))</p>
+                    </div>
+                    <div class="cluster">
+                        <button type="button" class="btn btn-secondary" disabled="@(_operando || conjunto.Suspendida)" @onclick="() => IniciarRenovacion(conjunto)">Renovar conjunto</button>
+                        <button type="button" class="btn btn-secondary" disabled="@_operando" @onclick="() => Pedir(conjunto.Id, conjunto.Suspendida ? AccionConjunto.Reactivar : AccionConjunto.Suspender)">@(conjunto.Suspendida ? "Reactivar conjunto" : "Suspender conjunto")</button>
+                    </div>
+                </div>
+                @if (conjunto.Suspendida) { <p class="field-hint">Para renovar un conjunto suspendido, primero reactivalo.</p> }
+                @foreach (var abono in conjunto.Abonos.OrderBy(a => a.Orden))
+                {
+                    <div class="abono-fila">
+                        <span class="abono-tramo">@abono.Origen.Nombre → @abono.Destino.Nombre</span>
+                        <span>@MesesAbono.Fecha(conjunto.VigenteDesde) al @MesesAbono.Fecha(conjunto.VigenteHasta)</span>
+                        <SaldoAbono Saldo="abono.Saldo" Iniciales="abono.Iniciales" />
+                        <InsigniaEstadoAbono Estado="abono.Estado" />
+                    </div>
+                }
+                @if (pendiente is { } accion)
+                {
+                    @* W14: la confirmación es explícita y el estado solo cambia cuando la API responde. *@
+                    <Alerta Tipo="@(accion == AccionConjunto.Suspender ? TipoAviso.Advertencia : TipoAviso.Info)" Titulo="@(accion == AccionConjunto.Suspender ? "Suspender pendiente" : "Reactivar pendiente")" aria-busy="@_operando.ToString().ToLowerInvariant()">
+                        @if (accion == AccionConjunto.Suspender)
+                        {
+                            <p>¿Confirmás suspender el conjunto entero de @conjunto.CorreoPasajero (@MesesAbono.Etiqueta(conjunto.Mes))? Se suspenden los @conjunto.Abonos.Count abonos: @TextoTramos(conjunto). El cobrador los rechaza hasta que reactives el conjunto. Los saldos (@TextoSaldos(conjunto)) se conservan.</p>
+                        }
+                        else
+                        {
+                            <p>¿Confirmás reactivar el conjunto entero de @conjunto.CorreoPasajero (@MesesAbono.Etiqueta(conjunto.Mes))? Se reactivan los @conjunto.Abonos.Count abonos: vuelven a validarse con sus saldos actuales (@TextoSaldos(conjunto)) y su vigencia hasta el @MesesAbono.Fecha(conjunto.VigenteHasta).</p>
+                        }
+                        @if (_operando) { <p role="status">@(accion == AccionConjunto.Suspender ? "Suspendiendo…" : "Reactivando…") Esperando la confirmación del sistema; el estado no cambia hasta recibirla.</p> }
+                        <div class="cluster">
+                            <button type="button" class="btn @(accion == AccionConjunto.Suspender ? "btn-danger" : "btn-primary")" disabled="@_operando" @onclick="ConfirmarAsync">@(accion == AccionConjunto.Suspender ? "Suspender conjunto" : "Reactivar conjunto")</button>
+                            <button type="button" class="btn btn-secondary" disabled="@_operando" @onclick="CancelarPedido">Cancelar</button>
+                        </div>
+                    </Alerta>
+                }
+            </section>
+        }
+        <p class="text-muted small">Dos conjuntos en el mismo mes solo con itinerarios distintos. Renovar reemplaza al conjunto actual y el saldo sobrante se pierde. El sistema decide el estado.</p>
+    }
+}
+
+@code {
+    private enum AccionConjunto { Suspender, Reactivar }
+
+    [SupplyParameterFromQuery(Name = "correo")] public string? CorreoInicial { get; set; }
+
+    private readonly FormularioBusqueda _busqueda = new();
+    private FormularioRenovacion? _formRenovacion;
+    private List<AsignacionAbonosDto>? _conjuntos;
+    private AsignacionAbonosDto? _renovando;
+    private (string Id, AccionConjunto Accion)? _pendiente;
+    private IReadOnlyList<string> _meses = [];
+    private string _mensajeAcceso = "Verificando tus permisos…";
+    private string? _correoConsultado, _errorLista, _errorOperacion, _errorRenovacion, _resultado;
+    private bool _autorizado, _comprobando, _cargando, _operando, _operacionIncierta, _renovacionIncierta, _enfocarAviso, _enfocarTitulo;
+    private ElementReference _aviso, _titulo;
+
+    private string RutaAsignar => "admin/abonos/asignar" + (string.IsNullOrWhiteSpace(_busqueda.Correo) ? "" : "?correo=" + Uri.EscapeDataString(_busqueda.Correo));
+
+    private static string Tramos(AsignacionAbonosDto c) => c.Abonos.Count == 1 ? "directo" : $"{c.Abonos.Count} tramos";
+    private static string TextoTramos(AsignacionAbonosDto c) => string.Join(" y ", c.Abonos.OrderBy(a => a.Orden).Select(a => $"{a.Origen.Nombre} a {a.Destino.Nombre}"));
+    private static string TextoSaldos(AsignacionAbonosDto c) => string.Join(" y ", c.Abonos.OrderBy(a => a.Orden).Select(a => $"{a.Saldo} de {a.Iniciales}"));
+
+    protected override async Task OnInitializedAsync()
+    {
+        _meses = MesesAbono.Disponibles(Reloj);
+        if (Sesion.Estado.Autenticada) await ComprobarAccesoAsync();
+        else _mensajeAcceso = "Ingresá con una sesión activa.";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_enfocarTitulo && _renovando is not null) { _enfocarTitulo = false; await _titulo.FocusAsync(); }
+        else if (_enfocarAviso) { _enfocarAviso = false; try { await _aviso.FocusAsync(); } catch (InvalidOperationException) { } }
+    }
+
+    private async Task ComprobarAccesoAsync()
+    {
+        if (!Sesion.Estado.Autenticada) { _mensajeAcceso = "Ingresá con una sesión activa."; return; }
+        _comprobando = true;
+        var acceso = await Sesion.ProbarAdministradorAsync();
+        _autorizado = acceso.Exito;
+        _mensajeAcceso = acceso.Mensaje;
+        _comprobando = false;
+        if (_autorizado && !string.IsNullOrWhiteSpace(CorreoInicial))
+        {
+            _busqueda.Correo = CorreoInicial;
+            await BuscarAsync();
+        }
+    }
+
+    // Consulta la lista real; los datos en pantalla son siempre los de la última respuesta confirmada.
+    private async Task BuscarAsync()
+    {
+        if (_cargando || _operando) return;
+        var correo = _busqueda.Correo;
+        if (string.IsNullOrWhiteSpace(correo)) return;
+        _cargando = true; _errorLista = null; _pendiente = null;
+        try
+        {
+            var r = await Cliente.ListarAsignacionesAsync(correo);
+            if (r.Datos is { } datos) { _conjuntos = datos; _correoConsultado = correo; }
+            else { _errorLista = r.Error; _conjuntos = null; }
+        }
+        finally { _cargando = false; }
+    }
+
+    private void Pedir(string id, AccionConjunto accion)
+    {
+        if (_operando) return;
+        _pendiente = (id, accion); _resultado = null; _errorOperacion = null;
+    }
+
+    private void CancelarPedido() { if (!_operando) _pendiente = null; }
+
+    private async Task ConfirmarAsync()
+    {
+        if (_operando || _pendiente is not { } p) return;
+        _operando = true; _resultado = null; _errorOperacion = null; _operacionIncierta = false;
+        try
+        {
+            var r = p.Accion == AccionConjunto.Suspender ? await Cliente.SuspenderAsync(p.Id) : await Cliente.ReactivarAsync(p.Id);
+            if (r.Datos is { } nuevo)
+            {
+                // El estado mostrado es el que confirmó la API en su respuesta.
+                var i = _conjuntos?.FindIndex(c => c.Id == p.Id) ?? -1;
+                if (i >= 0) _conjuntos![i] = nuevo;
+                _resultado = p.Accion == AccionConjunto.Suspender
+                    ? $"Conjunto suspendido. Los {nuevo.Abonos.Count} abonos de {nuevo.CorreoPasajero} figuran como {EstadoDe(nuevo)}, con {TextoSaldos(nuevo)} unidades."
+                    : $"Conjunto reactivado. Los {nuevo.Abonos.Count} abonos de {nuevo.CorreoPasajero} figuran como {EstadoDe(nuevo)}, con {TextoSaldos(nuevo)} unidades.";
+                _pendiente = null;
+            }
+            else
+            {
+                // Se conserva la confirmación pendiente para poder reintentar; la lista no se toca.
+                _errorOperacion = p.Accion == AccionConjunto.Suspender
+                    ? $"No se pudo suspender el conjunto. {r.Error}" : $"No se pudo reactivar el conjunto. {r.Error}";
+                _operacionIncierta = r.Incierto;
+                if (r.EstadoHttp is 404 or 409) _pendiente = null;
+            }
+        }
+        finally { _operando = false; _enfocarAviso = true; }
+    }
+
+    private static string EstadoDe(AsignacionAbonosDto c) =>
+        string.Join(" y ", c.Abonos.OrderBy(a => a.Orden).Select(a => InsigniaEstadoAbono.TextoDe(a.Estado)).Distinct());
+
+    private void IniciarRenovacion(AsignacionAbonosDto conjunto)
+    {
+        if (_operando || conjunto.Suspendida) return;
+        _renovando = conjunto;
+        _errorRenovacion = null; _renovacionIncierta = false; _resultado = null; _errorOperacion = null; _pendiente = null;
+        // Propuesta: el mes siguiente al conjunto, o el actual si ese ya pasó; se puede cambiar.
+        var siguiente = MesesAbono.TryLeer(conjunto.Mes, out var d) ? MesesAbono.Clave(d.AddMonths(1)) : _meses[0];
+        var mes = _meses.Contains(siguiente) ? siguiente : _meses[0];
+        _formRenovacion = new FormularioRenovacion(Reloj, mes, conjunto.Abonos.FirstOrDefault()?.Iniciales ?? 20);
+        _enfocarTitulo = true;
+    }
+
+    private void CancelarRenovacion()
+    {
+        if (_operando) return;
+        _renovando = null; _formRenovacion = null; _errorRenovacion = null;
+    }
+
+    private async Task RenovarAsync()
+    {
+        if (_operando || _renovando is not { } actual || _formRenovacion is not { Mes: { } mes, Unidades: { } unidades }) return;
+        _operando = true; _errorRenovacion = null; _renovacionIncierta = false;
+        try
+        {
+            var r = await Cliente.RenovarAsync(actual.Id, new RenovarAbonosRequestDto { Mes = mes, Unidades = unidades });
+            if (r.Datos is { } nuevo)
+            {
+                _renovando = null; _formRenovacion = null;
+                _resultado = $"Conjunto renovado: {MesesAbono.Etiqueta(nuevo.Mes)}, {nuevo.Abonos.Count} {(nuevo.Abonos.Count == 1 ? "abono" : "abonos")} de {nuevo.Abonos.FirstOrDefault()?.Iniciales} unidades para {nuevo.CorreoPasajero}. El conjunto anterior dejó de usarse y su saldo sobrante se perdió.";
+                _enfocarAviso = true;
+                _operando = false;
+                // La lista se vuelve a pedir a la API; si falla, se informa y el resultado confirmado queda visible.
+                var lista = await Cliente.ListarAsignacionesAsync(nuevo.CorreoPasajero);
+                if (lista.Datos is { } datos) { _conjuntos = datos; _correoConsultado = nuevo.CorreoPasajero; _errorLista = null; }
+                else { _conjuntos = null; _errorLista = "El conjunto se renovó, pero no se pudo actualizar la lista. " + lista.Error; }
+            }
+            else { _errorRenovacion = r.Error; _renovacionIncierta = r.Incierto; }
+        }
+        finally { _operando = false; }
+    }
+
+    private sealed class FormularioBusqueda
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "Ingresá el correo del pasajero.")]
+        public string Correo { get; set; } = string.Empty;
+    }
+}
