@@ -1395,6 +1395,65 @@
         "Si OpenRouter falla, agota la cuota (429) o tarda más que el tiempo de espera configurado, la API responde 502 sin detalles internos, la Web muestra un mensaje claro y la búsqueda de itinerarios sigue disponible; al modelo no se envían datos personales del pasajero.",
         "Las pruebas de la API pasan y el recorrido manual del camino feliz (preguntar, repreguntar con contexto, nuevo chat y error de clave) queda descrito en el PR."
       ]
+    },
+    {
+      "id": "FIN-023",
+      "name": "Crear cuenta de pasajero en Web y Mobile",
+      "description": "Pedido de Diego (2026-12-03): «agrega una tarea q sea añadir la parte de crear cuenta». Hoy solo existen cuentas ficticias creadas por el seed; esta tarea agrega el alta de cuenta de pasajero desde Web y Mobile. El rol lo asigna la API (siempre pasajero, rol único según FIN-018); las cuentas de administrador y conductor/cobrador no se crean por esta vía.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Mobile"
+      ],
+      "status": "pending",
+      "assignee": null,
+      "reviewer": null,
+      "createdAt": "2026-12-03T20:19:49-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "dependencies": [
+        "MVP-001-03",
+        "FIN-018"
+      ],
+      "acceptanceCriteria": [
+        "Desde Web y Mobile, una persona crea una cuenta con nombre, correo y contraseña, y después puede iniciar sesión como pasajero.",
+        "La API valida los datos con DTO propios, rechaza un correo ya registrado con un error claro sin crear otra cuenta, guarda la contraseña solo como hash con IPasswordHasher y asigna siempre el rol pasajero, ignorando cualquier rol enviado por el cliente.",
+        "Pruebas automatizadas cubren el correo duplicado, la contraseña guardada como hash y que el cliente no puede elegir el rol.",
+        "Los formularios muestran validación visible, carga y error; el recorrido manual del camino feliz en Web y Mobile queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "FIN-024",
+      "name": "Desplegar la API y la base de datos MySQL",
+      "description": "Pedido de Diego (2026-12-03): «para mi ya hay q ir empezando a subir api y bd a railway o algun otro para desplegar». Railway es la plataforma candidata; la elección final se decide con el equipo antes de implementar. Hasta ahora el informe declaraba el despliegue fuera de alcance y FIN-005 lo condicionaba a una autorización humana explícita: este pedido la inicia y la tarea actualiza esa decisión. La base desplegada contiene solo datos ficticios recreados con migraciones y el seed; no se usan datos ni credenciales reales de pago.",
+      "priority": "alta",
+      "area": [
+        "API",
+        "Web",
+        "Mobile",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": null,
+      "reviewer": null,
+      "createdAt": "2026-12-03T20:19:49-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "dependencies": [
+        "FIN-005"
+      ],
+      "acceptanceCriteria": [
+        "La plataforma elegida y su costo o límites del plan quedan aprobados por el equipo y anotados en el PR antes de desplegar.",
+        "La API responde por HTTPS en una URL pública y usa una base MySQL administrada creada con las migraciones de EF Core y el seed de demostración, con un usuario propio de la aplicación (no root).",
+        "Jwt__Key, las credenciales TEST de Mercado Pago, la cadena de conexión y OpenRouter__ApiKey se configuran como variables de la plataforma y nunca se versionan.",
+        "La Web y Mobile apuntan a la URL desplegada mediante configuración, sin cambiar el código, y el recorrido de ingreso, búsqueda y compra TEST funciona contra el despliegue.",
+        "Una guía en docs/how-to explica cómo desplegar, recrear la base y rotar los secretos, y el informe actualiza la decisión de despliegue distinguiendo lo comprobado de lo pendiente."
+      ]
     }
   ]
 }
