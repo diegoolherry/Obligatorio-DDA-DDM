@@ -1284,6 +1284,115 @@
         "El contrato de sesión, docs/reference/api.md y docs/explanation/data-model.md reflejan la regla de rol único.",
         "Pruebas automatizadas cubren el rechazo del segundo rol, por tratarse de un invariante de autorización."
       ]
+    },
+    {
+      "id": "FIN-019",
+      "name": "Mis compras y tickets QR del pasajero en Blazor",
+      "description": "Devolución del profesor sobre la Web Blazor (2026-12-03). Apuntes del equipo: «-Mapa-Asistente de IA -Alta paradas (colocarlas mediante mapa) -Mostrar las compras en el blazor». Punto «Mostrar las compras en el blazor»: el pasajero autenticado consulta en la Web sus compras y los tickets emitidos, con el QR de cada ticket, completando en Blazor la visualización del circuito QR de MVP-005. Si la API no expone todavía la consulta de compras del pasajero, se agrega con DTO propios y autorización por dueño.",
+      "priority": "alta",
+      "area": [
+        "API",
+        "Web"
+      ],
+      "status": "pending",
+      "assignee": null,
+      "reviewer": null,
+      "createdAt": "2026-12-03T19:36:53-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "dependencies": [
+        "MVP-004",
+        "MVP-005"
+      ],
+      "acceptanceCriteria": [
+        "El pasajero autenticado ve en Blazor la lista de sus compras con fecha, itinerario, importe y estado del pago, y en cada una los tickets emitidos con tramo, asiento si aplica, estado y su QR.",
+        "Un pasajero solo ve sus propias compras: la API rechaza la consulta de compras ajenas y sin sesión responde 401; una prueba automatizada cubre esa autorización.",
+        "La página modela carga, vacío, error y reintento; un ticket validado o anulado se muestra con su estado y sin presentarlo como vigente.",
+        "Las pruebas de la API pasan y el recorrido manual del camino feliz (comprar, ver la compra y mostrar el QR) queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "FIN-020",
+      "name": "Mapa de la ubicación del servicio en Blazor con LeafletForBlazor",
+      "description": "Devolución del profesor sobre la Web Blazor (2026-12-03). Apuntes del equipo: «-Mapa-Asistente de IA -Alta paradas (colocarlas mediante mapa) -Mostrar las compras en el blazor». Punto «Mapa»: mostrar en un mapa la última posición publicada del servicio en Ubicación del servicio (/pasajero/ubicacion). El equipo eligió el paquete LeafletForBlazor (https://www.nuget.org/packages/LeafletForBlazor) el 2026-12-03; antes de adoptarlo se verifica su licencia, su mantenimiento y su compatibilidad con .NET 10 y el modo InteractiveServer, y se informa al equipo si alguna falla. FIN-016 cubre el mapa equivalente en Mobile.",
+      "priority": "media",
+      "area": [
+        "Web"
+      ],
+      "status": "pending",
+      "assignee": null,
+      "reviewer": null,
+      "createdAt": "2026-12-03T19:36:53-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "dependencies": [
+        "MVP-009-03"
+      ],
+      "acceptanceCriteria": [
+        "La compatibilidad de LeafletForBlazor con .NET 10 e InteractiveServer, su licencia y su mantenimiento quedan verificados y anotados en el PR antes de agregar el paquete.",
+        "Al elegir un servicio, Ubicación del servicio muestra un mapa centrado en su última posición publicada, con un marcador; al actualizar, el marcador se mueve a la nueva posición.",
+        "Si no hay posición o está desactualizada, el mapa no muestra un marcador vigente y se conserva el mensaje actual con su motivo; la información existente (hora, antigüedad, llegada aproximada y estado) se sigue mostrando.",
+        "La Web compila y el recorrido manual del camino feliz queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "FIN-021",
+      "name": "Alta y edición de paradas con coordenadas elegidas en el mapa",
+      "description": "Devolución del profesor sobre la Web Blazor (2026-12-03). Apuntes del equipo: «-Mapa-Asistente de IA -Alta paradas (colocarlas mediante mapa) -Mostrar las compras en el blazor». Punto «Alta paradas (colocarlas mediante mapa)»: en la administración del catálogo, el administrador ubica cada parada haciendo clic en un mapa y la parada guarda su latitud y longitud. Hoy las paradas no tienen coordenadas; FIN-017 también prevé coordenadas por parada, por lo que la primera tarea que se implemente agrega la columna con su migración y la otra la reutiliza, sin duplicar migraciones. Reutiliza el componente de mapa de FIN-020.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web"
+      ],
+      "status": "pending",
+      "assignee": null,
+      "reviewer": null,
+      "createdAt": "2026-12-03T19:36:53-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "dependencies": [
+        "FIN-008",
+        "FIN-020"
+      ],
+      "acceptanceCriteria": [
+        "Las paradas guardan latitud y longitud mediante una migración de EF Core con su script SQL generado en scripts/database/, y los DTO de alta, edición y consulta de paradas las incluyen.",
+        "La API rechaza coordenadas fuera de rango (latitud entre -90 y 90, longitud entre -180 y 180) con un error de validación y sin guardar cambios.",
+        "En la administración del catálogo, al crear o editar una parada, un clic en el mapa fija el marcador y completa las coordenadas; al editar, el mapa muestra la ubicación guardada.",
+        "El seed de demostración asigna coordenadas a sus paradas, las pruebas de la API pasan y el recorrido manual del camino feliz queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "FIN-022",
+      "name": "Asistente de IA para pasajeros sobre horarios y viajes",
+      "description": "Devolución del profesor sobre la Web Blazor (2026-12-03). Apuntes del equipo: «-Mapa-Asistente de IA -Alta paradas (colocarlas mediante mapa) -Mostrar las compras en el blazor». Punto «Asistente de IA». Decisión del equipo (2026-12-03): «la 1 es el objetivo principal, pero el 2 me gusta pero ese lo vemos luego, lo principal es el 1», donde 1 es ayudar al pasajero con horarios y viajes y 2 es ayudar al administrador con estadísticas. Esta tarea cubre solo al pasajero; la variante para el administrador queda para una tarea futura, después de MVP-007. El proveedor de IA y el manejo de su clave se deciden con el equipo antes de implementar.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web"
+      ],
+      "status": "pending",
+      "assignee": null,
+      "reviewer": null,
+      "createdAt": "2026-12-03T19:36:53-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "dependencies": [
+        "MVP-003"
+      ],
+      "acceptanceCriteria": [
+        "El proveedor de IA y el modelo quedan aprobados por el equipo y anotados en el PR antes de implementar.",
+        "La clave del proveedor vive solo en la configuración de la API (user-secrets o variables de entorno), nunca en Blazor ni en el repositorio; Blazor consulta al asistente a través de un endpoint propio de la API con DTO de solicitud y respuesta.",
+        "Ante una pregunta como «¿cómo llego a Colonia mañana a las 8?», el asistente responde con horarios e itinerarios obtenidos de la búsqueda de itinerarios existente y no inventa servicios, horarios ni tarifas que el sistema no tenga.",
+        "Si el proveedor falla, tarda demasiado o la pregunta no trata de viajes, la Web muestra un mensaje claro y la búsqueda de itinerarios sigue disponible; el recorrido manual del camino feliz queda descrito en el PR."
+      ]
     }
   ]
 }
