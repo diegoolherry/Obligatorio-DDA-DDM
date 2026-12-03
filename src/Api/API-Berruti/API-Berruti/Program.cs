@@ -28,6 +28,8 @@ builder.Services.AddScoped<IParadasService, ParadasService>();
 builder.Services.AddScoped<ITramosService, TramosService>();
 builder.Services.AddScoped<IServiciosRepository, ServiciosRepository>();
 builder.Services.AddScoped<IServiciosService, ServiciosService>();
+builder.Services.AddScoped<ISalidasRepository, SalidasRepository>();
+builder.Services.AddScoped<ISalidasService, SalidasService>();
 builder.Services.AddScoped<ITarifasRepository, TarifasRepository>();
 builder.Services.AddScoped<ITarifasService, TarifasService>();
 builder.Services.AddScoped<IBusquedaItinerariosRepository, BusquedaItinerariosRepository>();

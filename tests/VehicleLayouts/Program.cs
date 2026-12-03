@@ -1,4 +1,11 @@
+using API_Berruti.Controllers.Operational;
 using API_Berruti.Data.Catalogo;
+using API_Berruti.DTOs.Operational;
+using API_Berruti.Repositories.Operational;
+using API_Berruti.Services.Operational;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using API_Berruti.Models.Operational;
 using API_Berruti.Services.Vehiculos;
 
@@ -9,6 +16,7 @@ var checkCount = 0;
 void Check(bool ok, string name) { checkCount++; if (!ok) failures.Add(name); }
 bool Throws<T>(Action accion) where T : Exception { try { accion(); return false; } catch (T) { return true; } }
 T? Capturar<T>(Action accion) where T : Exception { try { accion(); return null; } catch (T e) { return e; } }
+async Task<T?> CapturarAsync<T>(Func<Task> accion) where T : Exception { try { await accion(); return null; } catch (T e) { return e; } }
 
 try
 {
@@ -115,6 +123,50 @@ try
         "46 → 22 con asientos 23 y 30 usados: rechazo que nombra la salida y solo los asientos fuera del plano");
     Check(Throws<ConfiguracionAsientosException>(() => ReasignacionVehiculo.Planificar("SA-20", de46, [], new Vehiculo { Id = "VE-30", Nombre = "x", CantidadAsientos = 30 })),
         "reasignar a una configuración desconocida no inventa un plano");
+
+    // FIN-002 S9: SalidasController traduce las excepciones del servicio (servicio falso).
+    const string MensajeConflicto = "No se pudo guardar porque otra operación está usando el mismo dato. Volvé a intentarlo.";
+    var okDto = new SalidaVehiculoDto { SalidaId = "SA-1", Fecha = new DateOnly(2026, 12, 3), VehiculoId = "VE-46", CantidadAsientos = 46 };
+    async Task<IActionResult?> Cambiar(Exception? falla)
+    {
+        var resultado = await new SalidasController(new ServicioSalidasFalso(falla, okDto)).CambiarVehiculo("SA-1", new CambioVehiculoDto { VehiculoId = "VE-46" });
+        return resultado.Result;
+    }
+    Check(await Cambiar(null) is OkObjectResult { Value: SalidaVehiculoDto { SalidaId: "SA-1" } }, "S9 PUT: 200 con la salida actualizada");
+    Check(await Cambiar(new KeyNotFoundException()) is NotFoundResult or NotFoundObjectResult, "S9 PUT: salida inexistente → 404");
+    Check(await Cambiar(new ArgumentException("El vehículo VE-9 no existe.")) is BadRequestObjectResult { Value: "El vehículo VE-9 no existe." }, "S9 PUT: ArgumentException → 400 con su mensaje");
+    Check(await Cambiar(new VehiculoIncompatibleException("asientos 23 usados")) is ConflictObjectResult { Value: "asientos 23 usados" }, "S9 PUT: VehiculoIncompatibleException → 409 con su mensaje exacto");
+    Check(await Cambiar(new DbUpdateException("lock")) is ConflictObjectResult { Value: MensajeConflicto }, "S9 PUT: DbUpdateException → 409 genérico");
+
+    var controlador = new SalidasController(new ServicioSalidasFalso(null, okDto));
+    Check((await controlador.Listar("03/12/2026")).Result is BadRequestObjectResult { Value: "La fecha debe tener el formato yyyy-MM-dd." }, "S9 GET salidas: fecha mal formada → 400");
+    Check((await controlador.Listar(null)).Result is BadRequestObjectResult { Value: "La fecha debe tener el formato yyyy-MM-dd." }, "S9 GET salidas: fecha ausente → 400");
+    Check((await controlador.Listar("2026-12-03")).Result is OkObjectResult { Value: IReadOnlyList<SalidaVehiculoDto> { Count: 1 } }, "S9 GET salidas: 200 con las salidas");
+    Check((await controlador.ListarVehiculos()).Result is OkObjectResult { Value: IReadOnlyList<VehiculoDto> }, "S9 GET vehiculos: 200");
+
+    var tipo = typeof(SalidasController);
+    Check(tipo.GetCustomAttributes(typeof(AuthorizeAttribute), true).Cast<AuthorizeAttribute>().Any(a => a.Roles == "Administrador"), "S9: [Authorize(Roles = \"Administrador\")]");
+    Check(tipo.GetCustomAttributes(typeof(RouteAttribute), true).Cast<RouteAttribute>().Any(a => a.Template == "api/administracion/salidas"), "S9: ruta api/administracion/salidas");
+    bool Ruta<A>(string metodo, string plantilla) where A : Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute
+        => tipo.GetMethod(metodo)!.GetCustomAttributes(typeof(A), true).Cast<A>().Any(a => (a.Template ?? "") == plantilla);
+    Check(Ruta<HttpGetAttribute>(nameof(SalidasController.ListarVehiculos), "vehiculos"), "S9: GET vehiculos");
+    Check(Ruta<HttpGetAttribute>(nameof(SalidasController.Listar), ""), "S9: GET salidas?fecha");
+    Check(Ruta<HttpPutAttribute>(nameof(SalidasController.CambiarVehiculo), "{salidaId}/vehiculo"), "S9: PUT {salidaId}/vehiculo");
+    Check(typeof(CambioVehiculoDto).GetProperty(nameof(CambioVehiculoDto.VehiculoId))!.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.RequiredAttribute), true).Length == 1, "S9: vehiculoId es [Required]");
+
+    // FIN-002 S9: SalidasService con repositorio falso.
+    var repo = new RepositorioSalidasFalso();
+    var servicio = new SalidasService(repo);
+    var sinVehiculo = await CapturarAsync<ArgumentException>(() => servicio.CambiarVehiculoAsync("SA-1", "VE-99"));
+    Check(sinVehiculo?.Message == "El vehículo VE-99 no existe." && !repo.Reasigno, "servicio: vehículo inexistente → ArgumentException «El vehículo VE-99 no existe.» sin tocar la salida");
+    Check(await CapturarAsync<KeyNotFoundException>(() => servicio.CambiarVehiculoAsync("SA-404", "VE-46")) is not null, "servicio: salida inexistente → KeyNotFoundException");
+    var cambiado = await servicio.CambiarVehiculoAsync("SA-1", "VE-46");
+    Check(cambiado.VehiculoId == "VE-46" && cambiado.CantidadAsientos == 46 && repo.PlanAgregar.SequenceEqual(Enumerable.Range(23, 24)) && repo.PlanQuitar.Count == 0,
+        "servicio: aplica ReasignacionVehiculo.Planificar (22 → 46 agrega 23..46)");
+    repo.Usados = [30];
+    Check(await CapturarAsync<VehiculoIncompatibleException>(() => servicio.CambiarVehiculoAsync("SA-1", "VE-22")) is not null, "servicio: asiento usado fuera del plano nuevo → VehiculoIncompatibleException");
+    Check((await servicio.ListarVehiculosAsync()).Select(v => v.CantidadAsientos).SequenceEqual([22, 46]), "servicio: vehículos ordenados por cantidad de asientos");
+    Check((await servicio.ListarAsync(new DateOnly(2026, 12, 3))).Single().CantidadAsientos == 22, "servicio: lista salidas con la cantidad de asientos de su vehículo");
 }
 catch (Exception e)
 {
@@ -124,3 +176,30 @@ catch (Exception e)
 foreach (var failure in failures) Console.Error.WriteLine($"FAIL: {failure}");
 Console.WriteLine($"{checkCount - failures.Count(f => !f.StartsWith("unexpected"))}/{checkCount} checks passed.");
 return failures.Count == 0 ? 0 : 1;
+
+sealed class ServicioSalidasFalso(Exception? falla, SalidaVehiculoDto resultado) : ISalidasService
+{
+    public Task<IReadOnlyList<VehiculoDto>> ListarVehiculosAsync() => Task.FromResult<IReadOnlyList<VehiculoDto>>([new VehiculoDto { Id = "VE-22", Nombre = "x", CantidadAsientos = 22 }]);
+    public Task<IReadOnlyList<SalidaVehiculoDto>> ListarAsync(DateOnly fecha) => Task.FromResult<IReadOnlyList<SalidaVehiculoDto>>([resultado]);
+    public Task<SalidaVehiculoDto> CambiarVehiculoAsync(string salidaId, string vehiculoId)
+        => falla is null ? Task.FromResult(resultado) : Task.FromException<SalidaVehiculoDto>(falla);
+}
+
+sealed class RepositorioSalidasFalso : ISalidasRepository
+{
+    public bool Reasigno { get; private set; }
+    public IReadOnlyList<int> Usados { get; set; } = [];
+    public IReadOnlyList<int> PlanAgregar { get; private set; } = [];
+    public IReadOnlyList<int> PlanQuitar { get; private set; } = [];
+    private readonly List<Vehiculo> vehiculos = [new() { Id = "VE-46", Nombre = "Vehículo académico de 46 asientos", CantidadAsientos = 46 }, new() { Id = "VE-22", Nombre = "Vehículo académico de 22 asientos", CantidadAsientos = 22 }];
+    public Task<List<Vehiculo>> ListarVehiculosAsync() => Task.FromResult(vehiculos.OrderBy(v => v.CantidadAsientos).ToList());
+    public Task<Vehiculo?> BuscarVehiculoAsync(string id) => Task.FromResult(vehiculos.FirstOrDefault(v => v.Id == id));
+    public Task<List<Salida>> ListarPorFechaAsync(DateOnly fecha) => Task.FromResult(new List<Salida> { new() { Id = "SA-1", Fecha = fecha, VehiculoId = "VE-22" } });
+    public Task<Salida> ReasignarVehiculoAsync(string salidaId, Vehiculo nuevo, Func<IReadOnlyList<int>, IReadOnlyList<int>, CambioInventario> planificar)
+    {
+        if (salidaId != "SA-1") throw new KeyNotFoundException();
+        var plan = planificar(Enumerable.Range(1, 22).ToList(), Usados);
+        PlanAgregar = plan.Agregar; PlanQuitar = plan.Quitar; Reasigno = true;
+        return Task.FromResult(new Salida { Id = salidaId, Fecha = new DateOnly(2026, 12, 3), VehiculoId = nuevo.Id });
+    }
+}
