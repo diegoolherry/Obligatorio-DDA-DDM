@@ -167,6 +167,49 @@ else
             }
         </ul>
         }
+        <h3 id="titulo-vehiculos">Vehículos por salida</h3>
+        <p>Configuraciones académicas de asientos; no representan la flota real. El cambio se rechaza si algún asiento vendido o retenido no existe en el vehículo nuevo.</p>
+        @if (MensajeVehiculo != null)
+        {
+            <Alerta Tipo="@(HayErrorVehiculo ? TipoAviso.Error : TipoAviso.Info)">@MensajeVehiculo</Alerta>
+        }
+        @if (CargandoServicios)
+        {
+            <p role="status">Cargando vehículos…</p>
+        }
+        else if (ErrorVehiculos != null)
+        {
+            <Alerta Tipo="TipoAviso.Error">
+                @ErrorVehiculos
+                <br /><button type="button" class="btn btn-secondary" disabled="@(Ocupado || CambiandoSalidaId != null)" @onclick="CargarServiciosAsync">Reintentar</button>
+            </Alerta>
+        }
+        else if (SalidasVehiculo.Count == 0)
+        {
+            <Alerta>No hay salidas con vehículo el @FechaServicios.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture).</Alerta>
+        }
+        else
+        {
+        <ul class="list-plain list-rows" aria-labelledby="titulo-vehiculos">
+            @foreach (var salida in SalidasVehiculo)
+            {
+                var cambiando = CambiandoSalidaId == salida.SalidaId;
+                <li class="row-actions">
+                    <span>Salida @salida.SalidaId · @(salida.CantidadAsientos is int n ? $"Vehículo académico de {n} asientos" : "Sin vehículo: no se ofrece plano")</span>
+                    <span class="cluster">
+                        <label class="visually-hidden" for="vehiculo-@salida.SalidaId">Vehículo de la salida @salida.SalidaId</label>
+                        <select id="vehiculo-@salida.SalidaId" value="@VehiculoElegido(salida)" disabled="@(Ocupado || CambiandoSalidaId != null)"
+                                @onchange="e => ElegirVehiculo(salida.SalidaId, e.Value as string)">
+                            <option value="">Seleccioná un vehículo</option>
+                            @foreach (var vehiculo in Vehiculos) { <option value="@vehiculo.Id">@vehiculo.Nombre</option> }
+                        </select>
+                        <button type="button" class="btn btn-primary" disabled="@(Ocupado || CambiandoSalidaId != null || string.IsNullOrEmpty(VehiculoElegido(salida)) || VehiculoElegido(salida) == salida.VehiculoId)"
+                                @onclick="() => CambiarVehiculoAsync(salida)">@(cambiando ? "Cambiando…" : "Cambiar")</button>
+                    </span>
+                </li>
+            }
+        </ul>
+        }
     </section>
     <section class="card mb-section" aria-labelledby="titulo-tarifas">
         <h2 id="titulo-tarifas">Tarifas</h2>
@@ -243,7 +286,12 @@ else
     private List<TarifaDto> Tarifas = [];
     private bool Autorizado, Ocupado, HayError, CargandoServicios;
     private DateOnly FechaServicios;
-    private string? ErrorServicios;
+    private string? ErrorServicios, ErrorVehiculos, MensajeVehiculo;
+    private bool HayErrorVehiculo;
+    private string? CambiandoSalidaId;
+    private List<VehiculoDto> Vehiculos = [];
+    private List<SalidaVehiculoDto> SalidasVehiculo = [];
+    private readonly Dictionary<string, string> VehiculosElegidos = [];
     private string Mensaje = "Verificando tus permisos…";
 
     protected override async Task OnInitializedAsync()
@@ -277,7 +325,36 @@ else
         CargandoServicios = true; ErrorServicios = null;
         var servicios = await Cliente.ListarServiciosAsync(FechaServicios);
         Servicios = servicios.Items.ToList(); ErrorServicios = servicios.Error;
+        await CargarVehiculosAsync();
         CargandoServicios = false;
+    }
+    // Vehículo de cada salida del día elegido (S8/S9). ServicioDto no expone la salida, por eso se lista aparte.
+    private async Task CargarVehiculosAsync()
+    {
+        ErrorVehiculos = null;
+        var vehiculos = await Cliente.ListarVehiculosAsync();
+        var salidas = await Cliente.ListarSalidasVehiculoAsync(FechaServicios);
+        Vehiculos = vehiculos.Items.ToList(); SalidasVehiculo = salidas.Items.ToList();
+        VehiculosElegidos.Clear();
+        ErrorVehiculos = vehiculos.Error ?? salidas.Error;
+    }
+    private string VehiculoElegido(SalidaVehiculoDto salida) =>
+        VehiculosElegidos.TryGetValue(salida.SalidaId, out var elegido) ? elegido : salida.VehiculoId ?? string.Empty;
+    private void ElegirVehiculo(string salidaId, string? vehiculoId) => VehiculosElegidos[salidaId] = vehiculoId ?? string.Empty;
+    private async Task CambiarVehiculoAsync(SalidaVehiculoDto salida)
+    {
+        var elegido = VehiculoElegido(salida);
+        if (Ocupado || CambiandoSalidaId != null || string.IsNullOrEmpty(elegido)) return;
+        CambiandoSalidaId = salida.SalidaId; MensajeVehiculo = null;
+        try
+        {
+            var (cambiada, error) = await Cliente.CambiarVehiculoAsync(salida.SalidaId, elegido);
+            HayErrorVehiculo = error != null;
+            if (error != null) { MensajeVehiculo = error; return; }
+            MensajeVehiculo = $"Vehículo de la salida {salida.SalidaId} cambiado a {cambiada!.CantidadAsientos} asientos.";
+            await CargarServiciosAsync();
+        }
+        finally { CambiandoSalidaId = null; }
     }
     private async Task CambiarFechaServiciosAsync(ChangeEventArgs e)
     {
