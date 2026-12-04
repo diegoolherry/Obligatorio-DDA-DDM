@@ -21,8 +21,8 @@ else
 {
     <section aria-labelledby="titulo-servicios" class="mb-section">
         <div class="row-actions">
-            <h2 id="titulo-servicios">Servicios</h2>
-            <button type="button" class="btn btn-secondary" disabled="@Ocupado" @onclick="CargarServiciosAsync">Actualizar</button>
+            <h2 id="titulo-servicios">Servicios de hoy</h2>
+            <button type="button" class="btn btn-secondary" disabled="@Ocupado" @onclick="() => CargarServiciosAsync()">Actualizar</button>
         </div>
         @if (_aviso != null) { <Alerta Tipo="TipoAviso.Advertencia">@_aviso</Alerta> }
         @if (_cargandoLista)
@@ -33,12 +33,12 @@ else
         {
             <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos cargar los servicios">
                 @_errorLista
-                <br /><button type="button" class="btn btn-secondary" disabled="@Ocupado" @onclick="CargarServiciosAsync">Reintentar</button>
+                <br /><button type="button" class="btn btn-secondary" disabled="@Ocupado" @onclick="() => CargarServiciosAsync()">Reintentar</button>
             </Alerta>
         }
         else if (Servicios.Count == 0)
         {
-            <Alerta>No hay servicios disponibles.</Alerta>
+            <Alerta>No hay servicios hoy.</Alerta>
         }
         else
         {
@@ -52,6 +52,11 @@ else
                     </li>
                 }
             </ul>
+            <nav class="row-actions" aria-label="Páginas de servicios">
+                <button type="button" class="btn btn-secondary" disabled="@(Ocupado || !HayAnterior)" @onclick="() => IrAPaginaAsync(_pagina - 1)">Anterior</button>
+                <span aria-live="polite">Página @_pagina de @TotalPaginas · @_total servicios</span>
+                <button type="button" class="btn btn-secondary" disabled="@(Ocupado || !HaySiguiente)" @onclick="() => IrAPaginaAsync(_pagina + 1)">Siguiente</button>
+            </nav>
         }
     </section>
     @if (_seleccionado != null)
@@ -116,23 +121,42 @@ else
     private string? _seleccionado, _errorLista, _errorDetalle, _aviso;
     private bool _cargandoLista, _cargandoDetalle, _sesionVencida;
     private bool Ocupado => _cargandoLista || _cargandoDetalle;
+    private const int TamanoPagina = 10;
+    private int _pagina = 1, _total;
+    private int TotalPaginas => Math.Max(1, (_total + TamanoPagina - 1) / TamanoPagina);
+    private bool HayAnterior => _pagina > 1;
+    private bool HaySiguiente => _pagina < TotalPaginas;
 
     protected override async Task OnInitializedAsync()
     {
         if (Sesion.Estado.Autenticada) await CargarServiciosAsync();
     }
 
-    private async Task CargarServiciosAsync()
+    // Cambiar de página conserva el servicio seleccionado aunque no figure en la página nueva.
+    private Task IrAPaginaAsync(int pagina)
+    {
+        _pagina = Math.Max(1, pagina);
+        return CargarServiciosAsync(conservarSeleccion: true);
+    }
+
+    private async Task CargarServiciosAsync(bool conservarSeleccion = false)
     {
         if (Ocupado) return;
         _cargandoLista = true; _errorLista = null; _aviso = null;
         try
         {
-            var (items, estado, error) = await Cliente.ListarServiciosAsync();
+            var (pagina, estado, error) = await Cliente.ListarServiciosAsync(_pagina, TamanoPagina);
+            // Si la lista se achicó y la página quedó vacía, vuelve a la última página con servicios.
+            if (error == null && pagina is { Items.Count: 0, Total: > 0 } && _pagina > 1)
+            {
+                _pagina = (pagina.Total + TamanoPagina - 1) / TamanoPagina;
+                (pagina, estado, error) = await Cliente.ListarServiciosAsync(_pagina, TamanoPagina);
+            }
             if (estado == 401) _sesionVencida = true;
             _errorLista = error;
-            Servicios = error == null ? items.ToList() : [];
-            if (_seleccionado != null && !Servicios.Any(s => s.Id == _seleccionado)) { _seleccionado = null; Detalle = null; }
+            Servicios = error == null && pagina != null ? pagina.Items.ToList() : [];
+            _total = error == null && pagina != null ? pagina.Total : 0;
+            if (!conservarSeleccion && _seleccionado != null && !Servicios.Any(s => s.Id == _seleccionado)) { _seleccionado = null; Detalle = null; }
         }
         finally { _cargandoLista = false; }
     }
