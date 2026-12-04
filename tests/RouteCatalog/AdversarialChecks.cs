@@ -71,7 +71,7 @@ internal static class AdversarialChecks
 
     private static GenerarServiciosDto Rango(string desde, string hasta) => new()
     {
-        Desde = DateOnly.Parse(desde), Hasta = DateOnly.Parse(hasta), Capacidad = 40, PoliticaAsiento = PoliticaAsiento.SinAsiento
+        Desde = DateOnly.Parse(desde), Hasta = DateOnly.Parse(hasta)
     };
 
     private static async Task GeneratorEdgesAsync(string json, Action<bool, string> check)
@@ -84,7 +84,7 @@ internal static class AdversarialChecks
         string Origen(MemoryGeneracionRepository r, Servicio s) => paradas[r.Tramos.Single(t => t.Id == s.TramoId).OrigenId];
         string Destino(MemoryGeneracionRepository r, Servicio s) => paradas[r.Tramos.Single(t => t.Id == s.TramoId).DestinoId];
 
-        var fueraDeRango = new GenerarServiciosDto { Desde = new DateOnly(2026, 11, 9), Hasta = new DateOnly(2026, 11, 9), Capacidad = 40, PoliticaAsiento = (PoliticaAsiento)99 };
+        var fueraDeRango = new GenerarServiciosDto { Desde = new DateOnly(2026, 11, 9), Hasta = new DateOnly(2026, 11, 9), PoliticaAsiento = (PoliticaAsiento)99 };
         var vacio = Repo();
         var respuesta = await new GeneracionServiciosController(Service(vacio)).Generar(fueraDeRango);
         check(respuesta.Result is BadRequestObjectResult && vacio.Saves == 0, "an undefined seat policy is rejected without saving");
@@ -158,8 +158,10 @@ internal static class AdversarialChecks
         check((await service.SalidasDelDiaAsync(new DateOnly(2026, 12, 31))).Bloques.Single(b => b.Clave == "CAR-MER").Estado == EstadoDia.Opera,
             "2026 stays loaded until 31/12");
         var repo = new MemoryGeneracionRepository();
-        var generados = await new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo).GenerarAsync(Rango("2027-01-04", "2027-01-08"));
-        check(generados.ServiciosCreados == 0 && repo.Saves == 0, "2027: generation creates nothing");
+        // FIN-017 T4: ya no se acepta pedir un año sin calendario cargado; antes devolvía 0 servicios sin error.
+        var respuesta = await new GeneracionServiciosController(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo)).Generar(Rango("2027-01-04", "2027-01-08"));
+        check(respuesta.Result is BadRequestObjectResult { Value: "La fecha hasta no puede superar el 31/12/2026, último año con calendario cargado." } && repo.Saves == 0,
+            "2027: generation is rejected as beyond the loaded calendar and saves nothing");
     }
 
     private static async Task ControllerInputsAsync(string json, Action<bool, string> check)

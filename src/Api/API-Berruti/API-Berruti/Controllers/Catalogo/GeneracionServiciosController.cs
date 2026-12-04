@@ -15,6 +15,8 @@ public class GeneracionServiciosController(IGeneracionServiciosService service) 
     {
         try { return Ok(await service.GenerarAsync(dto)); }
         catch (ArgumentException e) { return BadRequest(e.Message); }
+        catch (GeneracionNoPosibleException e) { return Conflict(e.Message); }
+        catch (ContadorSalidasException e) { return Conflict(e.Message); }
         catch (GeneracionConcurrenteException e) { return Conflict(e.Message + " Volvé a intentarlo: la generación no duplica servicios."); }
     }
 }

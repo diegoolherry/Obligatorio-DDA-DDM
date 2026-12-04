@@ -1,6 +1,8 @@
 using API_Berruti.Data;
 using API_Berruti.Models.Operational;
+using API_Berruti.Services.Catalogo;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace API_Berruti.Repositories.Catalogo;
 
@@ -8,24 +10,65 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
 {
     public Task<List<Tramo>> ListarTramosAsync() => contexto.Tramos.AsNoTracking().ToListAsync();
 
+    public Task<List<Vehiculo>> ListarVehiculosAsync() => contexto.Vehiculos.AsNoTracking().ToListAsync();
+
+    public Task<List<Salida>> ListarSalidasGeneradasAsync(DateOnly desde, DateOnly hasta) =>
+        contexto.Salidas.AsNoTracking()
+            .Where(s => s.SalidaCatalogoId != null && s.Fecha >= desde && s.Fecha <= hasta)
+            .ToListAsync();
+
     public Task<List<Servicio>> ListarGeneradosAsync(DateTime desde, DateTime hasta) =>
         contexto.Servicios.AsNoTracking()
             .Where(s => s.SalidaCatalogoId != null && s.Salida >= desde && s.Salida < hasta)
             .ToListAsync();
 
-    public async Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Servicio> serviciosNuevos)
+    public async Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes)
     {
-        contexto.Tramos.AddRange(tramosNuevos);
-        contexto.Servicios.AddRange(serviciosNuevos);
+        await using var transaccion = await contexto.Database.BeginTransactionAsync();
         try
         {
-            // Un solo SaveChanges: EF lo envuelve en una transacción, así que no queda una generación a medias.
+            if (salidasNuevas.Count > 0)
+            {
+                // Un solo UPDATE reserva el rango del lote; la fila del contador queda bloqueada hasta confirmar.
+                var ultimo = await BloquearContadorAsync();
+                var ids = IdsSalida.Reservar(ultimo, salidasNuevas.Count);
+                await contexto.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE contador_entidad SET ultimo = {ultimo + salidasNuevas.Count} WHERE prefijo = {IdsSalida.Prefijo}");
+                for (var i = 0; i < salidasNuevas.Count; i++) salidasNuevas[i].AsignarId(ids[i]);
+            }
+
+            contexto.Tramos.AddRange(tramosNuevos);
+            foreach (var plan in salidasNuevas)
+            {
+                contexto.Salidas.Add(plan.Salida);
+                contexto.ParadasSalida.AddRange(plan.Paradas);
+                contexto.AsientosSalida.AddRange(plan.Asientos);
+                contexto.Servicios.AddRange(plan.Servicios);
+            }
+            contexto.Servicios.AddRange(serviciosEnSalidasExistentes);
             await contexto.SaveChangesAsync();
+            await transaccion.CommitAsync();
         }
         catch (DbUpdateException e)
         {
             contexto.ChangeTracker.Clear();
             throw new GeneracionConcurrenteException(e);
         }
+        catch
+        {
+            contexto.ChangeTracker.Clear();
+            throw;
+        }
+    }
+
+    private async Task<int> BloquearContadorAsync()
+    {
+        await using var consulta = contexto.Database.GetDbConnection().CreateCommand();
+        consulta.Transaction = contexto.Database.CurrentTransaction!.GetDbTransaction();
+        consulta.CommandText = "SELECT ultimo FROM contador_entidad WHERE prefijo = 'SA-' FOR UPDATE";
+        var valor = await consulta.ExecuteScalarAsync();
+        if (valor is null || valor == DBNull.Value)
+            throw new ContadorSalidasException("Falta el contador de salidas (SA-) preparado por el administrador.");
+        return Convert.ToInt32(valor);
     }
 }

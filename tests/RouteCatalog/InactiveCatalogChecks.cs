@@ -58,7 +58,7 @@ internal static class InactiveCatalogChecks
         salida.Activo = true;
     }
 
-    private static GenerarServiciosDto Dto() => new() { Desde = Lunes, Hasta = Lunes, Capacidad = 40, PoliticaAsiento = PoliticaAsiento.SinAsiento };
+    private static GenerarServiciosDto Dto() => new() { Desde = Lunes, Hasta = Lunes };
 
     private sealed record Conteo(int Catalogo, HashSet<string> Ids, HashSet<string> Rutas, HashSet<string> Bloques, HashSet<string> Excepciones,
         int Dia, HashSet<string> DiaBloques, int Generados, HashSet<string> GeneradosDe);
