@@ -21,6 +21,10 @@ public static class ReinicioLocal
 {
     public const string Argumento = "--reset-local";
 
+    // El tiempo de espera de comando de la aplicación es de 5 s (ConfiguracionAutenticacion). El reinicio borra todas las tablas
+    // de una vez y guarda miles de asientos por lote: solo sus propios DbContext usan este límite mayor; la aplicación no cambia.
+    private const int TiempoComandoSegundos = 120;
+
     private static readonly (string Correo, RolIngreso Rol)[] CuentasDemo =
     {
         ("pasajero.demo@example.test", RolIngreso.Pasajero),
@@ -40,6 +44,8 @@ public static class ReinicioLocal
 
         using var alcance = servicios.CreateScope();
         var contexto = alcance.ServiceProvider.GetRequiredService<BerrutiDbContext>();
+
+        contexto.Database.SetCommandTimeout(TiempoComandoSegundos);
 
         await BorrarTablasAsync(contexto);
         await contexto.Database.MigrateAsync();
@@ -128,6 +134,7 @@ public static class ReinicioLocal
             foreach (var (desde, hasta) in plan.Lotes)
             {
                 using var alcanceLote = servicios.CreateScope();
+                alcanceLote.ServiceProvider.GetRequiredService<BerrutiDbContext>().Database.SetCommandTimeout(TiempoComandoSegundos);
                 var generador = alcanceLote.ServiceProvider.GetRequiredService<IGeneracionServiciosService>();
                 var resultado = await generador.GenerarAsync(new GenerarServiciosDto { Desde = desde, Hasta = hasta });
                 totales.Sumar(resultado);
@@ -186,6 +193,8 @@ public static class ReinicioLocal
             await using var comando = conexion.CreateCommand();
             // Los nombres vienen de information_schema de la base local validada, no del usuario.
             var borrar = string.Join(", ", tablas.Select(t => $"`{t.Replace("`", "``")}`"));
+            // El comando manual no pasa por EF: no hereda SetCommandTimeout y toma el DefaultCommandTimeout de la conexión.
+            comando.CommandTimeout = TiempoComandoSegundos;
             comando.CommandText = $"SET FOREIGN_KEY_CHECKS = 0; DROP TABLE {borrar}; SET FOREIGN_KEY_CHECKS = 1;";
             await comando.ExecuteNonQueryAsync();
         }

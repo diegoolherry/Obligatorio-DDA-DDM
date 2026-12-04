@@ -133,6 +133,11 @@ Check(seedSource.Contains("PlanReinicioLocal.Crear(") && seedSource.Contains("fo
 Check(seedSource.Contains("PlanReinicioLocal.Asignaciones(cobradores, servicioIds)") && seedSource.Contains("PlanReinicioLocal.Particionar(asignaciones, PlanReinicioLocal.AsignacionesPorLote)") &&
     seedSource.Contains("contexto.AsignacionesCobrador.AddRange(lote)") && !seedSource.Contains("escenario.Servicios.Select(s => new AsignacionCobrador"),
     "local reset assigns the demo collector to every service in bulk batches, not only the demo ones");
+Check(seedSource.Contains("TiempoComandoSegundos = 120") && seedSource.Contains("contexto.Database.SetCommandTimeout(TiempoComandoSegundos)") &&
+    seedSource.Contains("comando.CommandTimeout = TiempoComandoSegundos") && seedSource.Contains("GetRequiredService<BerrutiDbContext>().Database.SetCommandTimeout(TiempoComandoSegundos)") &&
+    seedSource.IndexOf("SetCommandTimeout(TiempoComandoSegundos)", StringComparison.Ordinal) < seedSource.IndexOf("await BorrarTablasAsync(contexto)", StringComparison.Ordinal) &&
+    Read("src/Api/API-Berruti/API-Berruti/Security/Authentication/ConfiguracionAutenticacion.cs").Contains("DefaultCommandTimeout = 5"),
+    "local reset raises the command timeout to 120 s only on its own DbContexts (drop and generation chunks) before the first command, and the app-wide 5 s stays");
 Check(System.Text.RegularExpressions.Regex.IsMatch(operationalPage, @"\[Range\(typeof\(decimal\), ""0"", ""9999999999999999\.99"", ParseLimitsInInvariantCulture = true[^\]]*\)\] public decimal Importe"), "Blazor tariff amount range parses its limits in invariant culture so es-UY does not crash the circuit");
 await OperationalExecutableChecks.RunAsync(Check);
 Console.WriteLine($"{(failures.Count == 0 ? "PASS" : "FAIL")}: {checkCount} structural checks; {string.Join(", ", failures)}");
