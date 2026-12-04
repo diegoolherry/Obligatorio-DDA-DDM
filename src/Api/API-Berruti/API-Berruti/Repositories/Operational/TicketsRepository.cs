@@ -15,13 +15,13 @@ public sealed class TicketsRepository : ITicketsRepository
 
     public async Task<IReadOnlyList<TicketRegistro>> ListarDePasajeroAsync(string identificadorPublico, CancellationToken cancellationToken = default)
     {
-        var pasajeroId = await BuscarUsuarioActivoConRolAsync(identificadorPublico, "Pasajero", cancellationToken)
+        var pasajeroId = await BuscarUsuarioActivoConRolAsync(_contexto, identificadorPublico, "Pasajero", cancellationToken)
             ?? throw new UnauthorizedAccessException("La identidad no corresponde a un pasajero activo.");
         return await ConsultaDePasajero(_contexto, pasajeroId).ToListAsync(cancellationToken);
     }
 
     public async Task<string> BuscarCobradorIdAsync(string identificadorPublico, CancellationToken cancellationToken = default) =>
-        await BuscarUsuarioActivoConRolAsync(identificadorPublico, "Cobrador", cancellationToken)
+        await BuscarUsuarioActivoConRolAsync(_contexto, identificadorPublico, "Cobrador", cancellationToken)
             ?? throw new UnauthorizedAccessException("La identidad no corresponde a un cobrador activo.");
 
     public Task<bool> EstaAsignadoAsync(string cobradorId, string servicioId, CancellationToken cancellationToken = default) =>
@@ -73,13 +73,15 @@ WHERE t.qr_opaco = {qrOpaco}
         select new TicketRegistro(ticket.Id, ticket.QrOpaco, ticket.UsadoUtc, tramo.Orden, tramo.ServicioId, tramo.TramoId,
             tramo.OrigenNombre, tramo.DestinoNombre, tramo.Salida, tramo.Llegada, tramo.PoliticaAsiento, tramo.NumeroAsiento);
 
-    private Task<string?> BuscarUsuarioActivoConRolAsync(string identificadorPublico, string rolNombre, CancellationToken cancellationToken)
+    // También la usa ComprasPasajeroRepository (FIN-019): la misma regla de cuenta activa con rol.
+    internal static Task<string?> BuscarUsuarioActivoConRolAsync(BerrutiDbContext contexto, string identificadorPublico, string rolNombre,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(identificadorPublico))
             throw new ArgumentException("La identidad pública es obligatoria.", nameof(identificadorPublico));
-        return (from cuenta in _contexto.Usuarios.AsNoTracking()
-                join membresia in _contexto.UsuariosRoles.AsNoTracking() on cuenta.Identificador equals membresia.UsuarioId
-                join rol in _contexto.Roles.AsNoTracking() on membresia.RolId equals rol.Identificador
+        return (from cuenta in contexto.Usuarios.AsNoTracking()
+                join membresia in contexto.UsuariosRoles.AsNoTracking() on cuenta.Identificador equals membresia.UsuarioId
+                join rol in contexto.Roles.AsNoTracking() on membresia.RolId equals rol.Identificador
                 where cuenta.IdentificadorPublico == identificadorPublico && cuenta.Activo && rol.Nombre == rolNombre
                 select cuenta.Identificador)
             .Cast<string?>().FirstOrDefaultAsync(cancellationToken);

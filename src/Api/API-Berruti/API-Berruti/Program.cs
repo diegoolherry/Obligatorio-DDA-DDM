@@ -48,6 +48,8 @@ builder.Services.AddScoped<IIntentosPendientesRepository, IntentosPendientesRepo
 builder.Services.AddScoped<IIntentosPendientesService, IntentosPendientesService>();
 builder.Services.AddScoped<ITicketsRepository, TicketsRepository>();
 builder.Services.AddScoped<ITicketsService, TicketsService>();
+builder.Services.AddScoped<IComprasPasajeroRepository, ComprasPasajeroRepository>();
+builder.Services.AddScoped<IComprasService, ComprasService>();
 builder.Services.AddScoped<IAbonosRepository, AbonosRepository>();
 builder.Services.AddScoped<IAbonosValidacionRepository, AbonosValidacionRepository>();
 builder.Services.AddScoped<IValidacionesProcesadasRepository, ValidacionesProcesadasRepository>();
