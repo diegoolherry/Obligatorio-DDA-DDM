@@ -53,7 +53,7 @@ internal static class CalendarAdministrationChecks
         check(dia.Bloques.All(b => b.Estado == EstadoDia.SinServicio && b.Salidas.Count == 0 && b.Motivo == "Paro"), "a global no-service exception empties the day");
         var gen = new MemoryGeneracionRepository();
         await new GeneracionServiciosService(new MemoryCatalogoRepository(datos), gen)
-            .GenerarAsync(new GenerarServiciosDto { Desde = Lunes, Hasta = Lunes, Capacidad = 40, PoliticaAsiento = PoliticaAsiento.SinAsiento });
+            .GenerarAsync(new GenerarServiciosDto { Desde = Lunes, Hasta = Lunes });
         check(gen.Servicios.Count == 0, "the next generation skips a no-service exception day");
 
         var editada = await controller.ActualizarExcepcion(global!.Id, Excepcion(bloque.Id, Lunes, Lunes, TipoExcepcion.ConsultarAgencia, "Consultar"));

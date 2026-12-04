@@ -53,6 +53,8 @@ public class HoraParadaDto
     public string Parada { get; set; } = string.Empty;
     public TimeOnly Hora { get; set; }
     public bool Aproximada { get; set; }
+    // FIN-017 S6: la hora no está publicada; la estimó el equipo (los clientes la rotulan como «estimada»).
+    public bool Estimada { get; set; }
 }
 
 public class FeriadoDto

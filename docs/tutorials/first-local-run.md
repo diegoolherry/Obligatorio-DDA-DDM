@@ -97,7 +97,7 @@ Desde FIN-010-03, Web ya no enlaza Bootstrap: los estilos son los tokens del sis
 Recorrido con base local, ingreso y compra desde la Web. Usa solo datos ficticios.
 
 1. **Requisitos.** Cuentas MySQL locales y el permiso de `scripts/database/grant-local-ddl.sql`, según [bases MySQL locales](../how-to/local-auth-database.md) y [recrear la base local](../how-to/local-database-reset.md).
-2. **Base.** Desde la raíz, `scripts/reset-local-db.ps1`: recrea `berrutilocal`, aplica las migraciones y crea las cuentas demo. Te pide una contraseña ficticia.
+2. **Base.** Desde la raíz, `scripts/reset-local-db.ps1`: recrea `berrutilocal`, aplica las migraciones, crea las cuentas demo y genera todo el catálogo (servicios, asientos y tarifas estimadas) desde hoy hasta el 31/12/2026, además del flujo demo Ombúes → Radial → Colonia todos los días y el cobrador demo asignado a todos los servicios ([detalle](../how-to/local-database-reset.md)). Te pide una contraseña ficticia y puede tardar unos minutos.
 3. **API.** `scripts/start-api-local.ps1` (HTTPS, `https://localhost:7053`; requiere el `.env` privado descrito arriba).
 4. **Web.** Con `Api__BaseUrl` en `https://localhost:7053/`, perfil `https` (ver "Para el ingreso").
 5. **Ingreso.** Entrá a `https://localhost:7054/ingreso` con `pasajero.demo@example.test`, `cobrador.demo@example.test` o `admin.demo@example.test` y la contraseña ficticia del paso 2.

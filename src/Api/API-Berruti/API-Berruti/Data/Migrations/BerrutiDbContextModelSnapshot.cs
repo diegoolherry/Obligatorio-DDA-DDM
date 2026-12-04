@@ -280,6 +280,10 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnType("int")
                         .HasColumnName("orden");
 
+                    b.Property<bool>("Estimada")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("estimada");
+
                     b.Property<TimeSpan>("Hora")
                         .HasColumnType("time(0)")
                         .HasColumnName("hora");
@@ -1045,9 +1049,14 @@ namespace API_Berruti.Data.Migrations
                         .HasAnnotation("MySQL:Charset", "ascii")
                         .HasAnnotation("MySQL:Collation", "ascii_bin");
 
-                    b.Property<DateOnly>("Fecha")
+                    b.Property<DateTime>("Fecha")
                         .HasColumnType("date")
                         .HasColumnName("fecha");
+
+                    b.Property<string>("SalidaCatalogoId")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("salida_catalogo_id");
 
                     b.Property<string>("VehiculoId")
                         .HasMaxLength(36)
@@ -1057,6 +1066,10 @@ namespace API_Berruti.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("VehiculoId");
+
+                    b.HasIndex("SalidaCatalogoId", "Fecha")
+                        .IsUnique()
+                        .HasDatabaseName("ux_salida_generada");
 
                     b.ToTable("salida", null, t =>
                         {
@@ -1144,6 +1157,10 @@ namespace API_Berruti.Data.Migrations
                         .HasMaxLength(36)
                         .HasColumnType("varchar(36)")
                         .HasColumnName("tarifa_id");
+
+                    b.Property<bool>("Estimada")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("estimada");
 
                     b.Property<decimal>("Importe")
                         .HasPrecision(18, 2)
@@ -1756,6 +1773,12 @@ namespace API_Berruti.Data.Migrations
 
             modelBuilder.Entity("API_Berruti.Models.Operational.Salida", b =>
                 {
+                    b.HasOne("API_Berruti.Models.Catalogo.SalidaCatalogo", null)
+                        .WithMany()
+                        .HasForeignKey("SalidaCatalogoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_salida_salida_catalogo");
+
                     b.HasOne("API_Berruti.Models.Operational.Vehiculo", null)
                         .WithMany()
                         .HasForeignKey("VehiculoId")

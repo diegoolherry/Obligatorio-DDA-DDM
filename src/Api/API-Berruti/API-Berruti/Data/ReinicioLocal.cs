@@ -1,19 +1,29 @@
+using System.Globalization;
 using API_Berruti.Data.Catalogo;
 using API_Berruti.DTOs.Authentication;
+using API_Berruti.DTOs.Catalogo;
 using API_Berruti.Models.Authentication;
+using API_Berruti.Models.Catalogo;
 using API_Berruti.Models.Location;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Repositories.Catalogo;
+using API_Berruti.Services.Catalogo;
 using API_Berruti.Services.Location;
 using API_Berruti.Services.Operational;
 using Microsoft.EntityFrameworkCore;
 
 namespace API_Berruti.Data;
 
-// Recrea la base local descartable: borra sus tablas, aplica las migraciones y siembra
-// cuentas ficticias. La conexión ya pasó por ValidarConexion (solo localhost y bases locales).
+// Recrea la base local descartable: borra sus tablas, aplica las migraciones y siembra cuentas ficticias,
+// el flujo demo y todo el catálogo desde hoy hasta el 31/12 (FIN-017). La conexión ya pasó por
+// ValidarConexion (solo localhost y bases locales).
 public static class ReinicioLocal
 {
     public const string Argumento = "--reset-local";
+
+    // El tiempo de espera de comando de la aplicación es de 5 s (ConfiguracionAutenticacion). El reinicio borra todas las tablas
+    // de una vez y guarda miles de asientos por lote: solo sus propios DbContext usan este límite mayor; la aplicación no cambia.
+    private const int TiempoComandoSegundos = 120;
 
     private static readonly (string Correo, RolIngreso Rol)[] CuentasDemo =
     {
@@ -35,16 +45,26 @@ public static class ReinicioLocal
         using var alcance = servicios.CreateScope();
         var contexto = alcance.ServiceProvider.GetRequiredService<BerrutiDbContext>();
 
+        contexto.Database.SetCommandTimeout(TiempoComandoSegundos);
+
         await BorrarTablasAsync(contexto);
         await contexto.Database.MigrateAsync();
         Console.WriteLine("Reinicio local: esquema recreado con las migraciones.");
 
         if (!sembrar) return 0;
 
-        // Los servicios demo van desde mañana (respecto del día del reinicio) hasta el 31/12/2026, un día por salida SA-n
-        // (MVP-006 L22); las tarifas cubren desde mañana por un año. El contador SA- queda en la última salida sembrada.
-        var fecha = DateTime.Today.AddDays(1);
-        var escenario = EscenarioOperativoDemo.ConstruirRango(fecha, EscenarioOperativoDemo.UltimoDiaDemo);
+        // FIN-017 S8: el reinicio cubre desde hoy (fecha local de Uruguay) hasta el último día con calendario cargado.
+        var catalogoArchivo = HorariosPublicados.LeerRecurso();
+        var hoy = PlanReinicioLocal.Hoy(TimeProvider.System.GetUtcNow(), servicios.GetRequiredService<ParametrosUbicacion>().ZonaHoraria);
+        var ultimoDia = PlanReinicioLocal.UltimoDia((catalogoArchivo.Feriados ?? [])
+            .Select(f => new Feriado { Fecha = DateTime.ParseExact(f.Fecha, "yyyy-MM-dd", CultureInfo.InvariantCulture) }));
+        var plan = PlanReinicioLocal.Crear(hoy, ultimoDia);
+        if (plan.SinTrabajo)
+            Console.WriteLine($"Reinicio local: el día {hoy:yyyy-MM-dd} es posterior al último día con calendario cargado ({ultimoDia:yyyy-MM-dd}): no se generan servicios ni escenario demo.");
+
+        // El flujo demo (Ombúes → Radial → Colonia) se repite todos los días del plan: salidas SA-1 ... SA-n y el contador SA- queda en n.
+        var inicio = hoy.ToDateTime(TimeOnly.MinValue);
+        var escenario = EscenarioOperativoDemo.ConstruirRango(inicio, plan.SinTrabajo ? inicio.AddDays(-1) : ultimoDia.ToDateTime(TimeOnly.MinValue));
         contexto.Contadores.AddRange(new ContadorEntidad { Prefijo = "US-" }, new ContadorEntidad { Prefijo = "RO-" },
             new ContadorEntidad { Prefijo = "SA-", Ultimo = escenario.Salidas.Count });
         await contexto.SaveChangesAsync();
@@ -62,16 +82,11 @@ public static class ReinicioLocal
             Console.WriteLine($"Reinicio local: cuenta {correo} ({rolIngreso}).");
         }
 
+        // Paradas, tramos y tarifas demo primero: las tarifas cubren hasta el último día, así el catálogo las conserva y no
+        // estima esos dos tramos. Después salidas, asientos y servicios por lotes de días, cada lote con su propio SaveChanges.
         contexto.Paradas.AddRange(escenario.Paradas);
         contexto.Tramos.AddRange(escenario.Tramos);
-        contexto.Salidas.AddRange(escenario.Salidas);
-        contexto.ParadasSalida.AddRange(escenario.ParadasSalida);
-        contexto.AsientosSalida.AddRange(escenario.AsientosSalida);
-        contexto.Servicios.AddRange(escenario.Servicios);
         contexto.Tarifas.AddRange(escenario.Tarifas);
-        // MVP-009: el cobrador demo viaja en ambos servicios y publica su ubicación desde el celular.
-        contexto.AsignacionesCobrador.AddRange(cobradores.SelectMany(usuarioId =>
-            escenario.Servicios.Select(s => new AsignacionCobrador { UsuarioId = usuarioId, ServicioId = s.Id })));
         await contexto.SaveChangesAsync();
         // MVP-006: el pasajero demo tiene un conjunto de 20 unidades por tramo (Ombúes → Colonia, un transbordo) en el mes en curso de Uruguay.
         var (conjuntoDemo, abonosDemo) = FabricaAbonos.Construir(pasajeroDemoId!,
@@ -81,9 +96,22 @@ public static class ReinicioLocal
         contexto.Abonos.AddRange(abonosDemo);
         await contexto.SaveChangesAsync();
         Console.WriteLine($"Reinicio local: abonos demo del pasajero ({abonosDemo.Count} abonos de 20 unidades, mes {conjuntoDemo.VigenteDesde:yyyy-MM}).");
-        Console.WriteLine($"Reinicio local: escenario operativo {fecha:yyyy-MM-dd} a {EscenarioOperativoDemo.UltimoDiaDemo:yyyy-MM-dd} ({escenario.Paradas.Count} paradas, {escenario.Tramos.Count} tramos, {escenario.Salidas.Count} salidas, {escenario.AsientosSalida.Count} asientos de salida, {escenario.Servicios.Count} servicios, {escenario.Tarifas.Count} tarifas, {cobradores.Count * escenario.Servicios.Count} asignaciones de cobrador).");
+        contexto.ChangeTracker.Clear();
+        foreach (var (desde, hasta) in plan.Lotes)
+        {
+            var salidas = escenario.Salidas.Where(s => s.Fecha >= desde && s.Fecha <= hasta).ToList();
+            var ids = salidas.Select(s => s.Id).ToHashSet();
+            contexto.Salidas.AddRange(salidas);
+            contexto.ParadasSalida.AddRange(escenario.ParadasSalida.Where(p => ids.Contains(p.SalidaId)));
+            contexto.AsientosSalida.AddRange(escenario.AsientosSalida.Where(a => ids.Contains(a.SalidaId)));
+            contexto.Servicios.AddRange(escenario.Servicios.Where(sv => DateOnly.FromDateTime(sv.Salida) >= desde && DateOnly.FromDateTime(sv.Salida) <= hasta));
+            await contexto.SaveChangesAsync();
+            contexto.ChangeTracker.Clear();
+        }
+        Console.WriteLine($"Reinicio local: escenario operativo demo {hoy:yyyy-MM-dd} a {ultimoDia:yyyy-MM-dd} ({plan.Dias} días, {escenario.Paradas.Count} paradas, {escenario.Tramos.Count} tramos, {escenario.Salidas.Count} salidas, {escenario.AsientosSalida.Count} asientos de salida, {escenario.Servicios.Count} servicios, {escenario.Tarifas.Count} tarifas).");
+
         // FIN-001: catálogo transcripto del horario publicado. Reutiliza las paradas del escenario por nombre.
-        var catalogo = HorariosPublicados.Construir(HorariosPublicados.LeerRecurso(), escenario.Paradas);
+        var catalogo = HorariosPublicados.Construir(catalogoArchivo, escenario.Paradas);
         contexto.Paradas.AddRange(catalogo.ParadasNuevas);
         contexto.BloquesHorario.AddRange(catalogo.Bloques);
         contexto.Rutas.AddRange(catalogo.Rutas);
@@ -93,8 +121,62 @@ public static class ReinicioLocal
         contexto.Feriados.AddRange(catalogo.Feriados);
         contexto.ExcepcionesCalendario.AddRange(catalogo.Excepciones);
         await contexto.SaveChangesAsync();
-        Console.WriteLine($"Reinicio local: catálogo de horarios ({catalogo.Bloques.Count} bloques, {catalogo.Rutas.Count} rutas, {catalogo.Salidas.Count} salidas, {catalogo.Feriados.Count} feriados, {catalogo.Excepciones.Count} excepciones).");
+        contexto.ChangeTracker.Clear();
+        Console.WriteLine($"Reinicio local: catálogo de horarios ({catalogo.Bloques.Count} bloques, {catalogo.Rutas.Count} rutas, {catalogo.Salidas.Count} salidas, {catalogo.Horas.Count(h => h.Estimada)} horas estimadas, {catalogo.Feriados.Count} feriados, {catalogo.Excepciones.Count} excepciones).");
+        if (catalogo.RutasSinReferencia.Count > 0)
+            Console.WriteLine($"Reinicio local: rutas sin horas completas: {string.Join(", ", catalogo.RutasSinReferencia)}.");
+
+        // FIN-017 S8: genera todo el catálogo del plan en lotes. Cada lote es una solicitud de generación (y una transacción)
+        // independiente con su propio alcance de DbContext; repetirla no duplica nada.
+        var totales = new ResultadoReinicio();
+        try
+        {
+            foreach (var (desde, hasta) in plan.Lotes)
+            {
+                using var alcanceLote = servicios.CreateScope();
+                alcanceLote.ServiceProvider.GetRequiredService<BerrutiDbContext>().Database.SetCommandTimeout(TiempoComandoSegundos);
+                var generador = alcanceLote.ServiceProvider.GetRequiredService<IGeneracionServiciosService>();
+                var resultado = await generador.GenerarAsync(new GenerarServiciosDto { Desde = desde, Hasta = hasta });
+                totales.Sumar(resultado);
+                Console.WriteLine($"Reinicio local: catálogo {desde:yyyy-MM-dd} a {hasta:yyyy-MM-dd}: {resultado.SalidasCreadas} salidas, {resultado.ServiciosCreados} servicios, {resultado.TarifasCreadas} tarifas.");
+            }
+        }
+        catch (Exception e) when (e is ArgumentException or GeneracionNoPosibleException or GeneracionConcurrenteException or ContadorSalidasException)
+        {
+            Console.Error.WriteLine($"Reinicio local: falló la generación del catálogo: {e.Message}");
+            return 1;
+        }
+        Console.WriteLine($"Reinicio local: catálogo generado ({plan.Dias} días, {totales.Salidas} salidas, {totales.Servicios} servicios, {totales.Tarifas} tarifas estimadas, {totales.Tramos} tramos nuevos).");
+
+        // MVP-009 / FIN-017 S9: el cobrador demo ve todos los servicios (demo y catálogo) y elige en cuál compartir su ubicación.
+        // La regla de autorización no cambia: solo un servicio asignado puede publicar. Inserción masiva por lotes.
+        var servicioIds = await contexto.Servicios.AsNoTracking().Select(s => s.Id).ToListAsync();
+        var asignaciones = PlanReinicioLocal.Asignaciones(cobradores, servicioIds);
+        foreach (var lote in PlanReinicioLocal.Particionar(asignaciones, PlanReinicioLocal.AsignacionesPorLote))
+        {
+            contexto.AsignacionesCobrador.AddRange(lote);
+            await contexto.SaveChangesAsync();
+            contexto.ChangeTracker.Clear();
+        }
+        Console.WriteLine($"Reinicio local: {asignaciones.Count} asignaciones de cobrador ({cobradores.Count} cobrador(es) en {servicioIds.Count} servicios).");
         return 0;
+    }
+
+    // Suma de los resultados de los lotes de generación del catálogo.
+    private sealed class ResultadoReinicio
+    {
+        public int Salidas { get; private set; }
+        public int Servicios { get; private set; }
+        public int Tarifas { get; private set; }
+        public int Tramos { get; private set; }
+
+        public void Sumar(ResultadoGeneracionDto resultado)
+        {
+            Salidas += resultado.SalidasCreadas;
+            Servicios += resultado.ServiciosCreados;
+            Tarifas += resultado.TarifasCreadas;
+            Tramos += resultado.TramosCreados;
+        }
     }
 
     private static async Task BorrarTablasAsync(BerrutiDbContext contexto)
@@ -111,6 +193,8 @@ public static class ReinicioLocal
             await using var comando = conexion.CreateCommand();
             // Los nombres vienen de information_schema de la base local validada, no del usuario.
             var borrar = string.Join(", ", tablas.Select(t => $"`{t.Replace("`", "``")}`"));
+            // El comando manual no pasa por EF: no hereda SetCommandTimeout y toma el DefaultCommandTimeout de la conexión.
+            comando.CommandTimeout = TiempoComandoSegundos;
             comando.CommandText = $"SET FOREIGN_KEY_CHECKS = 0; DROP TABLE {borrar}; SET FOREIGN_KEY_CHECKS = 1;";
             await comando.ExecuteNonQueryAsync();
         }

@@ -122,10 +122,26 @@ if (scheduleMigrations.Length == 1 && scheduleScripts.Length == 1)
         migrationSql.Contains("HorarioServicio"), "generated schedule SQL adds datetime columns and the arrival check");
 }
 var seedSource = Read("src/Api/API-Berruti/API-Berruti/Data/ReinicioLocal.cs");
-Check(seedSource.Contains("EscenarioOperativoDemo.ConstruirRango(fecha, EscenarioOperativoDemo.UltimoDiaDemo)") && seedSource.Contains("DateTime.Today.AddDays(1)"), "local reset seeds the operational scenario from tomorrow through 2026-12-31");
+Check(seedSource.Contains("EscenarioOperativoDemo.ConstruirRango(") && seedSource.Contains("PlanReinicioLocal.Hoy(") && !seedSource.Contains("DateTime.Today"),
+    "local reset seeds the demo flow from the local Uruguay date through the last loaded day, not only tomorrow");
 Check(seedSource.Contains("new ContadorEntidad { Prefijo = \"SA-\", Ultimo = escenario.Salidas.Count }") &&
-    seedSource.Contains("contexto.Salidas.AddRange(escenario.Salidas)") && seedSource.Contains("contexto.AsientosSalida.AddRange(escenario.AsientosSalida)"),
-    "future local reset keeps the SA counter and departure inventory seed coherent");
+    seedSource.Contains("contexto.Salidas.AddRange(salidas)") && seedSource.Contains("contexto.AsientosSalida.AddRange(escenario.AsientosSalida"),
+    "local reset keeps the SA counter equal to the demo departures and seeds their seat inventory");
+Check(seedSource.Contains("PlanReinicioLocal.Crear(") && seedSource.Contains("foreach (var (desde, hasta) in plan.Lotes)") &&
+    seedSource.Contains("GetRequiredService<IGeneracionServiciosService>()") && seedSource.Contains("GenerarAsync(new GenerarServiciosDto { Desde = desde, Hasta = hasta })"),
+    "local reset generates the whole catalog in bounded chunks, one generation call per chunk");
+Check(seedSource.Contains("PlanReinicioLocal.Asignaciones(cobradores, servicioIds)") && seedSource.Contains("PlanReinicioLocal.Particionar(asignaciones, PlanReinicioLocal.AsignacionesPorLote)") &&
+    seedSource.Contains("contexto.AsignacionesCobrador.AddRange(lote)") && !seedSource.Contains("escenario.Servicios.Select(s => new AsignacionCobrador"),
+    "local reset assigns the demo collector to every service in bulk batches, not only the demo ones");
+Check(seedSource.Contains("TiempoComandoSegundos = 120") && seedSource.Contains("contexto.Database.SetCommandTimeout(TiempoComandoSegundos)") &&
+    seedSource.Contains("comando.CommandTimeout = TiempoComandoSegundos") && seedSource.Contains("GetRequiredService<BerrutiDbContext>().Database.SetCommandTimeout(TiempoComandoSegundos)") &&
+    seedSource.IndexOf("SetCommandTimeout(TiempoComandoSegundos)", StringComparison.Ordinal) < seedSource.IndexOf("await BorrarTablasAsync(contexto)", StringComparison.Ordinal) &&
+    Read("src/Api/API-Berruti/API-Berruti/Security/Authentication/ConfiguracionAutenticacion.cs").Contains("DefaultCommandTimeout = 5"),
+    "local reset raises the command timeout to 120 s only on its own DbContexts (drop and generation chunks) before the first command, and the app-wide 5 s stays");
+var generacionRepo = Read("src/Api/API-Berruti/API-Berruti/Repositories/Catalogo/GeneracionServiciosRepository.cs");
+Check(!generacionRepo.Contains("e is DbUpdateException or System.Data.Common.DbException") && generacionRepo.Contains("EsConflictoConcurrente(e)") &&
+    generacionRepo.Contains("Number: 1205 or 1213 or 1062") && generacionRepo.Contains("throw new GeneracionConcurrenteException(e)"),
+    "generation maps only MySQL lock wait (1205), deadlock (1213) and a duplicate key (1062) to the concurrent conflict; other DbExceptions (command timeouts) propagate");
 Check(System.Text.RegularExpressions.Regex.IsMatch(operationalPage, @"\[Range\(typeof\(decimal\), ""0"", ""9999999999999999\.99"", ParseLimitsInInvariantCulture = true[^\]]*\)\] public decimal Importe"), "Blazor tariff amount range parses its limits in invariant culture so es-UY does not crash the circuit");
 await OperationalExecutableChecks.RunAsync(Check);
 Console.WriteLine($"{(failures.Count == 0 ? "PASS" : "FAIL")}: {checkCount} structural checks; {string.Join(", ", failures)}");

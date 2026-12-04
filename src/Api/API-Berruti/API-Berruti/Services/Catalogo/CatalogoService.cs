@@ -70,7 +70,7 @@ public class CatalogoService(ICatalogoRepository repository) : ICatalogoService
             Horas = horas.Select((h, i) => new HoraParadaDto
             {
                 Orden = h.Orden, Parada = nombres.GetValueOrDefault(h.Orden, string.Empty),
-                Hora = TimeOnly.FromTimeSpan(h.Hora), Aproximada = i > 0
+                Hora = TimeOnly.FromTimeSpan(h.Hora), Aproximada = i > 0, Estimada = h.Estimada
             }).ToList()
         };
     }
