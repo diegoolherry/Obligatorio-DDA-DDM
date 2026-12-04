@@ -7,6 +7,8 @@ using API_Berruti.Services.Location;
 using API_Berruti.Repositories.Catalogo;
 using API_Berruti.Services.Catalogo;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Repositories.Administration;
+using API_Berruti.Services.Administration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -67,6 +69,8 @@ builder.Services.AddScoped<ICatalogoAdministracionService, CatalogoAdministracio
 builder.Services.AddSingleton(ParametrosUbicacion.Desde(builder.Configuration));
 builder.Services.AddScoped<IUbicacionRepository, UbicacionRepository>();
 builder.Services.AddScoped<IUbicacionService, UbicacionService>();
+builder.Services.AddScoped<IUsuariosAdministracionRepository, UsuariosAdministracionRepository>();
+builder.Services.AddScoped<IUsuariosAdministracionService, UsuariosAdministracionService>();
 // EF diagnostics can include provider details; keep authentication failures sanitized.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
 
