@@ -1614,7 +1614,7 @@
       "startedAt": "2026-12-04T18:43:05-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) Inicio U6 autorizado por Enzo sobre U2/U4 locales revisados; dependencias MVP-007-02/04 siguen in_progress/sin entrega humana. Rama feature/mvp-007-06-consulta-auditoria, base 18a6b58; sin commit/PR/push.\n(2) AdministrativeAuditHistory 7/7 PASS; Web build 0 errores/advertencias. NU1900 por feed de vulnerabilidades inaccesible.\n(3) MVP-006 y prueba manual/revisión de Diego siguen pendientes; revisor Diego pendiente.",
+      "evidence": "(1) Inicio U6 autorizado por Enzo sobre U2 con revisión nativa y U4 con verificación estructural local; dependencias MVP-007-02/04 siguen in_progress/sin entrega humana. Rama feature/mvp-007-06-consulta-auditoria, base 18a6b58; commit local e56439b; sin PR/push.\n(2) AdministrativeAuditHistory 7/7 PASS; Web build 0 errores/advertencias. NU1900 por feed de vulnerabilidades inaccesible.\n(3) MVP-006 y prueba manual/revisión de Diego siguen pendientes; revisor Diego pendiente.",
       "dependencies": [
         "MVP-007-02",
         "MVP-007-04"
