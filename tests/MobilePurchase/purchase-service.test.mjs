@@ -5,6 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 
 const source = await readFile(new URL('../../src/Mobile/src/services/Purchase/PurchaseService.ts', import.meta.url), 'utf8');
 const { PurchaseService, canFinishPurchase } = await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString('base64')}`);
+const purchaseFlowSource = await readFile(new URL('../../src/Mobile/src/components/Purchase/PurchaseFlow.tsx', import.meta.url), 'utf8');
 const itinerarySearchSource = await readFile(new URL('../../src/Mobile/src/components/Itinerary/ItinerarySearch.tsx', import.meta.url), 'utf8');
 const itinerary = { salida: '2026-11-18T09:00:00', llegada: '2026-11-18T10:00:00', precioTotal: 125,
   transbordo: null, tramos: [
@@ -235,4 +236,35 @@ test('itinerary screen looks up the pending attempt per session and offers a way
   assert.match(itinerarySearchSource, /lookup !== pendingLookup\.current/);
   assert.match(itinerarySearchSource, /pendingPurchase\?\.epoch === sessionEpoch/);
   assert.match(itinerarySearchSource, /onDiscard=\{\(\) => \{/);
+});
+
+const estimatedLeg = { ...itinerary.tramos[0], precioEstimado: true, salidaEstimada: false, llegadaEstimada: true };
+const estimatedItinerary = { ...itinerary, precioEstimado: true, salidaEstimada: false, llegadaEstimada: false, tramos: [estimatedLeg, itinerary.tramos[1]] };
+
+test('FIN-017: quote and attempt parsers accept the estimate flags and keep them for the UI', async () => {
+  const { client } = fixture([response(201, { ...attempt, itinerario: estimatedItinerary }), response(200, { ...quote, cotizacionActual: estimatedItinerary })]);
+  assert.equal((await client.createAttempt([{ orden: 1, servicioId: 'SV-01' }])).ok, true);
+  const current = await client.getQuote('IC-01');
+  assert.equal(current.ok, true);
+  assert.equal(current.data.cotizacionActual.precioEstimado, true);
+  assert.equal(current.data.cotizacionActual.tramos[0].llegadaEstimada, true);
+});
+
+test('FIN-017: payloads without flags (older attempts) stay valid, but non-boolean flags are rejected', async () => {
+  assert.equal((await fixture([response(200, quote)]).client.getQuote('IC-01')).ok, true);
+  for (const bad of [{ precioEstimado: 'si' }, { salidaEstimada: 1 }, { llegadaEstimada: null }]) {
+    const leg = { ...itinerary.tramos[0], ...bad };
+    assert.equal((await fixture([response(200, { ...quote, cotizacionActual: { ...itinerary, tramos: [leg] } })]).client.getQuote('IC-01')).ok, false, JSON.stringify(bad));
+    assert.equal((await fixture([response(200, { ...quote, cotizacionActual: { ...itinerary, ...bad } })]).client.getQuote('IC-01')).ok, false, JSON.stringify(bad));
+  }
+});
+
+test('FIN-017: search results and the purchase quote label estimates with text, not color alone', () => {
+  for (const source of [itinerarySearchSource, purchaseFlowSource]) {
+    assert.match(source, /Precio estimado/);
+    assert.match(source, /Hora estimada/);
+    assert.match(source, /precioEstimado/);
+    assert.match(source, /salidaEstimada/);
+    assert.match(source, /llegadaEstimada/);
+  }
 });
