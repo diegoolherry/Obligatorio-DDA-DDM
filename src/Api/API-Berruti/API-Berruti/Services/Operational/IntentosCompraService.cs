@@ -34,7 +34,7 @@ public class IntentosCompraService : IIntentosCompraService
         var porId = servicios.ToDictionary(item => item.Servicio.Id, StringComparer.Ordinal);
         foreach (var seleccion in selecciones.Where(seleccion => seleccion.NumeroAsiento is not null))
             if (porId[seleccion.ServicioId].Servicio.PoliticaAsiento != PoliticaAsiento.AsignacionAutomatica)
-                throw new ArgumentException($"El servicio {seleccion.ServicioId} no admite elegir asiento.", nameof(solicitud));
+                throw new ArgumentException($"El servicio {seleccion.ServicioId} no admite elegir asiento.");
         var seleccionados = selecciones.Select(seleccion => porId[seleccion.ServicioId]).ToList();
         var origen = seleccionados[0].OrigenId;
         var destino = seleccionados[^1].DestinoId;
@@ -46,9 +46,11 @@ public class IntentosCompraService : IIntentosCompraService
         if (cotizacion is null)
             throw new ArgumentException("La secuencia seleccionada no coincide con un itinerario ofrecido actualmente.", nameof(solicitud));
 
+        // El cliente solo ordena; el repositorio usa el orden del tramo ofrecido (1..n), así que el asiento se asocia por servicio.
+        var ordenOfrecidoPorServicio = cotizacion.Tramos.ToDictionary(tramo => tramo.ServicioId, tramo => tramo.Orden, StringComparer.Ordinal);
         var asientosPorOrden = selecciones
             .Where(seleccion => seleccion.NumeroAsiento is not null)
-            .ToDictionary(seleccion => seleccion.Orden, seleccion => seleccion.NumeroAsiento!.Value);
+            .ToDictionary(seleccion => ordenOfrecidoPorServicio[seleccion.ServicioId], seleccion => seleccion.NumeroAsiento!.Value);
         return await _repository.CrearAsync(identificadorPublico, cotizacion, new SolicitudReserva(asientosPorOrden, solicitud.ClaveCreacion), cancellationToken);
     }
 

@@ -1048,7 +1048,7 @@ namespace API_Berruti.Data.Migrations
                         .HasAnnotation("MySQL:Charset", "ascii")
                         .HasAnnotation("MySQL:Collation", "ascii_bin");
 
-                    b.Property<DateTime>("Fecha")
+                    b.Property<DateOnly>("Fecha")
                         .HasColumnType("date")
                         .HasColumnName("fecha");
 

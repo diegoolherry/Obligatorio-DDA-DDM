@@ -476,7 +476,11 @@ chosenSeatSearch.Offered = [SeatItinerary(
     ("chosen-seat", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 90m, 1, 3, "SA-C"),
     ("chosen-seat-2", "stop-b", "B", "stop-c", "C", departure.AddHours(1).AddMinutes(5), departure.AddHours(2), 80m, 3, 5, "SA-C"))];
 await chosenSeatService.CrearAsync("public-user", PurchaseFixtures.RequestWithSeats((5, "chosen-seat", null), (9, "chosen-seat-2", 12)));
-Check("only the tramo with a chosen seat is passed, keyed by its own order", chosenSeatRepo.LastRequest is { } mixed && mixed.AsientosPorOrden.Count == 1 && mixed.AsientosPorOrden[9] == 12);
+Check("only the tramo with a chosen seat is passed, keyed by the offered tramo order (client orders 5 and 9 are positions 1 and 2)",
+    chosenSeatRepo.LastRequest is { } mixed && mixed.AsientosPorOrden.Count == 1 && mixed.AsientosPorOrden.TryGetValue(2, out var mixedSeat) && mixedSeat == 12);
+await chosenSeatService.CrearAsync("public-user", PurchaseFixtures.RequestWithSeats((2, "chosen-seat", 3), (3, "chosen-seat-2", null)));
+Check("a seat chosen on the first tramo with client order 2 stays on the first tramo",
+    chosenSeatRepo.LastRequest is { } shifted && shifted.AsientosPorOrden.Count == 1 && shifted.AsientosPorOrden.TryGetValue(1, out var shiftedSeat) && shiftedSeat == 3);
 
 var noSeatChoiceRepo = new FakePurchaseRepository();
 noSeatChoiceRepo.Services.Add(PurchaseFixtures.Service("svc-1", "stop-a", "stop-b", departure, departure.AddHours(1)));
@@ -488,7 +492,7 @@ try
 }
 catch (ArgumentException exception)
 {
-    Check("choosing a seat on a SinAsiento service is rejected with the service id", exception.Message.StartsWith("El servicio svc-1 no admite elegir asiento."));
+    Check("choosing a seat on a SinAsiento service is rejected with the service id", exception.Message == "El servicio svc-1 no admite elegir asiento.");
 }
 Check("rejected SinAsiento choice writes nothing", noSeatChoiceRepo.CreateCount == 0);
 
