@@ -38,7 +38,8 @@ public class UbicacionRepository(BerrutiDbContext contexto) : IUbicacionReposito
     {
         var delRango = fuente.SalenEntre(desde, hasta);
         var total = await delRango.CountAsync();
-        var items = await delRango.Skip((pagina - 1) * tamano).Take(tamano).ToListAsync();
+        var salto = PaginacionServicios.Saltar(pagina, tamano, total);
+        var items = salto is null ? [] : await delRango.Skip(salto.Value).Take(tamano).ToListAsync();
         return new PaginaServiciosUbicacionDto { Items = items, Total = total, Pagina = pagina, Tamano = tamano };
     }
 

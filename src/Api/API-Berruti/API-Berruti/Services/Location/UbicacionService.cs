@@ -12,8 +12,9 @@ public class UbicacionService(IUbicacionRepository repository, ParametrosUbicaci
 
     public async Task<PaginaServiciosUbicacionDto> ListarServiciosAsignadosAsync(string identificadorPublico, int pagina, int tamano)
     {
-        ValidarPagina(pagina, tamano);
+        // Primero la identidad (403) y después los parámetros (400): una identidad inválida no revela qué parámetros se aceptan.
         var usuarioId = await BuscarCobradorAsync(identificadorPublico);
+        ValidarPagina(pagina, tamano);
         return await ListarDelDiaAsync(usuarioId, pagina, tamano);
     }
 

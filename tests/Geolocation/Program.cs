@@ -202,6 +202,32 @@ await Prueba("S9/S10 página o tamaño inválidos son 400 lógico; el tamaño 50
     return (await service.ListarServiciosAsync(1, 50)).Tamano == 50;
 });
 
+await Prueba("S10 una página enorme (int.MaxValue) no desborda el salto: items vacío con el mismo total, para pasajero y cobrador", async () =>
+{
+    var (repo, _, service) = Crear();
+    SembrarBordesDelDia(repo);
+    repo.Asignaciones.Add(("US-2", "SV-HOY-ULTIMO"));
+    var totalCobrador = (await service.ListarServiciosAsignadosAsync(Cobrador, 1, 50)).Total;
+    if (totalCobrador != 3) return false;
+    foreach (var tamano in new[] { 10, 50 })
+    {
+        var pasajero = await service.ListarServiciosAsync(int.MaxValue, tamano);
+        var cobrador = await service.ListarServiciosAsignadosAsync(Cobrador, int.MaxValue, tamano);
+        if (pasajero.Items.Count != 0 || pasajero.Total != 4 || pasajero.Pagina != int.MaxValue || pasajero.Tamano != tamano) return false;
+        if (cobrador.Items.Count != 0 || cobrador.Total != totalCobrador || cobrador.Pagina != int.MaxValue) return false;
+    }
+    return true;
+});
+await Prueba("S9 el cobrador se resuelve antes de validar la paginación: identidad inválida con página inválida es 403, no 400; el pasajero sigue validando primero", async () =>
+{
+    var (_, _, service) = Crear();
+    if (!await Lanza<UnauthorizedAccessException>(() => service.ListarServiciosAsignadosAsync("publico-inexistente", 0, 10))) return false;
+    if (!await Lanza<UnauthorizedAccessException>(() => service.ListarServiciosAsignadosAsync("publico-inexistente", 1, 51))) return false;
+    if (!await Lanza<ArgumentException>(() => service.ListarServiciosAsignadosAsync(Cobrador, 0, 10))) return false;
+    var http = (await Controlador(service, "publico-inexistente").ListarAsignados(0, 10)).Result!;
+    return Estado(http) == 403 && await Lanza<ArgumentException>(() => service.ListarServiciosAsync(0, 10));
+});
+
 // S3/S4: consulta del pasajero.
 await Prueba("S3 sin posiciones: sinDatos, sin llegada y con motivo", async () =>
 {
@@ -495,10 +521,12 @@ sealed class RepositorioMemoria : IUbicacionRepository
     {
         // Usa el mismo filtro y orden que el repositorio EF.
         var delRango = fuente.SalenEntre(desde, hasta);
+        var total = delRango.Count();
+        var salto = PaginacionServicios.Saltar(pagina, tamano, total);
         return new PaginaServiciosUbicacionDto
         {
-            Items = delRango.Skip((pagina - 1) * tamano).Take(tamano).ToList(),
-            Total = delRango.Count(), Pagina = pagina, Tamano = tamano
+            Items = salto is null ? new List<ServicioUbicacionDto>() : delRango.Skip(salto.Value).Take(tamano).ToList(),
+            Total = total, Pagina = pagina, Tamano = tamano
         };
     }
     public Task<bool> EstaAsignadoAsync(string usuarioId, string servicioId) => Task.FromResult(Asignaciones.Contains((usuarioId, servicioId)));
