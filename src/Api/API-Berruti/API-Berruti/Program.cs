@@ -37,6 +37,8 @@ builder.Services.AddScoped<IItinerariosService, ItinerariosService>();
 builder.Services.AddScoped<IItinerariosPeriodoService, ItinerariosService>();
 builder.Services.AddScoped<IIntentosCompraRepository, IntentosCompraRepository>();
 builder.Services.AddScoped<IIntentosCompraService, IntentosCompraService>();
+builder.Services.AddScoped<IAsientosServicioRepository, AsientosServicioRepository>();
+builder.Services.AddScoped<IAsientosServicioService, AsientosServicioService>();
 builder.Services.AddScoped<ICotizacionesCompraService, CotizacionesCompraService>();
 builder.Services.AddScoped<IPagosRepository, PagosRepository>();
 builder.Services.AddScoped<IPagosService, PagosService>();

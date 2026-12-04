@@ -42,12 +42,15 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             .ToListAsync();
     }
 
-    public async Task<IniciarIntentoCompraResponseDto> CrearAsync(
+    public async Task<CreacionIntento> CrearAsync(
         string identificadorPublico,
         ItinerarioDto itinerario,
+        SolicitudReserva? solicitud = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(itinerario);
+        var asientosElegidos = solicitud?.AsientosPorOrden ?? new Dictionary<int, int>();
+        var claveCreacion = solicitud?.ClaveCreacion;
         if (contexto.ChangeTracker.HasChanges())
             throw new InvalidOperationException("El contexto debe estar libre de cambios pendientes.");
         if (itinerario.Tramos.Count == 0)
@@ -57,9 +60,10 @@ public class IntentosCompraRepository : IIntentosCompraRepository
         var agregado = new List<TramoIntentoCompra>();
         var holds = new List<HoldAsiento>();
         IntentoCompra? intento = null;
+        string? pasajeroId = null;
         try
         {
-            var pasajeroId = await BuscarPasajeroActivoAsync(identificadorPublico, cancellationToken);
+            pasajeroId = await BuscarPasajeroActivoAsync(identificadorPublico, cancellationToken);
             var cotizacionPorServicio = itinerario.Tramos.ToDictionary(tramo => tramo.ServicioId, StringComparer.Ordinal);
             var iniciales = await contexto.Servicios.AsNoTracking()
                 .Where(servicio => cotizacionPorServicio.Keys.Contains(servicio.Id))
@@ -82,6 +86,12 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             var fechasSalidasBloqueadas = new Dictionary<string, DateOnly>(StringComparer.Ordinal);
             foreach (var salidaId in salidas)
                 fechasSalidasBloqueadas.Add(salidaId, await BloquearSalidaAsync(salidaId, transaccion, cancellationToken));
+
+            // Con los locks tomados y antes de reservar asientos o consumir el contador: una clave ya usada
+            // devuelve el intento guardado (la transacción de solo lectura se revierte al liberarla).
+            if (claveCreacion is { } clave &&
+                await BuscarPorClaveAsync(pasajeroId, clave, itinerario, asientosElegidos, cancellationToken) is { } existente)
+                return existente;
 
             var serviciosActuales = await BuscarServiciosAsync(cotizacionPorServicio.Keys.ToArray());
             if (serviciosActuales.Count != itinerario.Tramos.Count)
@@ -106,13 +116,15 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             intento = new IntentoCompra
             {
                 UsuarioId = pasajeroId,
+                ClaveCreacion = claveCreacion,
                 CreadoUtc = ahoraUtc,
                 HoldVenceUtc = TruncarMicrosegundos(ahoraUtc.AddMinutes(parametros.HoldMinutos))
             };
             intento.Id = await contadores.IncrementarAsync(PrefijoIntento);
 
             var asignacionesPendientes = new List<(string SalidaId, int Asiento, int Embarque, int Desembarque)>();
-            foreach (var cotizado in itinerario.Tramos.OrderBy(tramo => tramo.Orden))
+            // Los tramos con asiento elegido se reservan primero para que la asignación automática no se lo quite.
+            foreach (var cotizado in itinerario.Tramos.OrderBy(tramo => asientosElegidos.ContainsKey(tramo.Orden) ? 0 : 1).ThenBy(tramo => tramo.Orden))
             {
                 if (!serviciosPorId.TryGetValue(cotizado.ServicioId, out var actual))
                     throw new InvalidOperationException("El servicio cotizado ya no está disponible.");
@@ -125,7 +137,8 @@ public class IntentosCompraRepository : IIntentosCompraRepository
                     if (servicio.SalidaId is null || servicio.OrdenEmbarque is null || servicio.OrdenDesembarque is null)
                         throw new AsientoNoDisponibleException("El servicio no tiene una salida y un intervalo de asiento válidos.");
                     await ValidarParadasServicioAsync(servicio, actual.OrigenId, actual.DestinoId, cancellationToken);
-                    numeroAsiento = await SeleccionarAsientoAsync(intento.Id, servicio, asignacionesPendientes, ahoraUtc, cancellationToken);
+                    numeroAsiento = await SeleccionarAsientoAsync(
+                        intento.Id, servicio, asignacionesPendientes, ahoraUtc, asientosElegidos.TryGetValue(cotizado.Orden, out var elegido) ? elegido : null, cancellationToken);
                     asignacionesPendientes.Add((servicio.SalidaId, numeroAsiento.Value, servicio.OrdenEmbarque.Value, servicio.OrdenDesembarque.Value));
                 }
 
@@ -166,14 +179,14 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             contexto.HoldsAsiento.AddRange(holds);
             await contexto.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
-            return new IniciarIntentoCompraResponseDto
+            return new CreacionIntento(new IniciarIntentoCompraResponseDto
             {
                 IntentoId = intento.Id,
                 Itinerario = itinerario,
                 HoldVenceEn = intento.HoldVenceUtc
-            };
+            }, Reutilizado: false);
         }
-        catch
+        catch (Exception falla)
         {
             try
             {
@@ -185,6 +198,11 @@ public class IntentosCompraRepository : IIntentosCompraRepository
                 foreach (var tramo in agregado) contexto.Entry(tramo).State = EntityState.Detached;
                 if (intento is not null) contexto.Entry(intento).State = EntityState.Detached;
             }
+
+            // Un duplicado concurrente con la misma clave falla en el índice único: tras revertir se resuelve al intento guardado.
+            if (falla is DbUpdateException && claveCreacion is { } claveDuplicada && pasajeroId is not null &&
+                await BuscarPorClaveAsync(pasajeroId, claveDuplicada, itinerario, asientosElegidos, cancellationToken) is { } guardado)
+                return guardado;
             throw;
         }
     }
@@ -198,16 +216,62 @@ public class IntentosCompraRepository : IIntentosCompraRepository
         var intento = await contexto.IntentosCompra.AsNoTracking()
             .SingleOrDefaultAsync(item => item.Id == intentoId && item.UsuarioId == pasajeroId, cancellationToken)
             ?? throw new KeyNotFoundException("El intento de compra no existe.");
-        var selecciones = await contexto.TramosIntentoCompra.AsNoTracking()
-            .Where(tramo => tramo.IntentoId == intento.Id)
-            .OrderBy(tramo => tramo.Orden)
-            .ToListAsync(cancellationToken);
+        return await LeerRespuestaAsync(intento, cancellationToken);
+    }
+
+    private async Task<IniciarIntentoCompraResponseDto> LeerRespuestaAsync(IntentoCompra intento, CancellationToken cancellationToken)
+    {
+        var selecciones = await LeerSeleccionesAsync(intento.Id, cancellationToken);
         return new IniciarIntentoCompraResponseDto
         {
             IntentoId = intento.Id,
             HoldVenceEn = intento.HoldVenceUtc,
             Itinerario = ReconstruirItinerario(selecciones)
         };
+    }
+
+    private Task<List<TramoIntentoCompra>> LeerSeleccionesAsync(string intentoId, CancellationToken cancellationToken) =>
+        contexto.TramosIntentoCompra.AsNoTracking()
+            .Where(tramo => tramo.IntentoId == intentoId)
+            .OrderBy(tramo => tramo.Orden)
+            .ToListAsync(cancellationToken);
+
+    // Devuelve el intento del pasajero con esa clave (o null). Con otra selección, la clave no se puede reutilizar.
+    private async Task<CreacionIntento?> BuscarPorClaveAsync(
+        string pasajeroId,
+        Guid clave,
+        ItinerarioDto itinerario,
+        IReadOnlyDictionary<int, int> asientosElegidos,
+        CancellationToken cancellationToken)
+    {
+        var existente = await contexto.IntentosCompra.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.UsuarioId == pasajeroId && item.ClaveCreacion == clave, cancellationToken);
+        if (existente is null) return null;
+        var selecciones = await LeerSeleccionesAsync(existente.Id, cancellationToken);
+        if (!MismaSeleccion(selecciones, itinerario, asientosElegidos))
+            throw new ClaveCreacionReutilizadaException();
+        return new CreacionIntento(new IniciarIntentoCompraResponseDto
+        {
+            IntentoId = existente.Id,
+            HoldVenceEn = existente.HoldVenceUtc,
+            Itinerario = ReconstruirItinerario(selecciones)
+        }, Reutilizado: true);
+    }
+
+    // Mismos servicios en el mismo orden y, donde el cliente eligió asiento, el mismo asiento guardado.
+    internal static bool MismaSeleccion(
+        IReadOnlyList<TramoIntentoCompra> guardados,
+        ItinerarioDto itinerario,
+        IReadOnlyDictionary<int, int> asientosElegidos)
+    {
+        var pedidos = itinerario.Tramos.OrderBy(tramo => tramo.Orden).ToList();
+        if (guardados.Count != pedidos.Count) return false;
+        for (var indice = 0; indice < pedidos.Count; indice++)
+        {
+            if (!string.Equals(guardados[indice].ServicioId, pedidos[indice].ServicioId, StringComparison.Ordinal)) return false;
+            if (asientosElegidos.TryGetValue(pedidos[indice].Orden, out var elegido) && guardados[indice].NumeroAsiento != elegido) return false;
+        }
+        return true;
     }
 
     private async Task<string> BuscarPasajeroActivoAsync(string identificadorPublico, CancellationToken cancellationToken)
@@ -287,6 +351,7 @@ public class IntentosCompraRepository : IIntentosCompraRepository
         Servicio servicio,
         IReadOnlyCollection<(string SalidaId, int Asiento, int Embarque, int Desembarque)> asignacionesPendientes,
         DateTime ahoraUtc,
+        int? asientoElegido,
         CancellationToken cancellationToken)
     {
         var salidaId = servicio.SalidaId!;
@@ -320,16 +385,20 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             .Select(tramo => tramo.NumeroAsiento!.Value)
             .ToListAsync(cancellationToken);
 
-        foreach (var asiento in inventario)
+        // Regla única de superposición: la misma que usa la consulta de asientos del servicio.
+        var ocupaciones = activos.Select(hold => new OcupacionAsiento(salidaId, hold.NumeroAsiento, hold.OrdenEmbarque, hold.OrdenDesembarque))
+            .Concat(asientosConfirmados.Select(numero => new OcupacionAsiento(salidaId, numero, embarque, desembarque)))
+            .Concat(asignacionesPendientes.Select(hold => new OcupacionAsiento(hold.SalidaId, hold.Asiento, hold.Embarque, hold.Desembarque)));
+        var ocupados = DisponibilidadAsientos.Ocupados(salidaId, ocupaciones, embarque, desembarque);
+
+        if (asientoElegido is { } elegido)
         {
-            var conflictoPersistido = activos.Any(hold => hold.NumeroAsiento == asiento &&
-                IntervalsOverlap(embarque, desembarque, hold.OrdenEmbarque, hold.OrdenDesembarque));
-            var conflictoConfirmado = asientosConfirmados.Contains(asiento);
-            var conflictoPendiente = asignacionesPendientes.Any(hold => hold.SalidaId == salidaId && hold.Asiento == asiento &&
-                IntervalsOverlap(embarque, desembarque, hold.Embarque, hold.Desembarque));
-            if (!conflictoPersistido && !conflictoConfirmado && !conflictoPendiente) return asiento;
+            if (!inventario.Contains(elegido) || ocupados.Contains(elegido))
+                throw new AsientoSolicitadoNoDisponibleException(elegido);
+            return elegido;
         }
-        throw new AsientoNoDisponibleException("No hay un asiento disponible para el intervalo solicitado.");
+        var libre = inventario.Where(asiento => !ocupados.Contains(asiento)).Select(asiento => (int?)asiento).FirstOrDefault();
+        return libre ?? throw new AsientoNoDisponibleException("No hay un asiento disponible para el intervalo solicitado.");
     }
 
     private static void ValidarServicioCotizado(TramoItinerarioDto cotizado, ServicioCompra actual)

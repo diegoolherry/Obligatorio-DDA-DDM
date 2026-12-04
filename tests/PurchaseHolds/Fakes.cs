@@ -8,6 +8,7 @@ internal sealed class FakePurchaseRepository : IIntentosCompraRepository
     public List<ServicioCompra> Services { get; } = [];
     public IniciarIntentoCompraResponseDto? LastCreated { get; private set; }
     public int CreateCount { get; private set; }
+    public SolicitudReserva? LastRequest { get; private set; }
 
     public Task<IReadOnlyList<ServicioCompra>> BuscarServiciosAsync(IReadOnlyCollection<string> servicioIds)
     {
@@ -15,15 +16,33 @@ internal sealed class FakePurchaseRepository : IIntentosCompraRepository
         return Task.FromResult(found);
     }
 
-    public Task<IniciarIntentoCompraResponseDto> CrearAsync(string identificadorPublico, ItinerarioDto itinerario, CancellationToken cancellationToken = default)
+    public bool ReuseStored { get; set; }
+
+    public Task<CreacionIntento> CrearAsync(string identificadorPublico, ItinerarioDto itinerario, SolicitudReserva? solicitud = null, CancellationToken cancellationToken = default)
     {
         CreateCount++;
+        LastRequest = solicitud;
         LastCreated = new IniciarIntentoCompraResponseDto { IntentoId = $"IC-{CreateCount}", Itinerario = itinerario, HoldVenceEn = DateTime.UtcNow.AddMinutes(15) };
-        return Task.FromResult(LastCreated);
+        return Task.FromResult(new CreacionIntento(LastCreated, ReuseStored));
     }
 
     public Task<IniciarIntentoCompraResponseDto> ConsultarAsync(string identificadorPublico, string intentoId, CancellationToken cancellationToken = default) =>
         Task.FromResult(LastCreated ?? throw new KeyNotFoundException());
+}
+
+internal sealed class FakeIntentosCompraService : IIntentosCompraService
+{
+    public Exception? CreateException { get; set; }
+    public bool CreateReused { get; set; }
+    public IniciarIntentoCompraResponseDto CreateResponse { get; } = new() { IntentoId = "IC-1" };
+
+    public Task<CreacionIntento> CrearAsync(string identificadorPublico, IniciarIntentoCompraRequestDto solicitud, CancellationToken cancellationToken = default) =>
+        CreateException is null
+            ? Task.FromResult(new CreacionIntento(CreateResponse, CreateReused))
+            : Task.FromException<CreacionIntento>(CreateException);
+
+    public Task<IniciarIntentoCompraResponseDto> ConsultarAsync(string identificadorPublico, string intentoId, CancellationToken cancellationToken = default) =>
+        Task.FromException<IniciarIntentoCompraResponseDto>(new KeyNotFoundException());
 }
 
 internal sealed class FakeItinerariosService : IItinerariosService
@@ -47,6 +66,11 @@ internal static class PurchaseFixtures
     public static IniciarIntentoCompraRequestDto Request(params (int Order, string ServiceId)[] selections) => new()
     {
         Tramos = selections.Select(selection => new SeleccionTramoCompraDto { Orden = selection.Order, ServicioId = selection.ServiceId }).ToList()
+    };
+
+    public static IniciarIntentoCompraRequestDto RequestWithSeats(params (int Order, string ServiceId, int? Seat)[] selections) => new()
+    {
+        Tramos = selections.Select(selection => new SeleccionTramoCompraDto { Orden = selection.Order, ServicioId = selection.ServiceId, NumeroAsiento = selection.Seat }).ToList()
     };
 
     public static ServicioCompra Service(string id, string origin, string destination, DateTime departure, DateTime arrival) =>
@@ -129,7 +153,7 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
         Records[service.Id] = new ServicioCompra(service, origin, destination);
     }
 
-    public async Task<IniciarIntentoCompraResponseDto> CrearAsync(string publicId, ItinerarioDto itinerary, CancellationToken cancellationToken = default)
+    public async Task<CreacionIntento> CrearAsync(string publicId, ItinerarioDto itinerary, SolicitudReserva? request = null, CancellationToken cancellationToken = default)
     {
         await _transaction.WaitAsync(cancellationToken);
         try
@@ -150,7 +174,8 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
                     service.OrdenEmbarque >= service.OrdenDesembarque)
                     throw new AsientoNoDisponibleException("The fixture has no valid service stop mapping.");
 
-                var seat = _inventory[service.SalidaId].Order().FirstOrDefault(candidate =>
+                int? chosen = request is not null && request.AsientosPorOrden.TryGetValue(item.Leg.Orden, out var requested) ? requested : null;
+                var seat = _inventory[service.SalidaId].Order().Where(candidate => chosen is null || candidate == chosen).FirstOrDefault(candidate =>
                 {
                     var persistedConflict = _holds.Any(hold => hold.DepartureId == service.SalidaId && hold.Seat == candidate && hold.Expiry > clock.GetUtcNow().UtcDateTime &&
                         Overlap(service.OrdenEmbarque.Value, service.OrdenDesembarque.Value, hold.Boarding, hold.Alighting));
@@ -158,6 +183,7 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
                         Overlap(service.OrdenEmbarque.Value, service.OrdenDesembarque.Value, hold.Boarding, hold.Alighting));
                     return !persistedConflict && !pendingConflict;
                 });
+                if (seat == 0 && chosen is not null) throw new AsientoSolicitadoNoDisponibleException(chosen.Value);
                 if (seat == 0) throw new AsientoNoDisponibleException("No seat is available for the requested interval.");
                 allocated.Add((service.SalidaId, seat, service.OrdenEmbarque.Value, service.OrdenDesembarque.Value));
             }
@@ -171,7 +197,7 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
             _owners.Add(nextId, user);
             foreach (var allocation in allocated)
                 _holds.Add((nextId, allocation.DepartureId, allocation.Seat, allocation.Boarding, allocation.Alighting, expiry));
-            return _attempts[nextId];
+            return new CreacionIntento(_attempts[nextId], false);
         }
         finally { _transaction.Release(); }
     }
@@ -194,4 +220,18 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
     }
 
     private static bool Overlap(int a, int b, int c, int d) => a < d && c < b;
+}
+
+internal sealed class FakeSeatMapRepository : IAsientosServicioRepository
+{
+    public PlanoAsientosServicio? Plan { get; set; }
+    public bool WithoutPlan { get; set; }
+    public DateTime? LastNowUtc { get; private set; }
+
+    public Task<PlanoAsientosServicio?> BuscarPlanoAsync(string servicioId, DateTime ahoraUtc, CancellationToken cancellationToken = default)
+    {
+        LastNowUtc = ahoraUtc;
+        if (WithoutPlan) throw new ServicioSinPlanoAsientosException();
+        return Task.FromResult(Plan is not null && Plan.ServicioId == servicioId ? Plan : null);
+    }
 }

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using API_Berruti.DTOs.Operational;
+using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Operational;
 
 namespace API_Berruti.Services.Operational;
@@ -15,7 +16,7 @@ public class IntentosCompraService : IIntentosCompraService
         _itinerarios = itinerarios;
     }
 
-    public async Task<IniciarIntentoCompraResponseDto> CrearAsync(
+    public async Task<CreacionIntento> CrearAsync(
         string identificadorPublico,
         IniciarIntentoCompraRequestDto solicitud,
         CancellationToken cancellationToken = default)
@@ -31,6 +32,9 @@ public class IntentosCompraService : IIntentosCompraService
             throw new KeyNotFoundException("Uno o más servicios seleccionados no existen.");
 
         var porId = servicios.ToDictionary(item => item.Servicio.Id, StringComparer.Ordinal);
+        foreach (var seleccion in selecciones.Where(seleccion => seleccion.NumeroAsiento is not null))
+            if (porId[seleccion.ServicioId].Servicio.PoliticaAsiento != PoliticaAsiento.AsignacionAutomatica)
+                throw new ArgumentException($"El servicio {seleccion.ServicioId} no admite elegir asiento.");
         var seleccionados = selecciones.Select(seleccion => porId[seleccion.ServicioId]).ToList();
         var origen = seleccionados[0].OrigenId;
         var destino = seleccionados[^1].DestinoId;
@@ -42,7 +46,12 @@ public class IntentosCompraService : IIntentosCompraService
         if (cotizacion is null)
             throw new ArgumentException("La secuencia seleccionada no coincide con un itinerario ofrecido actualmente.", nameof(solicitud));
 
-        return await _repository.CrearAsync(identificadorPublico, cotizacion, cancellationToken);
+        // El cliente solo ordena; el repositorio usa el orden del tramo ofrecido (1..n), así que el asiento se asocia por servicio.
+        var ordenOfrecidoPorServicio = cotizacion.Tramos.ToDictionary(tramo => tramo.ServicioId, tramo => tramo.Orden, StringComparer.Ordinal);
+        var asientosPorOrden = selecciones
+            .Where(seleccion => seleccion.NumeroAsiento is not null)
+            .ToDictionary(seleccion => ordenOfrecidoPorServicio[seleccion.ServicioId], seleccion => seleccion.NumeroAsiento!.Value);
+        return await _repository.CrearAsync(identificadorPublico, cotizacion, new SolicitudReserva(asientosPorOrden, solicitud.ClaveCreacion), cancellationToken);
     }
 
     public Task<IniciarIntentoCompraResponseDto> ConsultarAsync(

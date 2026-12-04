@@ -6,4 +6,5 @@ public class IntentoCompra
     public string UsuarioId { get; set; } = string.Empty;
     public DateTime CreadoUtc { get; set; }
     public DateTime HoldVenceUtc { get; set; }
+    public Guid? ClaveCreacion { get; set; }
 }

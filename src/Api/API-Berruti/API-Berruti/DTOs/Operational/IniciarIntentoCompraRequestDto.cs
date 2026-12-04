@@ -8,8 +8,18 @@ public class IniciarIntentoCompraRequestDto : IValidatableObject
     [MinLength(1)]
     public List<SeleccionTramoCompraDto> Tramos { get; set; } = new();
 
+    // Clave opcional del cliente: repetirla devuelve el mismo intento en lugar de crear otro.
+    public Guid? ClaveCreacion { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
+        if (ClaveCreacion == Guid.Empty)
+        {
+            yield return new ValidationResult(
+                "La clave de creación no puede ser un GUID vacío.",
+                [nameof(ClaveCreacion)]);
+        }
+
         if (Tramos is null)
         {
             yield break;

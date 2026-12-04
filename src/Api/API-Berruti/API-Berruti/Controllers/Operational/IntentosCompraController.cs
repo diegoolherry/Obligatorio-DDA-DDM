@@ -28,8 +28,10 @@ public class IntentosCompraController : ControllerBase
 
         try
         {
-            var intento = await _service.CrearAsync(identificadorPublico, solicitud, cancellationToken);
-            return CreatedAtAction(nameof(Consultar), new { intentoId = intento.IntentoId }, intento);
+            var creacion = await _service.CrearAsync(identificadorPublico, solicitud, cancellationToken);
+            // Una clave de creación repetida devuelve el intento guardado: 200 en lugar de 201, mismo cuerpo.
+            if (creacion.Reutilizado) return Ok(creacion.Intento);
+            return CreatedAtAction(nameof(Consultar), new { intentoId = creacion.Intento.IntentoId }, creacion.Intento);
         }
         catch (ArgumentException exception)
         {
@@ -38,6 +40,14 @@ public class IntentosCompraController : ControllerBase
         catch (KeyNotFoundException)
         {
             return NotFound();
+        }
+        catch (AsientoSolicitadoNoDisponibleException exception)
+        {
+            return Conflict(exception.Message);
+        }
+        catch (ClaveCreacionReutilizadaException exception)
+        {
+            return Conflict(exception.Message);
         }
         catch (AsientoNoDisponibleException)
         {

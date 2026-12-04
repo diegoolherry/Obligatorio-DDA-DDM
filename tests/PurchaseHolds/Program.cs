@@ -34,7 +34,7 @@ repo.Services.Add(PurchaseFixtures.Service("svc-1", "stop-a", "stop-b", departur
 var search = new FakeItinerariosService { Offered = [quote] };
 var service = new IntentosCompraService(repo, search);
 
-var response = await service.CrearAsync("public-user", PurchaseFixtures.Request((7, "svc-1")));
+var response = (await service.CrearAsync("public-user", PurchaseFixtures.Request((7, "svc-1")))).Intento;
 Check("create returns the server quote unchanged and writes one new attempt", ReferenceEquals(response.Itinerario, quote) && response.Itinerario.PrecioTotal == 125m && repo.CreateCount == 1);
 Check("search uses mapped route endpoints and service date", search.Origin == "stop-a" && search.Destination == "stop-b" && search.Date == DateOnly.FromDateTime(departure));
 Check("request DTO exposes no client quote or price field", typeof(IniciarIntentoCompraRequestDto).GetProperties().All(property => property.Name is not "Precio" and not "Importe"));
@@ -57,7 +57,7 @@ var twoLegQuote = PurchaseFixtures.Itinerary(
     ("svc-2", "stop-b", "B", "stop-c", "C", departure.AddHours(1).AddMinutes(10), departure.AddHours(2), 75m));
 repo.Services.Add(PurchaseFixtures.Service("svc-2", "stop-b", "stop-c", departure.AddHours(1).AddMinutes(10), departure.AddHours(2)));
 search.Offered = [twoLegQuote];
-var ordered = await service.CrearAsync("public-user", PurchaseFixtures.Request((10, "svc-2"), (4, "svc-1")));
+var ordered = (await service.CrearAsync("public-user", PurchaseFixtures.Request((10, "svc-2"), (4, "svc-1")))).Intento;
 Check("noncontiguous client orders are sorted before matching the offered itinerary", ordered.Itinerario.Tramos.Select(leg => leg.ServicioId).SequenceEqual(["svc-1", "svc-2"]));
 Check("a valid two-leg server offer preserves its total", ordered.Itinerario.PrecioTotal == 200m);
 
@@ -166,7 +166,7 @@ var counterIncrement = repositorySource.IndexOf("contadores.IncrementarAsync(Pre
 Check("production departure mapping/date guard runs before counter allocation", departureGuardInvocation >= 0 && counterIncrement > departureGuardInvocation);
 Check("production hold availability reads the parent deadline strictly after server UTC", repositorySource.Contains("intento.HoldVenceUtc > ahoraUtc"));
 Check("production ownership lookup requires active user and passenger role", repositorySource.Contains("cuenta.Activo && rol.Nombre == \"Pasajero\""));
-Check("production seat conflict uses same-seat half-open interval overlap", repositorySource.Contains("hold.NumeroAsiento == asiento") && repositorySource.Contains("firstBoarding < secondAlighting && secondBoarding < firstAlighting"));
+Check("production seat conflict uses same-seat half-open interval overlap", repositorySource.Contains("DisponibilidadAsientos.Ocupados(salidaId, ocupaciones, embarque, desembarque)") && repositorySource.Contains("firstBoarding < secondAlighting && secondBoarding < firstAlighting"));
 Check("production repository snapshots quote data and does not store pending payment state", repositorySource.Contains("Importe = cotizado.Importe") && !repositorySource.Contains("EstadoPago"));
 
 var salidaGuard = typeof(IntentosCompraRepository).GetMethod("ValidarSalidasYFechasBloqueadas", BindingFlags.Static | BindingFlags.NonPublic);
@@ -242,7 +242,7 @@ contract.AddStop("SA-1", 3, "stop-b");
 var seatQuote = SeatQuote("seat-service", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 125m);
 var seatSearch = new FakeItinerariosService { Offered = [seatQuote] };
 var contractService = new IntentosCompraService(contract, seatSearch);
-var firstSeatAttempt = await contractService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "seat-service")));
+var firstSeatAttempt = (await contractService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "seat-service")))).Intento;
 Check("real purchase service creates an automatic-seat attempt through the transaction-contract fake", firstSeatAttempt.IntentoId == "IC-1" && contract.Holds.Count == 1);
 Check("46-seat fixture selects the deterministic lowest inventory seat", contract.Holds.Single().Seat == 1);
 Check("seat hold is bounded by the attempt's fixed fifteen minute expiry", firstSeatAttempt.HoldVenceEn == clock.GetUtcNow().UtcDateTime.AddMinutes(15) && contract.Holds.Single().Expiry == firstSeatAttempt.HoldVenceEn);
@@ -263,15 +263,15 @@ expiryRepo.AddStop("SA-EXP", 1, "stop-a");
 expiryRepo.AddStop("SA-EXP", 3, "stop-b");
 var expiryQuote = SeatQuote("expiry-service", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 10m, 1, 3, "SA-EXP");
 var expiryService = new IntentosCompraService(expiryRepo, new FakeItinerariosService { Offered = [expiryQuote] });
-var boundaryBase = await expiryService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "expiry-service")));
+var boundaryBase = (await expiryService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "expiry-service")))).Intento;
 await Expect<AsientoNoDisponibleException>(() => expiryService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "expiry-service"))), "overlapping hold blocks the same seat before expiry");
 expiryClock.Advance(TimeSpan.FromMinutes(15).Subtract(TimeSpan.FromTicks(1)));
 await Expect<AsientoNoDisponibleException>(() => expiryService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "expiry-service"))), "hold remains active one tick before its deadline");
 expiryClock.Advance(TimeSpan.FromTicks(1));
-var atExactDeadline = await expiryService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "expiry-service")));
+var atExactDeadline = (await expiryService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "expiry-service")))).Intento;
 Check("hold becomes inactive exactly at its deadline", atExactDeadline.IntentoId == "IC-2" && expiryRepo.Counter == 2);
 expiryClock.Advance(TimeSpan.FromMinutes(15));
-var afterExpiry = await expiryService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "expiry-service")));
+var afterExpiry = (await expiryService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "expiry-service")))).Intento;
 Check("expired history remains durable while a new attempt reuses the released interval", afterExpiry.IntentoId == "IC-3" && expiryRepo.AttemptIds.Count == 3 && expiryRepo.Holds.Count == 3 && boundaryBase.IntentoId == "IC-1");
 
 var noSeat = PurchaseFixtures.Service("no-seat-service", "stop-a", "stop-b", departure, departure.AddHours(1));
@@ -279,7 +279,7 @@ contract.AddService(noSeat);
 var noSeatQuote = PurchaseFixtures.Itinerary(("no-seat-service", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 20m));
 seatSearch.Offered = [noSeatQuote];
 var beforeNoSeat = contract.Holds.Count;
-var noSeatAttempt = await contractService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "no-seat-service")));
+var noSeatAttempt = (await contractService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "no-seat-service")))).Intento;
 Check("no-seat selection is retained without inserting a seat hold", noSeatAttempt.Itinerario.Tramos.Single().ServicioId == "no-seat-service" && contract.Holds.Count == beforeNoSeat);
 
 var adjacentRepo = new TransactionContractRepository(new ControlledClock(new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc)));
@@ -296,7 +296,7 @@ var adjacentQuote = SeatItinerary(
     ("adjacent-one", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 100m, 1, 3, "SA-ADJ"),
     ("adjacent-two", "stop-b", "B", "stop-c", "C", departure.AddHours(1).AddMinutes(5), departure.AddHours(2), 80m, 3, 5, "SA-ADJ"));
 var adjacentService = new IntentosCompraService(adjacentRepo, new FakeItinerariosService { Offered = [adjacentQuote] });
-var adjacentAttempt = await adjacentService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "adjacent-one"), (2, "adjacent-two")));
+var adjacentAttempt = (await adjacentService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "adjacent-one"), (2, "adjacent-two")))).Intento;
 Check("adjacent intervals reuse one seat within a single multi-leg attempt", adjacentAttempt.IntentoId == "IC-1" && adjacentRepo.Holds.Where(hold => hold.AttemptId == adjacentAttempt.IntentoId).Select(hold => hold.Seat).SequenceEqual([1, 1]));
 
 var brokenMapping = SeatService("broken-service", "SA-BAD", 1, 2, "stop-x", "stop-y", departure);
@@ -319,7 +319,7 @@ rollbackRepo.FailAfterAllocatingIdentity = true;
 await Expect<InvalidOperationException>(() => rollbackService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "rollback-service"))), "transaction-contract fake can inject a failure after provisional identity allocation");
 Check("failed attempt rolls back rows and issued IC identity", rollbackRepo.AttemptIds.Count == 0 && rollbackRepo.Counter == 0 && rollbackRepo.Holds.Count == 0);
 rollbackRepo.FailAfterAllocatingIdentity = false;
-var afterRollback = await rollbackService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "rollback-service")));
+var afterRollback = (await rollbackService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "rollback-service")))).Intento;
 Check("next transaction reuses the uncommitted counter value after rollback", afterRollback.IntentoId == "IC-1" && rollbackRepo.Counter == 1);
 
 var raceClock = new ControlledClock(new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc));
@@ -351,7 +351,7 @@ var multiQuote = SeatItinerary(
     ("early-departure", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 10m, 1, 2, "SA-A"),
     ("late-departure", "stop-b", "B", "stop-c", "C", departure.AddHours(1).AddMinutes(10), departure.AddHours(2), 10m, 1, 2, "SA-Z"));
 var multiService = new IntentosCompraService(multiRepo, new FakeItinerariosService { Offered = [multiQuote] });
-var multiResponse = await multiService.CrearAsync("passenger-public", PurchaseFixtures.Request((9, "late-departure"), (4, "early-departure")));
+var multiResponse = (await multiService.CrearAsync("passenger-public", PurchaseFixtures.Request((9, "late-departure"), (4, "early-departure")))).Intento;
 Check("different departures retain independent seat-one inventories", multiResponse.IntentoId == "IC-1" && multiRepo.Holds.Select(hold => (hold.DepartureId, hold.Seat)).Distinct().Count() == 2);
 Check("affected departure rows are locked in ordinal stable order, not request order", multiRepo.LockedDepartureOrder.SequenceEqual(["SA-A", "SA-Z"]));
 
@@ -389,9 +389,9 @@ ItinerarioDto SeatItinerary(params (string Id, string OriginId, string Origin, s
     return new ItinerarioDto { Salida = tramos[0].Salida, Llegada = tramos[^1].Llegada, PrecioTotal = tramos.Sum(leg => leg.Importe), Tramos = tramos };
 }
 
-async Task<object> Capture(Func<Task<IniciarIntentoCompraResponseDto>> action)
+async Task<object> Capture(Func<Task<CreacionIntento>> action)
 {
-    try { return await action(); }
+    try { return (await action()).Intento; }
     catch (Exception exception) { return exception; }
 }
 
@@ -413,6 +413,217 @@ bool InvokeGuardRejects(MethodInfo? guard,
     if (guard is null) return false;
     try { guard.Invoke(null, [initial, current, lockedDates]); return false; }
     catch (TargetInvocationException exception) { return exception.InnerException is InvalidOperationException; }
+}
+
+// FIN-003 T2: seat availability by stop-order interval [embarque, desembarque).
+var occupations = new[]
+{
+    new OcupacionAsiento("SA-1", 2, 1, 3),
+    new OcupacionAsiento("SA-1", 3, 2, 4),
+    new OcupacionAsiento("SA-1", 4, 1, 8),
+    new OcupacionAsiento("SA-2", 5, 3, 5)
+};
+var seatMap = DisponibilidadAsientos.Calcular("SA-1", [4, 1, 2, 3, 5], occupations, 3, 5);
+Check("availability lists every seat of the plan ordered by number", seatMap.Select(seat => seat.Numero).SequenceEqual([1, 2, 3, 4, 5]));
+Check("availability: adjacent occupation [1,3) leaves the seat free for [3,5)", seatMap.Single(seat => seat.Numero == 2).Disponible);
+Check("availability: overlapping occupation [2,4) blocks [3,5)", !seatMap.Single(seat => seat.Numero == 3).Disponible);
+Check("availability: including occupation [1,8) blocks [3,5)", !seatMap.Single(seat => seat.Numero == 4).Disponible);
+Check("availability: an occupation of another salida does not block this one", seatMap.Single(seat => seat.Numero == 5).Disponible);
+Check("availability: a seat without occupations is free", seatMap.Single(seat => seat.Numero == 1).Disponible);
+Check("availability: separated occupation [5,7) leaves the seat free for [1,3)",
+    DisponibilidadAsientos.Calcular("SA-1", [1], [new OcupacionAsiento("SA-1", 1, 5, 7)], 1, 3).Single().Disponible);
+foreach (var (boarding, alighting) in new[] { (3, 3), (4, 2), (0, 2) })
+    await Expect<ArgumentException>(() => Task.FromResult(DisponibilidadAsientos.Calcular("SA-1", [1], [], boarding, alighting)),
+        $"availability rejects the invalid interval [{boarding},{alighting})");
+
+var availabilityRepo = new FakeSeatMapRepository();
+var availabilityService = new AsientosServicioService(availabilityRepo, new ControlledClock(departure));
+await Expect<ArgumentException>(() => availabilityService.ConsultarAsync(" "), "availability rejects a blank service id");
+await Expect<KeyNotFoundException>(() => availabilityService.ConsultarAsync("svc-missing"), "availability of an unknown service is not found");
+availabilityRepo.Plan = new PlanoAsientosServicio("svc-seat", "SA-1", 3, 5, [1, 2, 3], [new OcupacionAsiento("SA-1", 2, 2, 4)]);
+var availability = await availabilityService.ConsultarAsync("svc-seat");
+Check("availability service maps the plan and its occupations",
+    availability.ServicioId == "svc-seat" && availability.SalidaId == "SA-1"
+    && availability.Asientos.Select(seat => (seat.Numero, seat.Disponible)).SequenceEqual([(1, true), (2, false), (3, true)]));
+Check("availability reads occupations at the API clock", availabilityRepo.LastNowUtc == departure);
+
+var seatsController = new API_Berruti.Controllers.Operational.AsientosServicioController(availabilityService);
+Check("seat map endpoint returns 200 with the map",
+    (await seatsController.Consultar("svc-seat")).Result is Microsoft.AspNetCore.Mvc.OkObjectResult { Value: AsientosServicioDto });
+Check("seat map endpoint returns 404 for an unknown service",
+    (await seatsController.Consultar("svc-missing")).Result is Microsoft.AspNetCore.Mvc.NotFoundObjectResult);
+availabilityRepo.WithoutPlan = true;
+Check("seat map endpoint returns 409 for a service without a seat plan",
+    (await seatsController.Consultar("svc-seat")).Result is Microsoft.AspNetCore.Mvc.ConflictObjectResult { Value: "El servicio no tiene un plano de asientos." });
+Check("seat map endpoint is public like the itinerary search",
+    typeof(API_Berruti.Controllers.Operational.AsientosServicioController).GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), true).Length == 1);
+
+// FIN-003 T3: optional NumeroAsiento per tramo (S6).
+Check("SeleccionTramoCompraDto.NumeroAsiento is an optional int", typeof(SeleccionTramoCompraDto).GetProperty("NumeroAsiento")?.PropertyType == typeof(int?));
+var chosenSeatRepo = new FakePurchaseRepository();
+chosenSeatRepo.Services.Add(new ServicioCompra(SeatService("chosen-seat", "SA-C", 1, 3, "stop-a", "stop-b", departure), "stop-a", "stop-b"));
+chosenSeatRepo.Services.Add(new ServicioCompra(SeatService("chosen-seat-2", "SA-C", 3, 5, "stop-b", "stop-c", departure.AddHours(1).AddMinutes(5)), "stop-b", "stop-c"));
+var chosenSeatSearch = new FakeItinerariosService { Offered = [SeatQuote("chosen-seat", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 90m, 1, 3, "SA-C")] };
+var chosenSeatService = new IntentosCompraService(chosenSeatRepo, chosenSeatSearch);
+await Expect<ArgumentException>(() => chosenSeatService.CrearAsync("public-user", PurchaseFixtures.RequestWithSeats((1, "chosen-seat", 0))), "chosen seat zero is rejected by DataAnnotations");
+await Expect<ArgumentException>(() => chosenSeatService.CrearAsync("public-user", PurchaseFixtures.RequestWithSeats((1, "chosen-seat", -4))), "negative chosen seat is rejected by DataAnnotations");
+Check("invalid chosen seat is rejected without a repository write", chosenSeatRepo.CreateCount == 0);
+await chosenSeatService.CrearAsync("public-user", PurchaseFixtures.Request((1, "chosen-seat")));
+Check("without a chosen seat the repository receives an empty seat request", chosenSeatRepo.LastRequest is { AsientosPorOrden.Count: 0 });
+await chosenSeatService.CrearAsync("public-user", PurchaseFixtures.RequestWithSeats((1, "chosen-seat", 7)));
+Check("the chosen seat reaches the repository keyed by tramo order", chosenSeatRepo.LastRequest is { } sent && sent.AsientosPorOrden.Count == 1 && sent.AsientosPorOrden[1] == 7);
+chosenSeatSearch.Offered = [SeatItinerary(
+    ("chosen-seat", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 90m, 1, 3, "SA-C"),
+    ("chosen-seat-2", "stop-b", "B", "stop-c", "C", departure.AddHours(1).AddMinutes(5), departure.AddHours(2), 80m, 3, 5, "SA-C"))];
+await chosenSeatService.CrearAsync("public-user", PurchaseFixtures.RequestWithSeats((5, "chosen-seat", null), (9, "chosen-seat-2", 12)));
+Check("only the tramo with a chosen seat is passed, keyed by the offered tramo order (client orders 5 and 9 are positions 1 and 2)",
+    chosenSeatRepo.LastRequest is { } mixed && mixed.AsientosPorOrden.Count == 1 && mixed.AsientosPorOrden.TryGetValue(2, out var mixedSeat) && mixedSeat == 12);
+await chosenSeatService.CrearAsync("public-user", PurchaseFixtures.RequestWithSeats((2, "chosen-seat", 3), (3, "chosen-seat-2", null)));
+Check("a seat chosen on the first tramo with client order 2 stays on the first tramo",
+    chosenSeatRepo.LastRequest is { } shifted && shifted.AsientosPorOrden.Count == 1 && shifted.AsientosPorOrden.TryGetValue(1, out var shiftedSeat) && shiftedSeat == 3);
+
+var noSeatChoiceRepo = new FakePurchaseRepository();
+noSeatChoiceRepo.Services.Add(PurchaseFixtures.Service("svc-1", "stop-a", "stop-b", departure, departure.AddHours(1)));
+var noSeatChoiceService = new IntentosCompraService(noSeatChoiceRepo, new FakeItinerariosService { Offered = [quote] });
+try
+{
+    await noSeatChoiceService.CrearAsync("public-user", PurchaseFixtures.RequestWithSeats((1, "svc-1", 3)));
+    Check("choosing a seat on a SinAsiento service is rejected with the service id", false);
+}
+catch (ArgumentException exception)
+{
+    Check("choosing a seat on a SinAsiento service is rejected with the service id", exception.Message == "El servicio svc-1 no admite elegir asiento.");
+}
+Check("rejected SinAsiento choice writes nothing", noSeatChoiceRepo.CreateCount == 0);
+
+Check("chosen seat exception carries the contract message",
+    new AsientoSolicitadoNoDisponibleException(7).Message == "El asiento 7 no está disponible para el tramo seleccionado."
+    && new AsientoSolicitadoNoDisponibleException(7) is InvalidOperationException
+    && new AsientoSolicitadoNoDisponibleException(7).Numero == 7);
+
+var pickRepo = new TransactionContractRepository(new ControlledClock(new DateTime(2026, 11, 16, 12, 0, 0, DateTimeKind.Utc)));
+pickRepo.AddUser("passenger-public", "US-1");
+pickRepo.AddService(SeatService("pick-service", "SA-P", 1, 3, "stop-a", "stop-b", departure), "stop-a", "stop-b");
+pickRepo.AddInventory("SA-P", Enumerable.Range(1, 10).ToArray());
+pickRepo.AddStop("SA-P", 1, "stop-a");
+pickRepo.AddStop("SA-P", 3, "stop-b");
+var pickService = new IntentosCompraService(pickRepo, new FakeItinerariosService { Offered = [SeatQuote("pick-service", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 50m, 1, 3, "SA-P")] });
+var pickedAttempt = (await pickService.CrearAsync("passenger-public", PurchaseFixtures.RequestWithSeats((1, "pick-service", 7)))).Intento;
+Check("a free chosen seat is held instead of the first free seat", pickRepo.Holds.Single().Seat == 7 && pickedAttempt.IntentoId == "IC-1");
+var heldBefore = pickRepo.Holds.Count;
+await Expect<AsientoSolicitadoNoDisponibleException>(() => pickService.CrearAsync("passenger-public", PurchaseFixtures.RequestWithSeats((1, "pick-service", 7))), "a chosen seat under an overlapping active hold is rejected");
+await Expect<AsientoSolicitadoNoDisponibleException>(() => pickService.CrearAsync("passenger-public", PurchaseFixtures.RequestWithSeats((1, "pick-service", 99))), "a chosen seat outside the salida plan is rejected");
+Check("rejected chosen seats persist no hold and no attempt", pickRepo.Holds.Count == heldBefore && pickRepo.AttemptIds.Count == 1);
+var autoAfterPick = (await pickService.CrearAsync("passenger-public", PurchaseFixtures.Request((1, "pick-service")))).Intento;
+Check("automatic assignment still picks the lowest free seat around a chosen one", autoAfterPick.IntentoId == "IC-2" && pickRepo.Holds.Last().Seat == 1);
+
+var chosenController = new FakeIntentosCompraService();
+var chosenApi = new API_Berruti.Controllers.Operational.IntentosCompraController(chosenController)
+{
+    ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext
+    {
+        HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+        {
+            User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, "public-user")], "test"))
+        }
+    }
+};
+chosenController.CreateException = new AsientoSolicitadoNoDisponibleException(7);
+Check("controller maps the chosen seat conflict to 409 with its own message",
+    (await chosenApi.Crear(PurchaseFixtures.RequestWithSeats((1, "svc-1", 7)))).Result is Microsoft.AspNetCore.Mvc.ConflictObjectResult { Value: "El asiento 7 no está disponible para el tramo seleccionado." });
+chosenController.CreateException = new AsientoNoDisponibleException("interno");
+Check("controller keeps the generic seat conflict message for automatic assignment",
+    (await chosenApi.Crear(PurchaseFixtures.Request((1, "svc-1")))).Result is Microsoft.AspNetCore.Mvc.ConflictObjectResult { Value: "No se pudo reservar un asiento para el itinerario solicitado." });
+chosenController.CreateException = new ArgumentException("El servicio svc-1 no admite elegir asiento.");
+Check("controller maps the SinAsiento choice to 400 with its message",
+    (await chosenApi.Crear(PurchaseFixtures.RequestWithSeats((1, "svc-1", 7)))).Result is Microsoft.AspNetCore.Mvc.BadRequestObjectResult { Value: "El servicio svc-1 no admite elegir asiento." });
+
+// FIN-003 T4: idempotent creation with ClaveCreacion (S7).
+var claveProperty = typeof(IniciarIntentoCompraRequestDto).GetProperty("ClaveCreacion");
+Check("request DTO exposes an optional ClaveCreacion Guid", claveProperty?.PropertyType == typeof(Guid?));
+Check("request DTO without a key stays valid", ValidateDto(PurchaseFixtures.Request((1, "svc-1"))).Count == 0);
+var keyed = PurchaseFixtures.Request((1, "svc-1"));
+claveProperty?.SetValue(keyed, Guid.NewGuid());
+Check("request DTO with a non-empty key is valid", ValidateDto(keyed).Count == 0);
+claveProperty?.SetValue(keyed, Guid.Empty);
+Check("request DTO rejects Guid.Empty as ClaveCreacion", ValidateDto(keyed).Any(result => result.MemberNames.Contains("ClaveCreacion")));
+
+var keyRepo = new FakePurchaseRepository();
+keyRepo.Services.Add(new ServicioCompra(new Servicio { Id = "svc-1", TramoId = "tramo-svc-1", Salida = departure, Llegada = departure.AddHours(1), PoliticaAsiento = PoliticaAsiento.SinAsiento }, "stop-a", "stop-b"));
+var keyService = new IntentosCompraService(keyRepo, new FakeItinerariosService { Offered = [quote] });
+var sentKey = Guid.NewGuid();
+var keyedRequest = PurchaseFixtures.Request((1, "svc-1"));
+claveProperty?.SetValue(keyedRequest, sentKey);
+await keyService.CrearAsync("public-user", keyedRequest);
+Check("service passes the client key through to the repository request", keyRepo.LastRequest?.ClaveCreacion == sentKey);
+await keyService.CrearAsync("public-user", PurchaseFixtures.Request((1, "svc-1")));
+Check("service passes no key when the client sends none", keyRepo.LastRequest is not null && keyRepo.LastRequest.ClaveCreacion is null);
+keyRepo.ReuseStored = true;
+Check("service surfaces the repository's reused flag", (await keyService.CrearAsync("public-user", keyedRequest)).Reutilizado);
+
+var keyController = new FakeIntentosCompraService();
+var keyApi = new API_Berruti.Controllers.Operational.IntentosCompraController(keyController)
+{
+    ControllerContext = chosenApi.ControllerContext
+};
+Check("controller keeps 201 for a new attempt",
+    (await keyApi.Crear(keyedRequest)).Result is Microsoft.AspNetCore.Mvc.CreatedAtActionResult created && ReferenceEquals(created.Value, keyController.CreateResponse));
+keyController.CreateReused = true;
+Check("controller answers 200 with the same body for a reused key",
+    (await keyApi.Crear(keyedRequest)).Result is Microsoft.AspNetCore.Mvc.OkObjectResult ok && ReferenceEquals(ok.Value, keyController.CreateResponse));
+keyController.CreateException = new ClaveCreacionReutilizadaException();
+Check("controller maps a reused key with another itinerary to 409 with its message",
+    (await keyApi.Crear(keyedRequest)).Result is Microsoft.AspNetCore.Mvc.ConflictObjectResult { Value: "La clave de creación ya se usó con otro itinerario." });
+Check("ClaveCreacionReutilizadaException is an InvalidOperationException", new ClaveCreacionReutilizadaException() is InvalidOperationException);
+Check("response DTO shape is unchanged (no reuse flag leaks)", typeof(IniciarIntentoCompraResponseDto).GetProperties().Select(property => property.Name).Order().SequenceEqual(["HoldVenceEn", "IntentoId", "Itinerario"]));
+
+var claveColumn = attemptEntity?.FindProperty("ClaveCreacion");
+Check("attempt maps ClaveCreacion as nullable char(36) clave_creacion",
+    claveColumn is not null && claveColumn.ClrType == typeof(Guid?) && claveColumn.IsNullable && claveColumn.GetColumnType() == "char(36)" && claveColumn.GetColumnName() == "clave_creacion");
+var claveIndex = attemptEntity?.GetIndexes().SingleOrDefault(index => index.GetDatabaseName() == "uq_intento_compra_usuario_clave");
+Check("attempt has a unique index on usuario_id + clave_creacion",
+    claveIndex is not null && claveIndex.IsUnique && claveIndex.Properties.Select(property => property.GetColumnName()).SequenceEqual(["usuario_id", "clave_creacion"]));
+var claveMigrationType = api.GetType("API_Berruti.Data.Migrations.IntentoClaveCreacion");
+Check("IntentoClaveCreacion migration exists", claveMigrationType is not null);
+if (claveMigrationType is not null)
+{
+    var claveMigration = (Migration)Activator.CreateInstance(claveMigrationType)!;
+    var upOperations = claveMigration.UpOperations;
+    Check("migration is purely additive: one AddColumn and one CreateIndex on intento_compra",
+        upOperations.Count == 2
+        && upOperations.OfType<AddColumnOperation>().Count(operation => operation.Table == "intento_compra" && operation.Name == "clave_creacion" && operation.IsNullable && operation.ColumnType == "char(36)") == 1
+        && upOperations.OfType<CreateIndexOperation>().Count(operation => operation.Table == "intento_compra" && operation.Name == "uq_intento_compra_usuario_clave" && operation.IsUnique && operation.Columns.SequenceEqual(["usuario_id", "clave_creacion"])) == 1);
+}
+Check("generated SQL script for IntentoClaveCreacion is versioned",
+    Directory.GetFiles("scripts/database", "*_IntentoClaveCreacion.sql").Length == 1);
+Check("repository resolves the key lookup before reserving seats",
+    repositorySource.IndexOf("ClaveCreacion", StringComparison.Ordinal) is var keyLookup && keyLookup >= 0 && keyLookup < repositorySource.IndexOf("contadores.IncrementarAsync(PrefijoIntento)", StringComparison.Ordinal));
+
+var sameSelection = typeof(IntentosCompraRepository).GetMethod("MismaSeleccion", BindingFlags.Static | BindingFlags.NonPublic)!;
+bool SameSelection(IReadOnlyList<TramoIntentoCompra> stored, ItinerarioDto itinerary, Dictionary<int, int> chosen) =>
+    (bool)sameSelection.Invoke(null, [stored, itinerary, chosen])!;
+var storedLegs = new List<TramoIntentoCompra>
+{
+    SeatSelection("IC-key", "svc-a", "SA-K", 7, departure, departure.AddHours(1)),
+    SeatSelection("IC-key", "svc-b", "SA-K", 9, departure, departure.AddHours(1))
+};
+storedLegs[0].Orden = 1;
+storedLegs[1].Orden = 2;
+var twoLegs = PurchaseFixtures.Itinerary(
+    ("svc-a", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 10m),
+    ("svc-b", "stop-b", "B", "stop-c", "C", departure.AddHours(2), departure.AddHours(3), 10m));
+Check("same services without chosen seats match the stored selection", SameSelection(storedLegs, twoLegs, []));
+Check("same services with the same chosen seat match the stored selection", SameSelection(storedLegs, twoLegs, new() { [2] = 9 }));
+Check("a different chosen seat does not match the stored selection", !SameSelection(storedLegs, twoLegs, new() { [2] = 10 }));
+Check("a different service sequence does not match the stored selection",
+    !SameSelection(storedLegs, PurchaseFixtures.Itinerary(("svc-a", "stop-a", "A", "stop-b", "B", departure, departure.AddHours(1), 10m)), []));
+
+static List<System.ComponentModel.DataAnnotations.ValidationResult> ValidateDto(IniciarIntentoCompraRequestDto dto)
+{
+    var results = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+    System.ComponentModel.DataAnnotations.Validator.TryValidateObject(dto, new System.ComponentModel.DataAnnotations.ValidationContext(dto), results, validateAllProperties: true);
+    return results;
 }
 
 var failed = checks.Where(check => !check.Passed).ToList();

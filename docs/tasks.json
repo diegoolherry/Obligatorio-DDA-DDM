@@ -347,11 +347,11 @@
       "area": [
         "API"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-10-01T18:42:19.328164-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-04T09:29:26-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -364,7 +364,7 @@
         "Pruebas concurrentes impiden doble venta superpuesta; solicitudes repetidas o respuesta perdida no duplican compra ni tickets y confirmación revalida configuración e inventario.",
         "Solo aprobación TEST verificada por API permite emisión según política acordada; no hay cobros reales, credenciales de producción ni almacenamiento de tarjetas/CVV."
       ],
-      "evidence": "(1) Planificado, no iniciado; Diego/Enzo son responsables propuestos, sin aprobación humana de asignación. El primer criterio se traza al acuerdo conceptual de docs/explanation/data-model.md §2: hold de 15 minutos configurables desde creación en API (decisión de Diego y Enzo, confirmada en la revisión cruzada del 2026-11-19), sin reinicio; rechazo definitivo reintenta con tiempo restante; pendiente/desconocido bloquea otro pago hasta resolución autoritativa aun vencido el hold; aprobación posterior al vencimiento no confirma ni emite y sigue devolución.\n(2) Sin pruebas: atomicidad e idempotencia son aceptación de diseño, no implementación comprobada. Puerta técnica abierta: persistencia, checkout/verificación/mapeo, concurrencia e idempotencia, liberación y comparación temporal autoritativa; soporte de devolución TEST no verificado.\n(3) Pendiente: esta evidencia conceptual no completa los criterios restantes de FIN-003."
+      "evidence": "(1) Planificado, no iniciado; Diego/Enzo son responsables propuestos, sin aprobación humana de asignación. El primer criterio se traza al acuerdo conceptual de docs/explanation/data-model.md §2: hold de 15 minutos configurables desde creación en API (decisión de Diego y Enzo, confirmada en la revisión cruzada del 2026-11-19), sin reinicio; rechazo definitivo reintenta con tiempo restante; pendiente/desconocido bloquea otro pago hasta resolución autoritativa aun vencido el hold; aprobación posterior al vencimiento no confirma ni emite y sigue devolución.\n(2) Sin pruebas: atomicidad e idempotencia son aceptación de diseño, no implementación comprobada. Puerta técnica abierta: persistencia, checkout/verificación/mapeo, concurrencia e idempotencia, liberación y comparación temporal autoritativa; soporte de devolución TEST no verificado.\n(3) Pendiente: esta evidencia conceptual no completa los criterios restantes de FIN-003.\nIniciada el 2026-12-04 en feature/fin-003-disponibilidad (seguimiento: odd/tasks/fin-003-disponibilidad.md) con FIN-002 en in_progress: API mergeada en PR #147 y Web en PR #148 abierto."
     },
     {
       "id": "FIN-004",
