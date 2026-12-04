@@ -280,3 +280,9 @@ La verificación previa observó HTTP 200 y cinco registros en `/weatherforecast
 ## Directorio administrativo de usuarios (MVP-007-01)
 
 `GET /api/administracion/usuarios` requiere el rol `Administrador` y devuelve una lista ordenada por correo con `identificadorPublico`, `correo` y `rol` (puede ser `null` cuando una cuenta no tenga rol). No expone identificadores internos ni hashes de contraseña. Es una consulta de solo lectura; 401 indica falta de identidad válida y 403 un rol insuficiente.
+
+## Consultas administrativas de pagos TEST (MVP-007-03)
+
+`GET /api/administracion/consultas-operativas/pagos` requiere el rol `Administrador` y devuelve en orden descendente los pagos TEST existentes asociados a su pasajero comprador. Cada resumen incluye la identidad pública del pasajero, estado, importes, moneda, fechas de creación/actualización y las fechas de verificación o devolución cuando existen. No devuelve claves internas, enlaces de checkout, identificadores del proveedor, credenciales ni datos de tarjeta. La integración vigente exige una credencial de cuenta TEST confirmada y verifica esa identidad con Mercado Pago antes de operar.
+
+Esta consulta enumera todos los registros de pago existentes y no es una auditoría de acciones administrativas: el actor que muestra es el pasajero comprador, no quien administró el panel. Los resultados de validación no forman parte de este corte. El trabajo futuro consultará exclusivamente filas de `validacion_procesada` con `idValidacion` persistido; las llamadas de validación sin esa clave no se guardaron y no se pueden reconstruir. No se afirma cobertura histórica completa.
