@@ -227,7 +227,8 @@ public sealed class TicketsService : ITicketsService
     private static bool TieneFormatoDeQr(string qr) =>
         qr.Length is > 0 and <= LongitudMaximaQr && qr.All(char.IsAsciiLetterOrDigit);
 
-    private static TicketPasajeroDto Mapear(TicketRegistro registro, DateTime hoy) => new()
+    // También la usa ComprasService (FIN-019) para que ambos listados informen el mismo estado.
+    internal static TicketPasajeroDto Mapear(TicketRegistro registro, DateTime hoy) => new()
     {
         TicketId = registro.TicketId,
         Estado = registro.UsadoUtc is not null ? EstadoTicket.Utilizado
