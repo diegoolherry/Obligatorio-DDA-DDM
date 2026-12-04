@@ -3,6 +3,7 @@ using API_Berruti.Models.Operational;
 using API_Berruti.Services.Catalogo;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using MySql.Data.MySqlClient;
 
 namespace API_Berruti.Repositories.Catalogo;
 
@@ -53,8 +54,10 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
             await transaccion.CommitAsync();
         }
         // El UPDATE/SELECT ... FOR UPDATE del contador SA- que vence por 1205 (lock wait timeout) llega como DbException del
-        // proveedor, no como DbUpdateException; se trata igual que un choque de índice: 409 y reintento, con el rollback de todo.
-        catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
+        // proveedor, no como DbUpdateException; junto con el interbloqueo (1213) y el choque de índice (1062) es un conflicto
+        // de generación simultánea: 409 y reintento, con el rollback de todo. Cualquier otro error (p. ej. un timeout de
+        // comando) no es un conflicto y se propaga como error del servidor.
+        catch (Exception e) when (EsConflictoConcurrente(e))
         {
             contexto.ChangeTracker.Clear();
             throw new GeneracionConcurrenteException(e);
@@ -64,6 +67,13 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
             contexto.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    private static bool EsConflictoConcurrente(Exception error)
+    {
+        for (var e = error; e is not null; e = e.InnerException)
+            if (e is MySqlException { Number: 1205 or 1213 or 1062 }) return true;
+        return false;
     }
 
     private async Task<int> BloquearContadorAsync()
