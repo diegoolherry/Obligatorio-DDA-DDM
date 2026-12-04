@@ -172,7 +172,7 @@
         "Una validación válida descuenta exactamente una unidad solo del abono del tramo actual.",
         "Los abonos sin saldo, vencidos o suspendidos son rechazados sin permitir saldo negativo."
       ],
-      "evidence": "Antes de implementar, diseñar los mockups de sus pantallas (Mis abonos) en OpenPencil con el sistema de diseño de FIN-010 (design/fin-010, decisión de Diego del 2026-11-16). Reasignada a Diego con revisión de Enzo, acordado entre ambos el 2026-11-29; seguimiento odd/tasks/mvp-006-abonos.md."
+      "evidence": "Antes de implementar, diseñar los mockups de sus pantallas (Mis abonos) en OpenPencil con el sistema de diseño de FIN-010 (design/fin-010, decisión de Diego del 2026-11-16). Reasignada a Diego con revisión de Enzo, acordado entre ambos el 2026-11-29; seguimiento odd/tasks/mvp-006-abonos.md. (1) PRs encadenados #143 (mockups), #144 (API), #145 (Web) y #146 (Mobile), mergeados el 2026-12-03 (main ca18a43). (2) AbonoAssignment 221/221, AbonoValidation 128/128, TicketValidation 73/73, Geolocation 35/35, WebAbonos 36/36, Mobile 138/138 y typecheck OK; MySqlAbonos 117 PASS en MySQL real; E2E Web+API en berrutilocal y prueba con dos celulares OK (2026-12-04). (3) Revisor: Enzo, pendiente."
     },
     {
       "id": "MVP-007",
