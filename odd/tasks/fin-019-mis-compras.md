@@ -14,8 +14,34 @@ Backlog authority: `docs/tasks.json` FIN-019. Assignee Diego, reviewer Enzo.
 ## Tasks
 
 - T1 [S2, S5] API: passenger purchases query (`GET` endpoint, own DTOs, owner from token) + automated authorization test. Route: inline. Risk: item 2 (owner authorization). Verify mx9jhmx6 PASS S2/S5 (PassengerPurchases 25/25, TicketValidation 73/73, AbonoValidation 128/128, build 0/0; low: owner filter not run against real MySQL). Commit: ec1e259
-- T2 [S1, S3] Web: "Mis compras" Blazor page, service, nav entry, QR per ticket, loading/empty/error/retry. Route: inline. Commit: —
+- T2 [S1, S3] Web: "Mis compras" Blazor page, service, nav entry, QR per ticket, loading/empty/error/retry. Route: inline + worker (tests). Commit: f75485f
 - T3 [S4] Docs (`docs/reference/api.md`), API + Web build/tests, independent verify of T1, PR walkthrough text. Route: inline + `gentle-ai-verify`. Commit: —
+
+## PR draft (español)
+
+**Título:** FIN-019: Mis compras y tickets QR del pasajero en Blazor
+
+**Resumen**
+- API: `GET /api/compras` (rol `Pasajero`), dueño tomado del `sub` del token; compras confirmadas con fecha, itinerario, importe, estado del pago y tickets (tramo, asiento, estado, QR).
+- Web: página `/pasajero/compras` («Mis compras» en el menú del pasajero) con carga, vacío, error y reintento; QR solo para tickets sin usar.
+
+**Fuera de alcance:** no existe estado «anulado» de ticket; se informa el estado del pago (`devolucionPendiente`/`devuelto`). La invalidación queda para FIN-013.
+
+**Verificación automatizada**
+- `dotnet run --project tests/PassengerPurchases/PassengerPurchases.csproj` → 25/25 (401/403, aislamiento entre pasajeros, contrato JSON, SQL).
+- `dotnet run --project tests/WebMisCompras/WebMisCompras.csproj` → 25/25.
+- Sin regresiones: TicketValidation 73/73, AbonoValidation 128/128, WebAbonos 36/36, WebPurchase 213/213; builds API y Web sin advertencias.
+- No se ejecutó contra MySQL real.
+
+**Recorrido manual del camino feliz (pendiente de ejecutar)**
+1. Levantar API y Web; ingresar como pasajero.
+2. Buscar un viaje en «Buscar viaje», comprar y aprobar el pago en Mercado Pago TEST.
+3. Abrir «Mis compras»: la compra aparece arriba con fecha, itinerario, importe y «Pagada».
+4. En un ticket «Sin usar», tocar «Mostrar QR de este ticket» y escanearlo con la app del cobrador: resultado válido.
+5. Tocar «Actualizar»: el ticket pasa a «Validado» y ya no muestra QR.
+6. Ingresar con otro pasajero: no ve esa compra.
+
+Refs FIN-019
 
 ## Log
 
@@ -25,3 +51,4 @@ Backlog authority: `docs/tasks.json` FIN-019. Assignee Diego, reviewer Enzo.
 - L4 (T1): RED = tests/PassengerPurchases did not compile (no GET /api/compras types). GREEN PassengerPurchases 25/25, TicketValidation 73/73 (unchanged), API build 0 warnings 0 errors. Shared code touched: TicketsService.Mapear and TicketsRepository.BuscarUsuarioActivoConRolAsync made internal static (visibility/parameter only).
 - L5 (T2): Web page /pasajero/compras, MisComprasCliente, DTOs, nav link; Web build 0 warnings 0 errors. QR only for sinUsar tickets; non-approved payment shows a warning. Web client tests delegated (mx9jk05n).
 - L6 (T2): worker mx9jk05n added tests/WebMisCompras 25/25 (client contract, failures, malformed/unknown enum → ErrorFormato, state texts); re-run inline 25/25, WebAbonos 36/36, WebPurchase 213/213, Web build 0/0. Page rendering states (loading/empty/error/retry) covered only by manual walkthrough.
+- L7 (T3): PR draft written above; slices ec1e259 (API, ~520 lines) and f75485f (Web, ~400 lines) can go as one PR or two chained PRs. Manual walkthrough NOT executed yet.
