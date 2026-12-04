@@ -280,6 +280,10 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnType("int")
                         .HasColumnName("orden");
 
+                    b.Property<bool>("Estimada")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("estimada");
+
                     b.Property<TimeSpan>("Hora")
                         .HasColumnType("time(0)")
                         .HasColumnName("hora");
@@ -1153,6 +1157,10 @@ namespace API_Berruti.Data.Migrations
                         .HasMaxLength(36)
                         .HasColumnType("varchar(36)")
                         .HasColumnName("tarifa_id");
+
+                    b.Property<bool>("Estimada")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("estimada");
 
                     b.Property<decimal>("Importe")
                         .HasPrecision(18, 2)
