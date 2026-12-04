@@ -17,6 +17,7 @@ builder.Services.AddScoped<BusquedaItinerariosCliente>();
 builder.Services.AddScoped<CatalogoCliente>();
 builder.Services.AddScoped<AdministracionCatalogoCliente>();
 builder.Services.AddScoped<CompraCliente>();
+builder.Services.AddScoped<MisComprasCliente>();
 builder.Services.AddScoped<UbicacionPasajeroCliente>();
 builder.Services.AddScoped<AbonosCliente>();
 builder.Services.AddHttpClient("Autenticacion", client =>

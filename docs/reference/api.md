@@ -123,7 +123,7 @@ Corte API de MVP-005 (rama `feature/mvp-005-qr-validacion`): consulta de tickets
 
 ## Compras del pasajero (FIN-019)
 
-Consulta de solo lectura de las compras confirmadas del pasajero con sus tickets y QR, para la página Web «Mis compras». Contrato en [`ComprasController`](../../src/Api/API-Berruti/API-Berruti/Controllers/Operational/ComprasController.cs) y [`CompraPasajeroDto`](../../src/Api/API-Berruti/API-Berruti/DTOs/Operational/CompraPasajeroDto.cs).
+Consulta de solo lectura de las compras confirmadas del pasajero con sus tickets y QR. La consume la página Web «Mis compras» (`/pasajero/compras`, [`MisCompras.razor`](../../src/Web/Web-App/Web-App/Components/Pages/Pasajero/MisCompras.razor) con [`MisComprasCliente`](../../src/Web/Web-App/Web-App/Services/Purchase/MisComprasCliente.cs)): muestra el QR solo de los tickets `sinUsar`; un ticket validado o vencido se presenta con su estado y sin QR, y una compra cuyo pago no está `aprobado` lleva un aviso. Contrato en [`ComprasController`](../../src/Api/API-Berruti/API-Berruti/Controllers/Operational/ComprasController.cs) y [`CompraPasajeroDto`](../../src/Api/API-Berruti/API-Berruti/DTOs/Operational/CompraPasajeroDto.cs).
 
 | Método y ruta | Contrato |
 | --- | --- |

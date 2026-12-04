@@ -1,0 +1,184 @@
+@page "/pasajero/compras"
+@using System.Globalization
+@using Web_App.Models.Purchase
+@using Web_App.Models.Operational
+@using Web_App.Components.Abonos
+@using Web_App.Services.Abonos
+@using Web_App.Services.Purchase
+@using Web_App.Services.Authentication
+@inject ISesionCliente Sesion
+@inject MisComprasCliente Cliente
+@inject TimeProvider Reloj
+
+<PageTitle>Mis compras · Berrutti</PageTitle>
+<div class="page-header">
+    <h1>Mis compras</h1>
+    <p>Tus compras confirmadas con sus tickets. Mostrá el QR del tramo en el que viajás.</p>
+</div>
+@if (!Sesion.Estado.Autenticada)
+{
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
+        @(_sesionVencida ? "La sesión venció o no es válida. Ingresá nuevamente." : "Ingresá con la cuenta de pasajero para ver tus compras.")
+        <br /><a class="btn btn-primary" href="/ingreso">Ir al ingreso</a>
+    </Alerta>
+}
+else if (_cargando && _compras is null)
+{
+    <Alerta>Cargando tus compras…</Alerta>
+}
+else if (_compras is null)
+{
+    <Alerta Tipo="TipoAviso.Error" Titulo="No se pudieron cargar tus compras.">
+        @_error
+        <br /><button type="button" class="btn btn-secondary" disabled="@_cargando" @onclick="ActualizarAsync">Reintentar</button>
+    </Alerta>
+}
+else if (_compras.Count == 0)
+{
+    <Alerta Titulo="Todavía no tenés compras">Cuando confirmes una compra, la vas a ver acá con sus tickets.
+        <br /><a class="btn btn-primary" href="/itinerarios">Buscar viaje</a>
+        <button type="button" class="btn btn-secondary" disabled="@_cargando" @onclick="ActualizarAsync">Actualizar</button>
+    </Alerta>
+}
+else
+{
+    @if (_error is not null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos actualizar la lista">@_error <br />Los datos que ves pueden estar desactualizados.
+            <br /><button type="button" class="btn btn-secondary" disabled="@_cargando" @onclick="ActualizarAsync">Reintentar</button></Alerta>
+    }
+    <p class="row-actions"><span>@ConsultadoTexto</span>
+        <button type="button" class="btn btn-secondary" disabled="@_cargando" @onclick="ActualizarAsync">@(_cargando ? "Actualizando…" : "Actualizar")</button></p>
+    @foreach (var compra in _compras)
+    {
+        <Tarjeta Clase="mb-card">
+            <section aria-labelledby="@("compra-" + compra.CompraId)">
+                <h2 id="@("compra-" + compra.CompraId)">@Itinerario(compra)</h2>
+                <dl class="abono-datos">
+                    <div><dt>Fecha de compra</dt><dd>@FechaHora(compra.ConfirmadoUtc + MesesAbono.DesfaseUruguay)</dd></div>
+                    @if (compra.Salida is { } salida) { <div><dt>Salida</dt><dd>@FechaHora(salida)</dd></div> }
+                    <div><dt>Importe</dt><dd>@Precio(compra.ImporteTotal, compra.Moneda)</dd></div>
+                    <div><dt>Pago</dt><dd><Insignia Tipo="TipoPago(compra.EstadoPago)">@TextoPago(compra.EstadoPago)</Insignia></dd></div>
+                </dl>
+                @if (compra.EstadoPago != EstadoPago.Aprobado)
+                {
+                    <Alerta Tipo="TipoAviso.Advertencia" Titulo="@TextoPago(compra.EstadoPago)">@AvisoPago(compra.EstadoPago)</Alerta>
+                }
+                <h3>Tickets</h3>
+                @if (compra.Tickets.Count == 0)
+                {
+                    <p class="text-muted small">Esta compra no tiene tickets emitidos.</p>
+                }
+                @foreach (var ticket in compra.Tickets)
+                {
+                    <div class="mb-card">
+                        <p class="abono-tramo">@ticket.OrigenNombre → @ticket.DestinoNombre
+                            <Insignia Tipo="TipoTicket(ticket.Estado)">@TextoTicket(ticket.Estado)</Insignia></p>
+                        <p class="text-muted small">Salida @FechaHora(ticket.Salida) · llegada @Hora(ticket.Llegada) · @Asiento(ticket)</p>
+                        @if (ticket.Estado == EstadoTicket.SinUsar)
+                        {
+                            @if (_qrVisibles.Contains(ticket.TicketId))
+                            {
+                                <CodigoQrSvg Codigo="@ticket.QrOpaco" Descripcion="@($"QR del ticket {ticket.OrigenNombre} a {ticket.DestinoNombre}")" />
+                                <p class="text-muted small">El código no contiene tus datos. El sistema lo reconoce al validarlo.</p>
+                                <button type="button" class="btn btn-link" @onclick="() => _qrVisibles.Remove(ticket.TicketId)">Ocultar QR</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-link" @onclick="() => _qrVisibles.Add(ticket.TicketId)">Mostrar QR de este ticket</button>
+                            }
+                        }
+                        else
+                        {
+                            <p class="text-muted small">@MotivoSinQr(ticket)</p>
+                        }
+                    </div>
+                }
+            </section>
+        </Tarjeta>
+    }
+}
+
+@code {
+    private static readonly CultureInfo Uruguay = CultureInfo.GetCultureInfo("es-UY");
+    private List<CompraPasajeroDto>? _compras;
+    private string? _error;
+    private bool _cargando, _sesionVencida;
+    private DateTime? _consultado;
+    private readonly HashSet<string> _qrVisibles = new(StringComparer.Ordinal);
+
+    private string ConsultadoTexto => _consultado is { } c ? $"Consultado el {c:dd/MM/yyyy HH:mm} (hora de Uruguay)." : string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.Estado.Autenticada) await ActualizarAsync();
+    }
+
+    // Reemplaza los datos solo con una respuesta válida; ante un error conserva los anteriores y lo dice.
+    private async Task ActualizarAsync()
+    {
+        if (_cargando) return;
+        _cargando = true; _error = null;
+        try
+        {
+            var resultado = await Cliente.ListarAsync();
+            if (resultado.EstadoHttp == 401) _sesionVencida = true;
+            if (resultado.Datos is { } datos)
+            {
+                _compras = datos;
+                _consultado = MesesAbono.AhoraUruguay(Reloj);
+                _qrVisibles.RemoveWhere(id => !datos.SelectMany(c => c.Tickets).Any(t => t.TicketId == id && t.Estado == EstadoTicket.SinUsar));
+            }
+            else _error = resultado.Error;
+        }
+        finally { _cargando = false; }
+    }
+
+    private static string Itinerario(CompraPasajeroDto c) =>
+        string.IsNullOrEmpty(c.OrigenNombre) ? $"Compra {c.CompraId}" : $"{c.OrigenNombre} a {c.DestinoNombre}";
+    private static string FechaHora(DateTime valor) => valor.ToString("dd/MM/yyyy HH:mm", CultureInfo.InvariantCulture);
+    private static string Hora(DateTime valor) => valor.ToString("HH:mm", CultureInfo.InvariantCulture);
+    private static string Precio(decimal valor, string moneda) =>
+        (moneda == "UYU" ? "$ " : moneda + " ") + valor.ToString("N2", Uruguay);
+    private static string Asiento(TicketPasajeroDto t) =>
+        t.NumeroAsiento is { } n ? $"asiento {n}" : t.PoliticaAsiento == PoliticaAsiento.SinAsiento ? "sin asiento asignado" : "asiento sin informar";
+
+    // El color nunca es la única señal: cada estado lleva su texto.
+    public static string TextoTicket(EstadoTicket e) => e switch
+    {
+        EstadoTicket.SinUsar => "Sin usar",
+        EstadoTicket.Utilizado => "Validado",
+        _ => "Vencido"
+    };
+    private static TipoAviso TipoTicket(EstadoTicket e) => e switch
+    {
+        EstadoTicket.SinUsar => TipoAviso.Exito,
+        EstadoTicket.Utilizado => TipoAviso.Info,
+        _ => TipoAviso.Error
+    };
+    private static string MotivoSinQr(TicketPasajeroDto t) => t.Estado == EstadoTicket.Utilizado
+        ? $"Ya fue validado{(t.UsadoUtc is { } u ? " el " + FechaHora(u + MesesAbono.DesfaseUruguay) : string.Empty)}. No se muestra el QR."
+        : "El día de este viaje ya pasó. No se muestra el QR.";
+
+    public static string TextoPago(EstadoPago e) => e switch
+    {
+        EstadoPago.Aprobado => "Pagada",
+        EstadoPago.DevolucionPendiente => "Devolución en curso",
+        EstadoPago.Devuelto => "Pago devuelto",
+        EstadoPago.Pendiente => "Pago pendiente",
+        EstadoPago.Rechazado => "Pago rechazado",
+        _ => "Pago sin confirmar"
+    };
+    private static TipoAviso TipoPago(EstadoPago e) => e switch
+    {
+        EstadoPago.Aprobado => TipoAviso.Exito,
+        EstadoPago.DevolucionPendiente or EstadoPago.Devuelto => TipoAviso.Advertencia,
+        _ => TipoAviso.Info
+    };
+    private static string AvisoPago(EstadoPago e) => e switch
+    {
+        EstadoPago.DevolucionPendiente => "Se solicitó la devolución del pago de esta compra.",
+        EstadoPago.Devuelto => "El pago de esta compra fue devuelto.",
+        _ => "El estado del pago de esta compra no está confirmado."
+    };
+}
