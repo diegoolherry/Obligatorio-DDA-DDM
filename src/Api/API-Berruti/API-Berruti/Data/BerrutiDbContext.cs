@@ -417,6 +417,9 @@ public class BerrutiDbContext : DbContext
             .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         intento.Property(i => i.HoldVenceUtc).HasColumnName("hold_vence_utc").HasColumnType("datetime(6)").IsRequired()
             .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        intento.Property(i => i.ClaveCreacion).HasColumnName("clave_creacion").HasColumnType("char(36)").ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired(false);
+        intento.HasIndex(i => i.UsuarioId);
+        intento.HasIndex(i => new { i.UsuarioId, i.ClaveCreacion }).IsUnique().HasDatabaseName("uq_intento_compra_usuario_clave");
         intento.HasOne<Usuario>().WithMany().HasForeignKey(i => i.UsuarioId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_intento_compra_usuario");
 

@@ -300,14 +300,14 @@ static async Task<CompraPrueba> PrepararPagoAsync(PurchaseFixture fixture, Reloj
     var intentos = new IntentosCompraRepository(contexto, contadores, new ParametrosCompra { HoldMinutos = 15 }, reloj);
     var itinerarios = new ItinerariosService(new BusquedaItinerariosRepository(contexto));
     var servicioIntentos = new IntentosCompraService(intentos, itinerarios);
-    var intento = await servicioIntentos.CrearAsync(fixture.Pasajero, new IniciarIntentoCompraRequestDto
+    var intento = (await servicioIntentos.CrearAsync(fixture.Pasajero, new IniciarIntentoCompraRequestDto
     {
         Tramos =
         [
             new SeleccionTramoCompraDto { Orden = 1, ServicioId = fixture.ServicioSinAsiento },
             new SeleccionTramoCompraDto { Orden = 2, ServicioId = fixture.ServicioAsignado }
         ]
-    });
+    })).Intento;
     var cotizaciones = new CotizacionesCompraService(servicioIntentos, itinerarios, reloj);
     var cotizacion = await cotizaciones.CotizarAsync(fixture.Pasajero, intento.IntentoId);
     var asientoAsignado = await contexto.TramosIntentoCompra.AsNoTracking()

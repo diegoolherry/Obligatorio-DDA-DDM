@@ -8,6 +8,6 @@ public record ServicioCompra(Servicio Servicio, string OrigenId, string DestinoI
 public interface IIntentosCompraRepository
 {
     Task<IReadOnlyList<ServicioCompra>> BuscarServiciosAsync(IReadOnlyCollection<string> servicioIds);
-    Task<IniciarIntentoCompraResponseDto> CrearAsync(string identificadorPublico, ItinerarioDto itinerario, SolicitudReserva? solicitud = null, CancellationToken cancellationToken = default);
+    Task<CreacionIntento> CrearAsync(string identificadorPublico, ItinerarioDto itinerario, SolicitudReserva? solicitud = null, CancellationToken cancellationToken = default);
     Task<IniciarIntentoCompraResponseDto> ConsultarAsync(string identificadorPublico, string intentoId, CancellationToken cancellationToken = default);
 }

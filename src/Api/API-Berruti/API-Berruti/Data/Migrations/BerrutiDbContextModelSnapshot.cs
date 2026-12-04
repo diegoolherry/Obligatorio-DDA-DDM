@@ -838,6 +838,12 @@ namespace API_Berruti.Data.Migrations
                         .HasAnnotation("MySQL:Charset", "ascii")
                         .HasAnnotation("MySQL:Collation", "ascii_bin");
 
+                    b.Property<Guid?>("ClaveCreacion")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("clave_creacion")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
                     b.Property<DateTime>("CreadoUtc")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("creado_utc");
@@ -857,6 +863,10 @@ namespace API_Berruti.Data.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("UsuarioId");
+
+                    b.HasIndex("UsuarioId", "ClaveCreacion")
+                        .IsUnique()
+                        .HasDatabaseName("uq_intento_compra_usuario_clave");
 
                     b.ToTable("intento_compra", null, t =>
                         {

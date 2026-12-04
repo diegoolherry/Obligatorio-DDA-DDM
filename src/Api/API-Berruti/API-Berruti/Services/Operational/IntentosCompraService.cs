@@ -16,7 +16,7 @@ public class IntentosCompraService : IIntentosCompraService
         _itinerarios = itinerarios;
     }
 
-    public async Task<IniciarIntentoCompraResponseDto> CrearAsync(
+    public async Task<CreacionIntento> CrearAsync(
         string identificadorPublico,
         IniciarIntentoCompraRequestDto solicitud,
         CancellationToken cancellationToken = default)
@@ -49,7 +49,7 @@ public class IntentosCompraService : IIntentosCompraService
         var asientosPorOrden = selecciones
             .Where(seleccion => seleccion.NumeroAsiento is not null)
             .ToDictionary(seleccion => seleccion.Orden, seleccion => seleccion.NumeroAsiento!.Value);
-        return await _repository.CrearAsync(identificadorPublico, cotizacion, new SolicitudReserva(asientosPorOrden), cancellationToken);
+        return await _repository.CrearAsync(identificadorPublico, cotizacion, new SolicitudReserva(asientosPorOrden, solicitud.ClaveCreacion), cancellationToken);
     }
 
     public Task<IniciarIntentoCompraResponseDto> ConsultarAsync(

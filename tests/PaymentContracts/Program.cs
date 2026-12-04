@@ -2895,13 +2895,13 @@ sealed class FakeIntentosCompraService : IIntentosCompraService
     public CancellationToken ReadCancellationToken { get; private set; }
     public int CreateCalls { get; private set; }
 
-    public Task<IniciarIntentoCompraResponseDto> CrearAsync(string identificadorPublico, IniciarIntentoCompraRequestDto solicitud, CancellationToken cancellationToken = default)
+    public Task<CreacionIntento> CrearAsync(string identificadorPublico, IniciarIntentoCompraRequestDto solicitud, CancellationToken cancellationToken = default)
     {
         CreateCalls++;
         CreatePassengerId = identificadorPublico;
         CreateRequest = solicitud;
         CreateCancellationToken = cancellationToken;
-        return CreateException is null ? Task.FromResult(CreateResponse) : Task.FromException<IniciarIntentoCompraResponseDto>(CreateException);
+        return CreateException is null ? Task.FromResult(new CreacionIntento(CreateResponse, false)) : Task.FromException<CreacionIntento>(CreateException);
     }
 
     public Task<IniciarIntentoCompraResponseDto> ConsultarAsync(string identificadorPublico, string intentoId, CancellationToken cancellationToken = default)

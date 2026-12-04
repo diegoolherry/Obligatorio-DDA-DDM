@@ -16,12 +16,14 @@ internal sealed class FakePurchaseRepository : IIntentosCompraRepository
         return Task.FromResult(found);
     }
 
-    public Task<IniciarIntentoCompraResponseDto> CrearAsync(string identificadorPublico, ItinerarioDto itinerario, SolicitudReserva? solicitud = null, CancellationToken cancellationToken = default)
+    public bool ReuseStored { get; set; }
+
+    public Task<CreacionIntento> CrearAsync(string identificadorPublico, ItinerarioDto itinerario, SolicitudReserva? solicitud = null, CancellationToken cancellationToken = default)
     {
         CreateCount++;
         LastRequest = solicitud;
         LastCreated = new IniciarIntentoCompraResponseDto { IntentoId = $"IC-{CreateCount}", Itinerario = itinerario, HoldVenceEn = DateTime.UtcNow.AddMinutes(15) };
-        return Task.FromResult(LastCreated);
+        return Task.FromResult(new CreacionIntento(LastCreated, ReuseStored));
     }
 
     public Task<IniciarIntentoCompraResponseDto> ConsultarAsync(string identificadorPublico, string intentoId, CancellationToken cancellationToken = default) =>
@@ -31,11 +33,13 @@ internal sealed class FakePurchaseRepository : IIntentosCompraRepository
 internal sealed class FakeIntentosCompraService : IIntentosCompraService
 {
     public Exception? CreateException { get; set; }
+    public bool CreateReused { get; set; }
+    public IniciarIntentoCompraResponseDto CreateResponse { get; } = new() { IntentoId = "IC-1" };
 
-    public Task<IniciarIntentoCompraResponseDto> CrearAsync(string identificadorPublico, IniciarIntentoCompraRequestDto solicitud, CancellationToken cancellationToken = default) =>
+    public Task<CreacionIntento> CrearAsync(string identificadorPublico, IniciarIntentoCompraRequestDto solicitud, CancellationToken cancellationToken = default) =>
         CreateException is null
-            ? Task.FromResult(new IniciarIntentoCompraResponseDto { IntentoId = "IC-1" })
-            : Task.FromException<IniciarIntentoCompraResponseDto>(CreateException);
+            ? Task.FromResult(new CreacionIntento(CreateResponse, CreateReused))
+            : Task.FromException<CreacionIntento>(CreateException);
 
     public Task<IniciarIntentoCompraResponseDto> ConsultarAsync(string identificadorPublico, string intentoId, CancellationToken cancellationToken = default) =>
         Task.FromException<IniciarIntentoCompraResponseDto>(new KeyNotFoundException());
@@ -149,7 +153,7 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
         Records[service.Id] = new ServicioCompra(service, origin, destination);
     }
 
-    public async Task<IniciarIntentoCompraResponseDto> CrearAsync(string publicId, ItinerarioDto itinerary, SolicitudReserva? request = null, CancellationToken cancellationToken = default)
+    public async Task<CreacionIntento> CrearAsync(string publicId, ItinerarioDto itinerary, SolicitudReserva? request = null, CancellationToken cancellationToken = default)
     {
         await _transaction.WaitAsync(cancellationToken);
         try
@@ -193,7 +197,7 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
             _owners.Add(nextId, user);
             foreach (var allocation in allocated)
                 _holds.Add((nextId, allocation.DepartureId, allocation.Seat, allocation.Boarding, allocation.Alighting, expiry));
-            return _attempts[nextId];
+            return new CreacionIntento(_attempts[nextId], false);
         }
         finally { _transaction.Release(); }
     }
