@@ -11,7 +11,7 @@ using API_Berruti.Services.Operational;
 using API_Berruti.Security.Authentication;
 using Microsoft.EntityFrameworkCore;
 
-const string uso = "Use no arguments or --plan for a safe plan. Prepare an externally created empty fixture with --prepare --allow-test-db-writes; purchase checks require --run --allow-test-db-writes.";
+const string uso = "Use no arguments or --plan for a safe plan. Prepare an externally created empty fixture with --prepare --allow-test-db-writes; purchase checks require --run --allow-test-db-writes. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena, BERUTI_MYSQL_PURCHASE_TEST_PASSENGER_SUBJECT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_NO_SEAT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_ASSIGNED. On a database prepared before FIN-003, --prepare applies only the pending IntentoClaveCreacion migration.";
 
 if (args.Length == 0 || args.SequenceEqual(["--plan"]))
 {
@@ -37,7 +37,10 @@ try
         return 0;
     }
     var fixture = PurchaseFixture.FromEnvironment();
-    await RunAsync(fixture);
+    var contrasena = Environment.GetEnvironmentVariable("DemoSeed__Contrasena");
+    if (string.IsNullOrWhiteSpace(contrasena))
+        throw new HarnessFailure("the seat-availability checks create two passengers and require the private DemoSeed__Contrasena setting");
+    await RunAsync(fixture, contrasena);
     Console.WriteLine("MySQL purchase integration checks passed. Test rows and occupied seats were intentionally retained.");
     return 0;
 }
@@ -49,16 +52,35 @@ catch (HarnessFailure ex)
 catch (Exception ex)
 {
     Console.Error.WriteLine($"FAILED: unexpected {ex.GetType().Name}; details omitted to protect fixture data and credentials.");
+    Console.Error.WriteLine($"DIAGNOSTIC: {Diagnostico(ex)}");
     return 1;
 }
 
-static async Task RunAsync(PurchaseFixture fixture)
+// Exception chain as types, MySQL error numbers and SQLSTATE only (no messages, so no data or credentials are printed),
+// plus the harness and production frames (method + line) that locate the fault.
+static string Diagnostico(Exception e)
+{
+    var partes = new List<string>();
+    for (var actual = e; actual is not null; actual = actual.InnerException)
+        partes.Add(actual is MySql.Data.MySqlClient.MySqlException m
+            ? $"{actual.GetType().Name}#{m.Number} SQLSTATE {m.SqlState ?? "n/a"}"
+            : actual.GetType().Name);
+    var marcos = (e.StackTrace ?? "").Split('\n').Select(l => l.Trim())
+        .Where(l => l.Contains("API_Berruti") || l.Contains("Program") || l.Contains("DisponibilidadAsientosChecks"))
+        .Take(6)
+        .Select(l => l.Replace("at ", "").Split(" in ")[0] + (l.Contains(":line ") ? ":" + l[(l.LastIndexOf(":line ") + 6)..] : ""));
+    return string.Join(" <- ", partes) + $" thrown by {e.TargetSite?.DeclaringType?.Name}.{e.TargetSite?.Name}" + " | " + string.Join(" < ", marcos);
+}
+
+static async Task RunAsync(PurchaseFixture fixture, string contrasena)
 {
     var reloj = new RelojPrueba(DateTimeOffset.UtcNow);
     await using (var contexto = CrearContexto(fixture.ConnectionString))
     {
         await contexto.Database.OpenConnectionAsync();
         await VerificarDestinoAsync(contexto);
+        Verificar(!(await contexto.Database.GetPendingMigrationsAsync()).Any() && (await contexto.Database.GetAppliedMigrationsAsync()).Any(),
+            "all migrations, including IntentoClaveCreacion, are applied (run --prepare if not)");
         await VerificarFixtureAsync(contexto, fixture, reloj);
     }
 
@@ -189,6 +211,10 @@ static async Task RunAsync(PurchaseFixture fixture)
     await VerificarSinCompraAsync(fixture, fallo.IntentoId);
 
     Console.WriteLine("PASS: approved issuance, same-order idempotency, concurrent seat allocation, rejected retry, late refund savepoint, and counter rollback.");
+
+    // FIN-003 T5: filas propias con sufijos únicos; corren al final para no alterar los contadores que miden las comprobaciones anteriores.
+    await DisponibilidadAsientosChecks.EjecutarAsync(fixture.ConnectionString, contrasena);
+    Console.WriteLine("PASS: chosen seats on overlapping and adjacent intervals, outside-plan rejection, creation-key idempotency and the seat map against real data.");
 }
 
 static BerrutiDbContext CrearContexto(string connectionString) =>
@@ -206,7 +232,25 @@ static async Task PrepararFixtureAsync()
         command.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()";
         var tableCount = Convert.ToInt64(await command.ExecuteScalarAsync());
         if (tableCount != 0)
-            throw new HarnessFailure("fixture preparation refused: database must contain no tables; no cleanup was attempted");
+        {
+            // Base ya preparada antes de FIN-003: solo se admite aplicar las migraciones pendientes de la lista cerrada.
+            var aplicadas = (await contexto.Database.GetAppliedMigrationsAsync()).ToList();
+            var pendientes = (await contexto.Database.GetPendingMigrationsAsync()).ToList();
+            if (aplicadas.Count == 0)
+                throw new HarnessFailure("fixture preparation refused: database must contain no tables; no cleanup was attempted");
+            if (pendientes.Count == 0)
+            {
+                Console.WriteLine("Nothing to prepare: the fixture is already prepared and no migration is pending.");
+                return;
+            }
+            var permitidas = new[] { "VehiculosAsientos", "IntentoClaveCreacion" };
+            var nombres = pendientes.Select(m => m[(m.IndexOf('_') + 1)..]).ToArray();
+            if (nombres.Any(n => !permitidas.Contains(n)))
+                throw new HarnessFailure("fixture preparation refused: only the pending migrations VehiculosAsientos and IntentoClaveCreacion may be applied to an existing fixture; no cleanup was attempted");
+            await contexto.Database.MigrateAsync();
+            Console.WriteLine($"Applied pending migration(s) {string.Join(", ", nombres)} to the already prepared fixture. Existing fixture values are unchanged.");
+            return;
+        }
     }
 
     var password = Environment.GetEnvironmentVariable("DemoSeed__Contrasena");
