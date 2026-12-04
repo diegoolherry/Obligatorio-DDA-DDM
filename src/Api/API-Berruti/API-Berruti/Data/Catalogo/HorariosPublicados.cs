@@ -128,6 +128,7 @@ public static class HorariosPublicados
             foreach (var r in b.Rutas ?? [])
             {
                 var ruta = new RutaCatalogo { BloqueId = bloque.Id, Clave = r.Clave, Familia = r.Familia, Nombre = r.Nombre };
+                if (VehiculosPorRuta.Asientos.TryGetValue(r.Clave, out var asientos)) ruta.VehiculoId = Vehiculo.IdPara(asientos);
                 resultado.Rutas.Add(ruta);
                 foreach (var (nombre, orden) in (r.Paradas ?? []).Select((n, i) => (n, i + 1)))
                     resultado.ParadasRuta.Add(new ParadaRuta { RutaId = ruta.Id, Orden = orden, ParadaId = ObtenerParada(nombre).Id });
@@ -158,6 +159,37 @@ public static class HorariosPublicados
 
     private static DateTime Fecha(string texto) =>
         DateTime.ParseExact(texto, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None);
+}
+
+// FIN-002 / FIN-017 S4: vehículo (cantidad de asientos) de cada ruta del catálogo. Es una decisión del equipo aprobada por Diego,
+// no parte del horario publicado: por eso no vive en la transcripción JSON, que no contiene campos de flota.
+public static class VehiculosPorRuta
+{
+    public static IReadOnlyDictionary<string, int> Asientos { get; } = new Dictionary<string, int>
+    {
+        ["NP-COL"] = 46, ["NP-COL-P"] = 46, ["COL-NP"] = 46, ["COL-NP-P"] = 46,
+        ["CAR-MER"] = 42, ["MER-CAR"] = 42,
+        ["OMB-RAD"] = 28, ["CON-RAD"] = 28,
+        ["NP-CAR"] = 28, ["NP-CAR-P"] = 28, ["CAR-NP"] = 28, ["CAR-NP-P"] = 28,
+        ["NP-AGR"] = 28, ["AGR-NP"] = 28
+    };
+
+    // La salida demo Radial → Colonia (FIN-017 S4) usa un vehículo de 46 asientos.
+    // Debe coincidir con EscenarioOperativoDemo.AsientosVehiculoDemo (las suites de prueba compilan uno sin el otro).
+    public const int AsientosDemoRadialColonia = 46;
+
+    // Errores del mapa frente a las rutas de la transcripción: rutas sin vehículo, rutas inexistentes o configuraciones no soportadas.
+    public static List<string> Validar(ArchivoHorarios archivo)
+    {
+        var claves = (archivo.Bloques ?? []).SelectMany(b => b.Rutas ?? []).Select(r => r.Clave).ToList();
+        var errores = claves.Where(c => !Asientos.ContainsKey(c)).Select(c => $"{c}: la ruta no tiene vehículo asignado.").ToList();
+        foreach (var (clave, asientos) in Asientos)
+        {
+            if (!claves.Contains(clave)) errores.Add($"Vehículo asignado a una ruta inexistente: {clave}.");
+            if (!Vehiculo.ConfiguracionesSoportadas.Contains(asientos)) errores.Add($"{clave}: configuración de {asientos} asientos no soportada.");
+        }
+        return errores;
+    }
 }
 
 public class CatalogoSembrado

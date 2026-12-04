@@ -10,5 +10,6 @@
     <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\IntentosCompraRepository.cs" />
     <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\IntentosPendientesRepository.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Data\EscenarioOperativoDemo.cs" Link="Production\Data\EscenarioOperativoDemo.cs" />
+    <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Services\Vehiculos\*.cs" Link="Production\Services\Vehiculos\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

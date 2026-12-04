@@ -38,6 +38,7 @@ public class BerrutiDbContext : DbContext
     public DbSet<AsignacionAbonos> AsignacionesAbonos => Set<AsignacionAbonos>();
     public DbSet<Abono> Abonos => Set<Abono>();
     public DbSet<ValidacionProcesadaRegistro> ValidacionesProcesadas => Set<ValidacionProcesadaRegistro>();
+    public DbSet<Vehiculo> Vehiculos => Set<Vehiculo>();
 
     // Mismas restricciones que el esquema aprobado en scripts/database/create-auth-demo.sql.
     private const string Ascii = "ascii_bin";
@@ -135,7 +136,9 @@ public class BerrutiDbContext : DbContext
         salida.HasKey(s => s.Id);
         salida.Property(s => s.Id).HasColumnName("salida_id").HasMaxLength(8)
             .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
-        salida.Property(s => s.Fecha).HasColumnName("fecha").HasColumnType("date").IsRequired();
+        // El proveedor MySQL devuelve DateTime para `date`: sin conversor, materializar Salida falla con InvalidCastException (FIN-002, MySqlVehicles).
+        salida.Property(s => s.Fecha).HasColumnName("fecha").HasColumnType("date").IsRequired()
+            .HasConversion(d => d.ToDateTime(TimeOnly.MinValue), d => DateOnly.FromDateTime(d));
 
         var asientoSalida = modelo.Entity<AsientoSalida>();
         asientoSalida.ToTable("asiento_salida", t => t.HasCheckConstraint("ck_asiento_salida_numero", "numero_asiento >= 1"));
@@ -211,6 +214,30 @@ public class BerrutiDbContext : DbContext
 
         ConfigurarCatalogo(modelo);
         ConfigurarAbonos(modelo);
+        ConfigurarVehiculos(modelo);
+    }
+
+    // FIN-002: vehículos académicos (configuración de asientos 2+2). Datos de referencia sembrados por la migración.
+    // Una salida o ruta sin vehículo queda en nulo: no se le inventa un plano.
+    private static void ConfigurarVehiculos(ModelBuilder modelo)
+    {
+        var vehiculo = modelo.Entity<Vehiculo>();
+        vehiculo.ToTable("vehiculo", t => t.HasCheckConstraint("ck_vehiculo_asientos", "cantidad_asientos IN (22, 28, 42, 46)"));
+        vehiculo.HasKey(v => v.Id);
+        vehiculo.Property(v => v.Id).HasColumnName("vehiculo_id").HasMaxLength(36).ValueGeneratedNever();
+        vehiculo.Property(v => v.Nombre).HasColumnName("nombre").HasMaxLength(100).IsRequired();
+        vehiculo.Property(v => v.CantidadAsientos).HasColumnName("cantidad_asientos").IsRequired();
+        vehiculo.HasData(Vehiculo.Academicos);
+
+        var salida = modelo.Entity<Salida>();
+        salida.Property(s => s.VehiculoId).HasColumnName("vehiculo_id").HasMaxLength(36);
+        salida.HasOne<Vehiculo>().WithMany().HasForeignKey(s => s.VehiculoId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_salida_vehiculo");
+
+        var ruta = modelo.Entity<RutaCatalogo>();
+        ruta.Property(r => r.VehiculoId).HasColumnName("vehiculo_id").HasMaxLength(36);
+        ruta.HasOne<Vehiculo>().WithMany().HasForeignKey(r => r.VehiculoId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_ruta_vehiculo");
     }
 
     // MVP-006: conjuntos de abonos y abonos. Ver docs/explanation/data-model.md (asignacion_abonos, abono).

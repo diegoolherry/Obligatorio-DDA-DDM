@@ -4,4 +4,6 @@ public class Salida
 {
     public string Id { get; set; } = string.Empty;
     public DateOnly Fecha { get; set; }
+    // FIN-002: vehículo que determina los asientos de la salida; nulo en filas anteriores a FIN-002.
+    public string? VehiculoId { get; set; }
 }

@@ -322,11 +322,11 @@
         "API",
         "Web"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-10-01T18:42:19.328164-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-03T20:36:55-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -337,7 +337,7 @@
         "El vehículo asignado determina configuración y asientos de salida; salidas distintas del mismo vehículo tienen inventarios independientes.",
         "Configuración ausente o incompatible no ofrece un plano inventado; cambios de vehículo fuerzan revalidación y la política de reasignación se acuerda antes de implementarla."
       ],
-      "evidence": "Planificado, no iniciado. Enzo/Diego son responsables propuestos, sin aprobación humana. Planos académicos, no verificación de flota regular; política ante cambio de vehículo pendiente. Reasignada a Diego el 2026-11-23 por decisión de Diego (se implementa junto a FIN-017); Enzo pasa a revisor."
+      "evidence": "Planificado, no iniciado. Enzo/Diego son responsables propuestos, sin aprobación humana. Planos académicos, no verificación de flota regular. Reasignada a Diego el 2026-11-23 por decisión de Diego; Enzo pasa a revisor.\nIniciada el 2026-12-03 en feature/fin-002-vehiculos como PR propio, antes de FIN-017 (seguimiento: odd/tasks/fin-002-vehiculos.md).\nPolítica de reasignación acordada por Diego el 2026-12-03: el cambio de vehículo se acepta solo si cada asiento vendido o retenido existe en el plano nuevo; si no, 409."
     },
     {
       "id": "FIN-003",

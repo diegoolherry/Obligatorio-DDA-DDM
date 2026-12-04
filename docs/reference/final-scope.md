@@ -36,7 +36,7 @@ Configuraciones aprobadas para esta propuesta: **22, 28, 42 y 46 asientos**, con
 | 42 | 10: asientos 1–40 | Dos izquierdos: 41–42 |
 | 46 | 11: asientos 1–44 | Dos izquierdos: 45–46 |
 
-El vehículo asignado a la salida determina su configuración. Capacidades publicadas no prueban asignaciones a líneas regulares. Una salida sin asignación/configuración válida no puede ofrecer un plano inventado. Un cambio de vehículo exige revalidar selección y compatibilidad antes de confirmar; la política de reasignación queda pendiente.
+El vehículo asignado a la salida determina su configuración. Capacidades publicadas no prueban asignaciones a líneas regulares. Una salida sin asignación/configuración válida no puede ofrecer un plano inventado. Un cambio de vehículo exige revalidar selección y compatibilidad antes de confirmar. Política de reasignación acordada por Diego el 2026-12-03: el cambio se acepta solo si cada asiento vendido o retenido de la salida existe en el plano nuevo; si no, se rechaza con 409. Los números de asiento se conservan porque todos los planos numeran por fila de la misma forma.
 
 ## 4. Disponibilidad por intervalo
 

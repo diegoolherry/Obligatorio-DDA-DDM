@@ -100,6 +100,29 @@ Qué comprueba `--run` (sale con código 0 si todo pasa, 1 ante el primer fallo 
 
 Un bloqueo o interbloqueo de MySQL (1205/1213) en las asignaciones o renovaciones simultáneas se acepta como perdedor (nunca como escritura parcial); el descuento de abonos no lo tolera: ante un error de MySQL la suite falla.
 
+## Suite MySQL de vehículos (FIN-002, T7)
+
+`tests/MySqlVehicles` comprueba contra MySQL real el invariante de concurrencia de la reasignación de vehículo de una salida (`PUT api/administracion/salidas/{salidaId}/vehiculo`) frente a la compra de asientos. Sigue el estilo de `tests/MySqlAbonos`: `--plan` (por defecto) no lee variables ni abre conexiones; `--prepare` y `--run` exigen `--allow-test-db-writes`; la conexión debe ser la pareja exacta de `PurchaseTests` (`berruticomprastests`, usuario no-root `berruti_purchase_test`, loopback:3306) y el arranque verifica `DATABASE()` y `CURRENT_USER()` antes de escribir. **No se ejecutó todavía contra MySQL**: hasta que alguien la corra con autorización, la evidencia de esta suite está pendiente (políticas S4/S7 y contrato S9 de `odd/tasks/fin-002-vehiculos.md`).
+
+Qué usa: `BERUTI_MYSQL_PURCHASE_TEST_CONNECTION` y `DemoSeed__Contrasena` (para el pasajero de prueba). No necesita los identificadores de `MySqlPurchase`: crea sus propias paradas, tramo, salidas, servicios y pasajero con sufijos únicos, y usa un `BerrutiDbContext` nuevo por tarea concurrente con el mismo `EsperaBloqueoInterceptor` que registra la API. Las filas se conservan; no hay limpieza.
+
+1. **Base.** Debe estar preparada con `tests/MySqlPurchase --prepare` (o tener ya `VehiculosAsientos`). Si solo falta `VehiculosAsientos`, `--prepare` de este proyecto la aplica; la lista cerrada es exactamente `[VehiculosAsientos]` y rehúsa si no hay migraciones aplicadas o si hay cualquier otra pendiente. Nunca borra ni limpia.
+2. **Corrida.** Con las dos variables configuradas en el proceso (sin pegar valores en comandos, documentos ni chat):
+
+```powershell
+dotnet run --no-restore --project tests/MySqlVehicles/MySqlVehicles.csproj -- --plan
+dotnet run --no-restore --project tests/MySqlVehicles/MySqlVehicles.csproj -- --prepare --allow-test-db-writes
+dotnet run --no-restore --project tests/MySqlVehicles/MySqlVehicles.csproj -- --run --allow-test-db-writes
+```
+
+Qué comprueba `--run` (sale con código 0 si todo pasa, 1 ante el primer fallo y 2 si falta el opt-in):
+
+- **Espera de bloqueo (S9).** Una conexión toma `SELECT fecha FROM salida WHERE salida_id = @id FOR UPDATE` y la mantiene unos 5 s; mientras tanto `SalidasController.CambiarVehiculo` a VE-28 (por `SalidasService` y `SalidasRepository.ReasignarVehiculoAsync`) devuelve `409` con el mensaje genérico («No se pudo guardar porque otra operación está usando el mismo dato…») tras unos 3 s, sin excepción ni `500`. Después la salida conserva VE-46 y sus 46 asientos.
+- **Carrera compra contra reasignación (S4, S9).** En cada iteración, una salida nueva de VE-46 tiene los asientos 1..22 retenidos por un intento vigente, de modo que la selección automática de la compra (`IntentosCompraRepository.CrearAsync`, que toma el menor asiento libre) obtiene el 23, que no existe en VE-22. Esa compra compite con `CambiarVehiculo` a VE-22; se repite 10 veces con la compra arrancando primero y 10 con la reasignación primero (desfase de 0 a 16 ms). Invariantes: ninguna excepción sin manejar (la compra perdedora solo puede terminar con `AsientoNoDisponibleException`); la reasignación responde `200` (todas las retenciones quedan en asientos ≤ 22 que existen y la compra no deja retención) o `409` (la salida conserva VE-46 y 46 asientos y la compra retuvo el 23); `servicio.capacidad` y la cantidad de filas de `asiento_salida` coinciden con los asientos del vehículo resultante, y toda fila de `hold_asiento` apunta a un asiento existente. Los desenlaces posibles son los dos; la suite imprime cuántas veces ganó cada uno.
+- **Retención vencida (S7).** Un intento con `HoldVenceUtc` pasado y una retención en el asiento 40: el cambio a VE-22 devuelve `409` nombrando el asiento 40 y no cambia vehículo, asientos, capacidad ni la retención. Control: el cambio a VE-42 (que sí contiene el 40) se acepta y conserva la retención.
+
+La suite no prueba permisos del rol Administrador ni el HTTP real: llama al controlador directamente. La carrera es probabilística: no garantiza haber observado ambos desenlaces en una corrida.
+
 ## Pantallas Web de abonos (MVP-006, T3)
 
 Rutas de Blazor: `/admin/abonos` (lista, renovar, suspender y reactivar), `/admin/abonos/asignar` (asignar) y `/pasajero/abonos` («Mis abonos» con el QR). Consumen los endpoints de [Abonos (MVP-006)](../reference/api.md#abonos-mvp-006-corte-api-de-asignación-y-consulta); el diseño sale de `design/fin-010-03` (W10–W16).
