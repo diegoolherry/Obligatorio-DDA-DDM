@@ -17,9 +17,6 @@ public sealed record EscenarioOperativo(
 
 public static class EscenarioOperativoDemo
 {
-    // Último día con servicios demo (hora de Uruguay): el reinicio local cubre hasta el fin de diciembre de 2026 (MVP-006 L22).
-    public static readonly DateOnly UltimoDiaDemo = new(2026, 12, 31);
-
     // FIN-002 (mapa aprobado en FIN-017 S4): la salida demo Radial → Colonia usa el vehículo académico de 46 asientos.
     public const int AsientosVehiculoDemo = 46;
 
