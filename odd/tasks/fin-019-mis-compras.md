@@ -15,7 +15,7 @@ Backlog authority: `docs/tasks.json` FIN-019. Assignee Diego, reviewer Enzo.
 
 - T1 [S2, S5] API: passenger purchases query (`GET` endpoint, own DTOs, owner from token) + automated authorization test. Route: inline. Risk: item 2 (owner authorization). Verify mx9jhmx6 PASS S2/S5 (PassengerPurchases 25/25, TicketValidation 73/73, AbonoValidation 128/128, build 0/0; low: owner filter not run against real MySQL). Commit: ec1e259
 - T2 [S1, S3] Web: "Mis compras" Blazor page, service, nav entry, QR per ticket, loading/empty/error/retry. Route: inline + worker (tests). Commit: f75485f
-- T3 [S4] Docs (`docs/reference/api.md`), API + Web build/tests, independent verify of T1, PR walkthrough text. Route: inline + `gentle-ai-verify`. Commit: —
+- T3 [S4] Docs (`docs/reference/api.md`), API + Web build/tests, independent verify of T1, PR walkthrough text. Route: inline + `gentle-ai-verify` + E2E worker. Commit: 9ca092e, 080121f, this log
 
 ## PR draft (español)
 
@@ -33,7 +33,7 @@ Backlog authority: `docs/tasks.json` FIN-019. Assignee Diego, reviewer Enzo.
 - Sin regresiones: TicketValidation 73/73, AbonoValidation 128/128, WebAbonos 36/36, WebPurchase 213/213; builds API y Web sin advertencias.
 - No se ejecutó contra MySQL real.
 
-**Recorrido manual del camino feliz (ejecutado el 2026-12-04 con ego-browser: pasos 1–5 OK; requiere la base con las migraciones de `main`)**
+**Recorrido manual del camino feliz (ejecutado el 2026-12-04 con ego-browser: pasos 1–5 OK, error y reintento OK; requiere la base con las migraciones de `main`)**
 1. Levantar API y Web; ingresar como pasajero.
 2. Buscar un viaje en «Buscar viaje», comprar y aprobar el pago en Mercado Pago TEST.
 3. Abrir «Mis compras»: la compra aparece arriba con fecha, itinerario, importe y «Pagada».
@@ -53,3 +53,4 @@ Refs FIN-019
 - L6 (T2): worker mx9jk05n added tests/WebMisCompras 25/25 (client contract, failures, malformed/unknown enum → ErrorFormato, state texts); re-run inline 25/25, WebAbonos 36/36, WebPurchase 213/213, Web build 0/0. Page rendering states (loading/empty/error/retry) covered only by manual walkthrough.
 - L7 (T3): PR draft written above; slices ec1e259 (API, ~520 lines) and f75485f (Web, ~400 lines) can go as one PR or two chained PRs. Manual walkthrough NOT executed yet.
 - L8 (E2E, ego-browser, 2026-12-04, worktree API+Web, local DB): first purchase attempts returned 500 because the local DB lacked migration 20261204124624_IntentoClaveCreacion (base commit b611e27, not FIN-019); Diego ran `scripts/update-local-db.ps1 -Apply` and restarted the API. Then: buy Ombúes → Colonia 07/12 (2 tramos, $350) with Mercado Pago TEST guest card → CO-1 confirmed; Mis compras shows date, itinerary, amount, «Pagada», both tickets «Sin usar» with QR; collector validation of TI-1 → `valido`; after «Actualizar» TI-1 shows «Validado» without QR (screenshot spot-checked by parent). curl GET /api/compras: 401 no token, 403 collector, 200 passenger. Pending: error/retry with the API stopped; second passenger isolation only covered by automated tests. Evidence: .local/fin019-e2e/ (not versioned). Observation outside scope: IntentosCompraController.Crear swallows exceptions without logging.
+- L9 (E2E step 6): API stopped by Diego → «Actualizar» shows «No pudimos actualizar la lista – No se pudo contactar con la API…» with «Reintentar» while the purchase stays visible; API restarted → «Reintentar» recovers (Consultado 19:41 → 19:47). E2E complete except second-passenger isolation in the browser (single demo passenger; covered by automated tests).
