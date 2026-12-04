@@ -401,6 +401,13 @@ public class BerrutiDbContext : DbContext
         servicio.HasOne<SalidaCatalogo>().WithMany().HasForeignKey(s => s.SalidaCatalogoId).OnDelete(DeleteBehavior.Restrict);
         servicio.HasIndex(s => new { s.SalidaCatalogoId, s.TramoId, s.Salida }).IsUnique().HasDatabaseName("ux_servicio_generado");
 
+        // FIN-017 T4: una salida fechada por salida del catálogo y día; la clave única hace idempotente la generación.
+        var salidaGenerada = modelo.Entity<Salida>();
+        salidaGenerada.Property(s => s.SalidaCatalogoId).HasColumnName("salida_catalogo_id").HasMaxLength(36);
+        salidaGenerada.HasOne<SalidaCatalogo>().WithMany().HasForeignKey(s => s.SalidaCatalogoId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_salida_salida_catalogo");
+        salidaGenerada.HasIndex(s => new { s.SalidaCatalogoId, s.Fecha }).IsUnique().HasDatabaseName("ux_salida_generada");
+
         ConfigurarIntentosCompra(modelo);
     }
 
