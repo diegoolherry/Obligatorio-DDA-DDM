@@ -46,4 +46,5 @@ U1 is implemented as a read-only API/Blazor directory; the MVP-007 parent and ch
 - Verification: writer focused checks 9/9; independent focused checks 9/9; AuthenticationSessions 78/78; Web build 0 warnings and 0 errors.
 - Scope limits: `NU1900` vulnerability-feed lookup was unavailable. The synthetic authorization-policy middleware covers 401/403/200, not real JWT/controller HTTP. Real MySQL, manual browser checks, and Diego's review remain pending. No task is marked done.
 
-Next: parent spot-check, assess the candidate, and record the local work-unit commit. No commit, push, PR, merge, or review receipt has been created.
+Evidence: local implementation commit `ca408b3`; parent spot-check 9/9 and whitespace check passed. Complete slice: 376 added/deleted lines before this evidence update.
+Next: native assessment/review, manual browser and MySQL verification, and Diego cross-review. No push, PR, merge, or review receipt exists. U2 depends on delivery of U1.
