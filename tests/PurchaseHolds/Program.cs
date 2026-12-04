@@ -415,6 +415,49 @@ bool InvokeGuardRejects(MethodInfo? guard,
     catch (TargetInvocationException exception) { return exception.InnerException is InvalidOperationException; }
 }
 
+// FIN-003 T2: seat availability by stop-order interval [embarque, desembarque).
+var occupations = new[]
+{
+    new OcupacionAsiento("SA-1", 2, 1, 3),
+    new OcupacionAsiento("SA-1", 3, 2, 4),
+    new OcupacionAsiento("SA-1", 4, 1, 8),
+    new OcupacionAsiento("SA-2", 5, 3, 5)
+};
+var seatMap = DisponibilidadAsientos.Calcular("SA-1", [4, 1, 2, 3, 5], occupations, 3, 5);
+Check("availability lists every seat of the plan ordered by number", seatMap.Select(seat => seat.Numero).SequenceEqual([1, 2, 3, 4, 5]));
+Check("availability: adjacent occupation [1,3) leaves the seat free for [3,5)", seatMap.Single(seat => seat.Numero == 2).Disponible);
+Check("availability: overlapping occupation [2,4) blocks [3,5)", !seatMap.Single(seat => seat.Numero == 3).Disponible);
+Check("availability: including occupation [1,8) blocks [3,5)", !seatMap.Single(seat => seat.Numero == 4).Disponible);
+Check("availability: an occupation of another salida does not block this one", seatMap.Single(seat => seat.Numero == 5).Disponible);
+Check("availability: a seat without occupations is free", seatMap.Single(seat => seat.Numero == 1).Disponible);
+Check("availability: separated occupation [5,7) leaves the seat free for [1,3)",
+    DisponibilidadAsientos.Calcular("SA-1", [1], [new OcupacionAsiento("SA-1", 1, 5, 7)], 1, 3).Single().Disponible);
+foreach (var (boarding, alighting) in new[] { (3, 3), (4, 2), (0, 2) })
+    await Expect<ArgumentException>(() => Task.FromResult(DisponibilidadAsientos.Calcular("SA-1", [1], [], boarding, alighting)),
+        $"availability rejects the invalid interval [{boarding},{alighting})");
+
+var availabilityRepo = new FakeSeatMapRepository();
+var availabilityService = new AsientosServicioService(availabilityRepo, new ControlledClock(departure));
+await Expect<ArgumentException>(() => availabilityService.ConsultarAsync(" "), "availability rejects a blank service id");
+await Expect<KeyNotFoundException>(() => availabilityService.ConsultarAsync("svc-missing"), "availability of an unknown service is not found");
+availabilityRepo.Plan = new PlanoAsientosServicio("svc-seat", "SA-1", 3, 5, [1, 2, 3], [new OcupacionAsiento("SA-1", 2, 2, 4)]);
+var availability = await availabilityService.ConsultarAsync("svc-seat");
+Check("availability service maps the plan and its occupations",
+    availability.ServicioId == "svc-seat" && availability.SalidaId == "SA-1"
+    && availability.Asientos.Select(seat => (seat.Numero, seat.Disponible)).SequenceEqual([(1, true), (2, false), (3, true)]));
+Check("availability reads occupations at the API clock", availabilityRepo.LastNowUtc == departure);
+
+var seatsController = new API_Berruti.Controllers.Operational.AsientosServicioController(availabilityService);
+Check("seat map endpoint returns 200 with the map",
+    (await seatsController.Consultar("svc-seat")).Result is Microsoft.AspNetCore.Mvc.OkObjectResult { Value: AsientosServicioDto });
+Check("seat map endpoint returns 404 for an unknown service",
+    (await seatsController.Consultar("svc-missing")).Result is Microsoft.AspNetCore.Mvc.NotFoundObjectResult);
+availabilityRepo.WithoutPlan = true;
+Check("seat map endpoint returns 409 for a service without a seat plan",
+    (await seatsController.Consultar("svc-seat")).Result is Microsoft.AspNetCore.Mvc.ConflictObjectResult { Value: "El servicio no tiene un plano de asientos." });
+Check("seat map endpoint is public like the itinerary search",
+    typeof(API_Berruti.Controllers.Operational.AsientosServicioController).GetCustomAttributes(typeof(Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute), true).Length == 1);
+
 var failed = checks.Where(check => !check.Passed).ToList();
 foreach (var check in checks)
     Console.WriteLine($"{(check.Passed ? "PASS" : "FAIL")}: {check.Name}");

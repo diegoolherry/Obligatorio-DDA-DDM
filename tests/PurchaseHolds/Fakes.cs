@@ -195,3 +195,17 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
 
     private static bool Overlap(int a, int b, int c, int d) => a < d && c < b;
 }
+
+internal sealed class FakeSeatMapRepository : IAsientosServicioRepository
+{
+    public PlanoAsientosServicio? Plan { get; set; }
+    public bool WithoutPlan { get; set; }
+    public DateTime? LastNowUtc { get; private set; }
+
+    public Task<PlanoAsientosServicio?> BuscarPlanoAsync(string servicioId, DateTime ahoraUtc, CancellationToken cancellationToken = default)
+    {
+        LastNowUtc = ahoraUtc;
+        if (WithoutPlan) throw new ServicioSinPlanoAsientosException();
+        return Task.FromResult(Plan is not null && Plan.ServicioId == servicioId ? Plan : null);
+    }
+}
