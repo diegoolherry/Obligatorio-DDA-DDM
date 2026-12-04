@@ -322,13 +322,13 @@
         "API",
         "Web"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-10-01T18:42:19.328164-03:00",
       "startedAt": "2026-12-03T20:36:55-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-04T09:38:11-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-001"
       ],
@@ -337,7 +337,7 @@
         "El vehículo asignado determina configuración y asientos de salida; salidas distintas del mismo vehículo tienen inventarios independientes.",
         "Configuración ausente o incompatible no ofrece un plano inventado; cambios de vehículo fuerzan revalidación y la política de reasignación se acuerda antes de implementarla."
       ],
-      "evidence": "Planificado, no iniciado. Enzo/Diego son responsables propuestos, sin aprobación humana. Planos académicos, no verificación de flota regular. Reasignada a Diego el 2026-11-23 por decisión de Diego; Enzo pasa a revisor.\nIniciada el 2026-12-03 en feature/fin-002-vehiculos como PR propio, antes de FIN-017 (seguimiento: odd/tasks/fin-002-vehiculos.md).\nPolítica de reasignación acordada por Diego el 2026-12-03: el cambio de vehículo se acepta solo si cada asiento vendido o retenido existe en el plano nuevo; si no, 409."
+      "evidence": "PRs #147 (API, merge 281627a) y #148 (Web, merge 3f9990b); política de reasignación acordada por Diego el 2026-12-03 (409 si un asiento vendido o retenido no existe en el plano nuevo); seguimiento en odd/tasks/fin-002-vehiculos.md.\ntests/VehicleLayouts 113/113, WebVehicles 22/22, RouteCatalog 201/201, PurchaseHolds 83/83; MySqlVehicles --run en MySQL real (carrera compra/cambio y espera de bloqueo) pasó; E2E en navegador 46→28→46 asientos; Actions validate en verde.\nRevisor: Enzo; revisión cruzada de los criterios confirmada por Diego el 2026-12-04 (no quedó registrada en GitHub)."
     },
     {
       "id": "FIN-003",
