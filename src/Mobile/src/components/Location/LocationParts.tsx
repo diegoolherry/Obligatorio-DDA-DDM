@@ -62,6 +62,19 @@ export function ServiceChooser({ services, selectedId, disabled = false, onSelec
   );
 }
 
+/** The same options in a plain group, for screens that already scroll (the ticket validation chooser). */
+export function ServiceOptions({ services, selectedId, onSelect }: {
+  services: ServicioUbicacionDto[]; selectedId: string | undefined; onSelect: (id: string) => void;
+}) {
+  return (
+    <View className={parts.section} accessibilityRole="radiogroup">
+      {services.map(item => (
+        <ServiceOption key={item.id} item={item} selected={item.id === selectedId} disabled={false} onSelect={onSelect} />
+      ))}
+    </View>
+  );
+}
+
 /** End of the list: loading or failure of the next page, with retry. */
 export function MoreServices({ more, onRetry }: { more: MoreState; onRetry: () => void }) {
   if (more.status === 'loading') {

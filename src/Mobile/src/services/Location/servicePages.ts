@@ -1,4 +1,4 @@
-import type { PaginaServiciosUbicacionDto, ServicioUbicacionDto } from '../../contracts/location';
+import type { LocationResult, PaginaServiciosUbicacionDto, ServicioUbicacionDto } from '../../contracts/location';
 
 /** Services requested per page; the API accepts 1 to 50. */
 export const servicePageSize = 20;
@@ -25,4 +25,25 @@ export function appendPage(current: ServicePages, page: PaginaServiciosUbicacion
 
 export function hasMore(pages: ServicePages): boolean {
   return pages.services.length < pages.total;
+}
+
+/** Largest page the API accepts; used when every service of the day is needed at once. */
+export const maxServicePageSize = 50;
+
+/**
+ * Reads every page of the day (for a screen that is not a FlatList, such as the ticket
+ * validation chooser) and stops at the total, at an empty page or at the first failure.
+ */
+export async function loadAllPages(
+  loadPage: (page: number, size: number) => Promise<LocationResult<PaginaServiciosUbicacionDto>>,
+): Promise<LocationResult<ServicioUbicacionDto[]>> {
+  let state: ServicePages = { services: [], total: 0, nextPage: 1 };
+  do {
+    const result = await loadPage(state.nextPage, maxServicePageSize);
+    if (!result.ok) return result;
+    const before = state.services.length;
+    state = appendPage(state, result.data);
+    if (state.services.length === before) break; // an empty or repeated page: the list ended
+  } while (hasMore(state));
+  return { ok: true, data: state.services };
 }

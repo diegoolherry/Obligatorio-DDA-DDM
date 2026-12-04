@@ -77,6 +77,22 @@ test('pages append in order without repeating a service and stop at the total', 
   assert.equal(pages.servicePageSize, 20);
 });
 
+test('loadAllPages reads every page, stops at the total, at an empty page and at a failure', async () => {
+  const second = { ...service, id: '2' };
+  const third = { ...service, id: '3' };
+  const asked = [];
+  const serve = (...replies) => async (pagina, tamano) => { asked.push([pagina, tamano]); return replies.shift(); };
+  const ok = data => ({ ok: true, data });
+  assert.deepEqual(await pages.loadAllPages(serve(ok(page([service, second], 3, 1, 50)), ok(page([third], 3, 2, 50)))),
+    { ok: true, data: [service, second, third] });
+  assert.deepEqual(asked, [[1, 50], [2, 50]]);
+  // The list shrank: an empty page ends the loop instead of asking forever.
+  assert.deepEqual(await pages.loadAllPages(serve(ok(page([service], 5, 1, 50)), ok(page([], 5, 2, 50)))), { ok: true, data: [service] });
+  const failure = { ok: false, failure: 'network', message: 'sin conexión' };
+  assert.deepEqual(await pages.loadAllPages(serve(ok(page([service], 3, 1, 50)), failure)), failure);
+  assert.deepEqual(await pages.loadAllPages(serve(ok(page([], 0, 1, 50)))), { ok: true, data: [] });
+});
+
 test('publishes the position with the exact route and body, rounded to 6 decimals', async () => {
   const { location, requests } = fixture(answer(201, publication));
   const result = await location.publishPosition('1', -34.19283456789, -57.8400004999);
