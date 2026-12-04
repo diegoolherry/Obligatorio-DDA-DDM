@@ -9,4 +9,8 @@ public class SeleccionTramoCompraDto
 
     [Required]
     public string ServicioId { get; set; } = string.Empty;
+
+    // Opcional: sin número, el asiento se asigna automáticamente.
+    [Range(1, int.MaxValue)]
+    public int? NumeroAsiento { get; set; }
 }

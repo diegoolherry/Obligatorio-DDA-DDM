@@ -45,9 +45,11 @@ public class IntentosCompraRepository : IIntentosCompraRepository
     public async Task<IniciarIntentoCompraResponseDto> CrearAsync(
         string identificadorPublico,
         ItinerarioDto itinerario,
+        SolicitudReserva? solicitud = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(itinerario);
+        var asientosElegidos = solicitud?.AsientosPorOrden ?? new Dictionary<int, int>();
         if (contexto.ChangeTracker.HasChanges())
             throw new InvalidOperationException("El contexto debe estar libre de cambios pendientes.");
         if (itinerario.Tramos.Count == 0)
@@ -112,7 +114,8 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             intento.Id = await contadores.IncrementarAsync(PrefijoIntento);
 
             var asignacionesPendientes = new List<(string SalidaId, int Asiento, int Embarque, int Desembarque)>();
-            foreach (var cotizado in itinerario.Tramos.OrderBy(tramo => tramo.Orden))
+            // Los tramos con asiento elegido se reservan primero para que la asignación automática no se lo quite.
+            foreach (var cotizado in itinerario.Tramos.OrderBy(tramo => asientosElegidos.ContainsKey(tramo.Orden) ? 0 : 1).ThenBy(tramo => tramo.Orden))
             {
                 if (!serviciosPorId.TryGetValue(cotizado.ServicioId, out var actual))
                     throw new InvalidOperationException("El servicio cotizado ya no está disponible.");
@@ -125,7 +128,8 @@ public class IntentosCompraRepository : IIntentosCompraRepository
                     if (servicio.SalidaId is null || servicio.OrdenEmbarque is null || servicio.OrdenDesembarque is null)
                         throw new AsientoNoDisponibleException("El servicio no tiene una salida y un intervalo de asiento válidos.");
                     await ValidarParadasServicioAsync(servicio, actual.OrigenId, actual.DestinoId, cancellationToken);
-                    numeroAsiento = await SeleccionarAsientoAsync(intento.Id, servicio, asignacionesPendientes, ahoraUtc, cancellationToken);
+                    numeroAsiento = await SeleccionarAsientoAsync(
+                        intento.Id, servicio, asignacionesPendientes, ahoraUtc, asientosElegidos.TryGetValue(cotizado.Orden, out var elegido) ? elegido : null, cancellationToken);
                     asignacionesPendientes.Add((servicio.SalidaId, numeroAsiento.Value, servicio.OrdenEmbarque.Value, servicio.OrdenDesembarque.Value));
                 }
 
@@ -287,6 +291,7 @@ public class IntentosCompraRepository : IIntentosCompraRepository
         Servicio servicio,
         IReadOnlyCollection<(string SalidaId, int Asiento, int Embarque, int Desembarque)> asignacionesPendientes,
         DateTime ahoraUtc,
+        int? asientoElegido,
         CancellationToken cancellationToken)
     {
         var salidaId = servicio.SalidaId!;
@@ -320,16 +325,20 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             .Select(tramo => tramo.NumeroAsiento!.Value)
             .ToListAsync(cancellationToken);
 
-        foreach (var asiento in inventario)
+        // Regla única de superposición: la misma que usa la consulta de asientos del servicio.
+        var ocupaciones = activos.Select(hold => new OcupacionAsiento(salidaId, hold.NumeroAsiento, hold.OrdenEmbarque, hold.OrdenDesembarque))
+            .Concat(asientosConfirmados.Select(numero => new OcupacionAsiento(salidaId, numero, embarque, desembarque)))
+            .Concat(asignacionesPendientes.Select(hold => new OcupacionAsiento(hold.SalidaId, hold.Asiento, hold.Embarque, hold.Desembarque)));
+        var ocupados = DisponibilidadAsientos.Ocupados(salidaId, ocupaciones, embarque, desembarque);
+
+        if (asientoElegido is { } elegido)
         {
-            var conflictoPersistido = activos.Any(hold => hold.NumeroAsiento == asiento &&
-                IntervalsOverlap(embarque, desembarque, hold.OrdenEmbarque, hold.OrdenDesembarque));
-            var conflictoConfirmado = asientosConfirmados.Contains(asiento);
-            var conflictoPendiente = asignacionesPendientes.Any(hold => hold.SalidaId == salidaId && hold.Asiento == asiento &&
-                IntervalsOverlap(embarque, desembarque, hold.Embarque, hold.Desembarque));
-            if (!conflictoPersistido && !conflictoConfirmado && !conflictoPendiente) return asiento;
+            if (!inventario.Contains(elegido) || ocupados.Contains(elegido))
+                throw new AsientoSolicitadoNoDisponibleException(elegido);
+            return elegido;
         }
-        throw new AsientoNoDisponibleException("No hay un asiento disponible para el intervalo solicitado.");
+        var libre = inventario.Where(asiento => !ocupados.Contains(asiento)).Select(asiento => (int?)asiento).FirstOrDefault();
+        return libre ?? throw new AsientoNoDisponibleException("No hay un asiento disponible para el intervalo solicitado.");
     }
 
     private static void ValidarServicioCotizado(TramoItinerarioDto cotizado, ServicioCompra actual)

@@ -39,6 +39,10 @@ public class IntentosCompraController : ControllerBase
         {
             return NotFound();
         }
+        catch (AsientoSolicitadoNoDisponibleException exception)
+        {
+            return Conflict(exception.Message);
+        }
         catch (AsientoNoDisponibleException)
         {
             return Conflict("No se pudo reservar un asiento para el itinerario solicitado.");
