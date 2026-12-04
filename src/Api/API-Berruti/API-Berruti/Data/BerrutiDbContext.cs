@@ -178,6 +178,7 @@ public class BerrutiDbContext : DbContext
         tarifa.Property(t => t.Importe).HasColumnName("importe").HasPrecision(18, 2).IsRequired();
         tarifa.Property(t => t.VigenteDesde).HasColumnName("vigente_desde").HasColumnType("date").IsRequired();
         tarifa.Property(t => t.VigenteHasta).HasColumnName("vigente_hasta").HasColumnType("date").IsRequired();
+        tarifa.Property(t => t.Estimada).HasColumnName("estimada").IsRequired();
         tarifa.HasOne<Tramo>().WithMany().HasForeignKey(t => t.TramoId).OnDelete(DeleteBehavior.Restrict);
 
         // MVP-009: el celular del cobrador asignado publica posiciones del servicio. Borrar un servicio
@@ -376,6 +377,7 @@ public class BerrutiDbContext : DbContext
         hora.Property(h => h.SalidaId).HasColumnName("salida_id").HasMaxLength(36);
         hora.Property(h => h.Orden).HasColumnName("orden");
         hora.Property(h => h.Hora).HasColumnName("hora").HasColumnType("time(0)").IsRequired();
+        hora.Property(h => h.Estimada).HasColumnName("estimada").IsRequired();
         hora.HasOne<SalidaCatalogo>().WithMany().HasForeignKey(h => h.SalidaId).OnDelete(DeleteBehavior.Cascade);
 
         var feriado = modelo.Entity<Feriado>();

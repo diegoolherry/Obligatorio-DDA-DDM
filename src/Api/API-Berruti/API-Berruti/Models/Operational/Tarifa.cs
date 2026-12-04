@@ -7,4 +7,6 @@ public class Tarifa
     public decimal Importe { get; set; }
     public DateTime VigenteDesde { get; set; }
     public DateTime VigenteHasta { get; set; }
+    // FIN-017 S5: true si el importe lo calculó el equipo en proporción al tiempo de viaje (no es un precio publicado).
+    public bool Estimada { get; set; }
 }
