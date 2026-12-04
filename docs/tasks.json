@@ -1611,7 +1611,7 @@
       "startedAt": "2026-12-04T17:27:33-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) Inicio excepcional autorizado por Enzo sobre U1 local con revisión nativa aprobada; dependencia MVP-007-01 sigue in_progress/sin PR; rama feature/mvp-007-02-asignacion-roles, base 945c2e1; sin commit/PR/push. Enzo autorizó size:exception únicamente para este corte de 2.466 líneas: 2.106 generadas automáticamente por EF y 360 manuales.\n(2) AdministrativeRoles 9/9 y AdministrativeDirectory 9/9; Web build 0 errores/advertencias; migración y SQL EF generados sin aplicar. NU1900 por feed inaccesible.\n(3) MVP-006 sigue in_progress y la prueba manual de Diego permanece pendiente. Revisor Diego pendiente.",
+      "evidence": "(1) Inicio excepcional autorizado por Enzo sobre U1 local con revisión nativa aprobada; dependencia MVP-007-01 sigue in_progress/sin PR; rama feature/mvp-007-02-asignacion-roles, base 945c2e1; commit local 22b7d90; sin PR/push. Enzo autorizó size:exception únicamente para este corte de 2.466 líneas: 2.106 generadas automáticamente por EF y 360 manuales.\n(2) AdministrativeRoles 9/9 y AdministrativeDirectory 9/9; Web build 0 errores/advertencias; migración y SQL EF generados sin aplicar. NU1900 por feed inaccesible.\n(3) MVP-006 sigue in_progress y la prueba manual de Diego permanece pendiente. Revisor Diego pendiente.",
       "dependencies": [
         "MVP-007-01",
         "MVP-001"
