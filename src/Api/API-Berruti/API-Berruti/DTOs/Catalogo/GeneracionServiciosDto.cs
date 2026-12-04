@@ -24,4 +24,9 @@ public class ResultadoGeneracionDto
     public int TramosCreados { get; set; }
     public int SalidasCreadas { get; set; }
     public int SalidasExistentes { get; set; }
+    // FIN-017 S5: tarifas estimadas creadas, y tramos que conservaron una tarifa no estimada (no se les crea otra).
+    public int TarifasCreadas { get; set; }
+    public int TarifasConservadas { get; set; }
+    // FIN-017 S6: claves de las rutas activas con alguna salida sin hora en todas sus paradas; no generan pares sin hora.
+    public List<string> RutasSinHorasCompletas { get; set; } = [];
 }

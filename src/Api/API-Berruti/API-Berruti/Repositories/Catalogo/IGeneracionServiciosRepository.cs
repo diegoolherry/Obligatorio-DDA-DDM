@@ -31,12 +31,14 @@ public interface IGeneracionServiciosRepository
 {
     Task<List<Tramo>> ListarTramosAsync();
     Task<List<Vehiculo>> ListarVehiculosAsync();
+    // Todas las tarifas (estimadas o no): la generación solo agrega las estimadas que faltan.
+    Task<List<Tarifa>> ListarTarifasAsync();
     // Salidas fechadas creadas desde el catálogo (SalidaCatalogoId no nulo) con fecha en [desde, hasta].
     Task<List<Salida>> ListarSalidasGeneradasAsync(DateOnly desde, DateOnly hasta);
     // Servicios generados desde el catálogo con salida en [desde, hasta).
     Task<List<Servicio>> ListarGeneradosAsync(DateTime desde, DateTime hasta);
     // Guarda todo en una transacción: reserva con una sola actualización del contador los SA- de todas las salidas
-    // nuevas, y agrega tramos, salidas (con paradas, asientos y servicios) y los servicios de salidas ya existentes.
+    // nuevas, y agrega tramos, tarifas estimadas, salidas (con paradas, asientos y servicios) y los servicios de salidas ya existentes.
     // Lanza GeneracionConcurrenteException si choca con un índice único y ContadorSalidasException si el contador no alcanza.
-    Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes);
+    Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes);
 }

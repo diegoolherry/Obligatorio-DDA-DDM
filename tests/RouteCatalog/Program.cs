@@ -23,6 +23,7 @@ try
     await GenerationChecks.RunAsync(json, Check);
     await AdversarialChecks.RunAsync(json, Check);
     await DepartureGenerationChecks.RunAsync(json, Check);
+    await EstimationChecks.RunAsync(json, Check);
     await InactiveCatalogChecks.RunAsync(json, Check);
     await CatalogAdministrationChecks.RunAsync(json, Check);
     await CalendarAdministrationChecks.RunAsync(json, Check);
@@ -53,6 +54,7 @@ internal sealed class MemoryGeneracionRepository : IGeneracionServiciosRepositor
 {
     public List<Tramo> Tramos { get; } = [];
     public List<Servicio> Servicios { get; } = [];
+    public List<Tarifa> Tarifas { get; } = [];
     public List<Salida> Salidas { get; } = [];
     public List<ParadaSalida> Paradas { get; } = [];
     public List<AsientoSalida> Asientos { get; } = [];
@@ -64,17 +66,19 @@ internal sealed class MemoryGeneracionRepository : IGeneracionServiciosRepositor
 
     public Task<List<Tramo>> ListarTramosAsync() => Task.FromResult(Tramos.ToList());
     public Task<List<Vehiculo>> ListarVehiculosAsync() => Task.FromResult(Vehiculo.Academicos.ToList());
+    public Task<List<Tarifa>> ListarTarifasAsync() => Task.FromResult(Tarifas.ToList());
     public Task<List<Salida>> ListarSalidasGeneradasAsync(DateOnly desde, DateOnly hasta) =>
         Task.FromResult(Salidas.Where(s => s.SalidaCatalogoId != null && s.Fecha >= desde && s.Fecha <= hasta).ToList());
     public Task<List<Servicio>> ListarGeneradosAsync(DateTime desde, DateTime hasta) =>
         Task.FromResult(Servicios.Where(s => s.SalidaCatalogoId != null && s.Salida >= desde && s.Salida < hasta).ToList());
-    public Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes)
+    public Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes)
     {
         if (FailWithConflict) throw new GeneracionConcurrenteException(new InvalidOperationException("duplicate"));
         var ids = IdsSalida.Reservar(UltimoSalida, salidasNuevas.Count);
         Saves++;
         if (salidasNuevas.Count > 0) { UltimoSalida += salidasNuevas.Count; ActualizacionesContador++; }
         Tramos.AddRange(tramosNuevos);
+        Tarifas.AddRange(tarifasNuevas);
         for (var i = 0; i < salidasNuevas.Count; i++)
         {
             salidasNuevas[i].AsignarId(ids[i]);
@@ -212,7 +216,9 @@ internal static class CalendarChecks
         check(rutas["COL-NP-P"].Paradas.Single(p => p.Nombre == "Polancos").Orden == 4 && rutas["NP-COL-P"].Paradas.Single(p => p.Nombre == "Polancos").Orden == 2,
             "each direction has its own order for the same stop");
         var polancos = rutas["NP-COL-P"].Salidas.First();
-        check(polancos.Horas.Select(h => h.Orden).SequenceEqual([1, 3, 4, 5]), "stops without a published time have no time");
+        // FIN-017 S6: Polancos no tiene hora publicada; recibe una estimada y marcada, y las publicadas siguen sin marca.
+        check(polancos.Horas.Select(h => h.Orden).SequenceEqual([1, 2, 3, 4, 5]) && polancos.Horas.Select(h => h.Estimada).SequenceEqual([false, true, false, false, false]),
+            "a stop without a published time gets an estimated, flagged time");
         check(!polancos.Horas[0].Aproximada && polancos.Horas.Skip(1).All(h => h.Aproximada), "only the departure is exact; later times are approximate");
         check(catalogo.Feriados.Count == 5 && catalogo.Excepciones.Count == 4, "catalog exposes holidays and exceptions");
 
@@ -251,9 +257,10 @@ internal static class GenerationChecks
         var tramo = repo.Tramos.Single(t => t.OrigenId == paradas["Nueva Palmira"] && t.DestinoId == paradas["Colonia"]);
         check(repo.Servicios.Any(s => s.TramoId == tramo.Id && s.Salida == new DateTime(2026, 11, 9, 5, 20, 0) && s.Llegada == new DateTime(2026, 11, 9, 7, 5, 0)),
             "Palmira→Colonia 05:20 arrives 07:05");
-        check(repo.Servicios.Where(s => s.Salida == new DateTime(2026, 11, 9, 5, 20, 0) && repo.Tramos.Single(t => t.Id == s.TramoId).OrigenId == paradas["Nueva Palmira"]).Count() == 3,
+        var claveCat = sembrado.Salidas.ToDictionary(s => s.Id, s => sembrado.Rutas.Single(r => r.Id == s.RutaId).Clave);
+        check(repo.Servicios.Where(s => claveCat[s.SalidaCatalogoId!] == "NP-COL" && s.Salida == new DateTime(2026, 11, 9, 5, 20, 0) && repo.Tramos.Single(t => t.Id == s.TramoId).OrigenId == paradas["Nueva Palmira"]).Count() == 3,
             "a four-stop trip yields three services from its origin");
-        check(!repo.Tramos.Any(t => t.OrigenId == paradas["Polancos"] || t.DestinoId == paradas["Polancos"]), "stops without time generate no services");
+        check(repo.Tramos.Any(t => t.OrigenId == paradas["Polancos"]) && repo.Tramos.Any(t => t.DestinoId == paradas["Polancos"]), "Polancos (estimated time) now generates services");
         check(!repo.Tramos.Any(t => t.OrigenId == paradas["Ombúes"] || t.OrigenId == paradas["Agraciada"]), "blocks without arrival times generate no services");
         check(repo.Tramos.GroupBy(t => (t.OrigenId, t.DestinoId)).All(g => g.Count() == 1), "each origin/destination pair gets one tramo");
 

@@ -68,8 +68,8 @@ internal static class DepartureGenerationChecks
         check(repo.Servicios.All(s => s.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica
             && s.Capacidad == Vehiculo.Academicos.Single(v => v.Id == porId[s.SalidaId!].VehiculoId).CantidadAsientos), "pair-services assign seats and take the vehicle's capacity");
         var deLaPolancos = repo.Servicios.Where(s => s.SalidaId == polancos.Id).ToList();
-        check(deLaPolancos.Count > 0 && deLaPolancos.All(s => s.OrdenEmbarque != ordenPolancos && s.OrdenDesembarque != ordenPolancos),
-            "Polancos (no time) is not a pair-service boundary");
+        check(deLaPolancos.Count == 10 && deLaPolancos.Any(s => s.OrdenEmbarque == ordenPolancos) && deLaPolancos.Any(s => s.OrdenDesembarque == ordenPolancos),
+            "Polancos (estimated time) is a boundary of pair-services of its own Salida (5 stops → 10 pairs)");
         check(repo.Servicios.GroupBy(s => (s.SalidaCatalogoId, s.TramoId, s.Salida)).All(g => g.Count() == 1), "no duplicated pair-service");
 
         // Rango hasta el 31/12/2026 y rechazo más allá del calendario.

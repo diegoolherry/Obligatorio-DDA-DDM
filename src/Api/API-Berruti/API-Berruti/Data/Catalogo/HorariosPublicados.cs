@@ -145,6 +145,10 @@ public static class HorariosPublicados
                 }
             }
         }
+        // FIN-017 S6: completa las horas que el horario no informa; la transcripción no cambia, la estimación se calcula acá y se marca.
+        var estimacion = EstimadorHoras.Estimar(resultado.Rutas, resultado.ParadasRuta, resultado.Salidas, resultado.Horas);
+        resultado.Horas.AddRange(estimacion.Horas);
+        resultado.RutasSinReferencia.AddRange(estimacion.RutasSinReferencia);
         resultado.Feriados.AddRange((archivo.Feriados ?? []).Select(f => new Feriado { Fecha = Fecha(f.Fecha), Nombre = f.Nombre }));
         resultado.Excepciones.AddRange((archivo.Excepciones ?? []).Select(e => new ExcepcionCalendario
         {
@@ -200,6 +204,9 @@ public class CatalogoSembrado
     public List<ParadaRuta> ParadasRuta { get; } = [];
     public List<SalidaCatalogo> Salidas { get; } = [];
     public List<HoraSalida> Horas { get; } = [];
+    // Claves de las rutas con horas sin publicar que no se pudieron estimar por falta de referencia (FIN-017 S6).
+    // Se calculan con EstimadorHoras al construir; las horas estimadas se agregan a Horas con Estimada = true.
+    public List<string> RutasSinReferencia { get; } = [];
     public List<Feriado> Feriados { get; } = [];
     public List<ExcepcionCalendario> Excepciones { get; } = [];
 }

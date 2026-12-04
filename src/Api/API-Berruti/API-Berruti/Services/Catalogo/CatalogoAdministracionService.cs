@@ -176,7 +176,7 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
         var datos = await lectura.ObtenerAsync();
         var actual = SalidaActiva(datos, id);
         var baja = new SalidaCatalogo { Id = actual.Id, RutaId = actual.RutaId, Dias = actual.Dias, Codigos = actual.Codigos, Nota = actual.Nota, Activo = false };
-        await escritura.ActualizarSalidaAsync(baja, datos.Horas.Where(h => h.SalidaId == id).Select(h => new HoraSalida { SalidaId = id, Orden = h.Orden, Hora = h.Hora }).ToList());
+        await escritura.ActualizarSalidaAsync(baja, datos.Horas.Where(h => h.SalidaId == id).Select(h => new HoraSalida { SalidaId = id, Orden = h.Orden, Hora = h.Hora, Estimada = h.Estimada }).ToList());
     }
 
     private static BloqueHorario ValidarBloque(DatosCatalogo datos, BloqueHorario bloque, BloqueEscrituraDto dto)
@@ -237,7 +237,7 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
         if (ordenadas[0].Orden != 1) throw new ArgumentException("La primera parada de la ruta debe tener hora de salida.");
         for (var i = 1; i < ordenadas.Count; i++)
             if (ordenadas[i].Hora <= ordenadas[i - 1].Hora) throw new ArgumentException("Las horas deben ser crecientes a lo largo de la ruta.");
-        return (salida, ordenadas.Select(h => new HoraSalida { SalidaId = salida.Id, Orden = h.Orden, Hora = h.Hora!.Value.ToTimeSpan() }).ToList());
+        return (salida, ordenadas.Select(h => new HoraSalida { SalidaId = salida.Id, Orden = h.Orden, Hora = h.Hora!.Value.ToTimeSpan(), Estimada = h.Estimada }).ToList());
     }
 
     private async Task<RutaAdministracionDto> RutaGuardadaAsync(string id)
@@ -304,6 +304,6 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
     private static SalidaAdministracionDto Salida(SalidaCatalogo s, IEnumerable<HoraSalida> horas, int servicios) => new()
     {
         Id = s.Id, RutaId = s.RutaId, Dias = s.Dias, Codigos = s.Codigos, Nota = s.Nota, ServiciosGenerados = servicios,
-        Horas = horas.OrderBy(h => h.Orden).Select(h => new HoraEscrituraDto { Orden = h.Orden, Hora = TimeOnly.FromTimeSpan(h.Hora) }).ToList()
+        Horas = horas.OrderBy(h => h.Orden).Select(h => new HoraEscrituraDto { Orden = h.Orden, Hora = TimeOnly.FromTimeSpan(h.Hora), Estimada = h.Estimada }).ToList()
     };
 }
