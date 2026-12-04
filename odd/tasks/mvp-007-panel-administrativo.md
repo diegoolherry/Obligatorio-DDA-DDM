@@ -47,4 +47,5 @@ U1 is implemented as a read-only API/Blazor directory; the MVP-007 parent and ch
 - Scope limits: `NU1900` vulnerability-feed lookup was unavailable. The synthetic authorization-policy middleware covers 401/403/200, not real JWT/controller HTTP. Real MySQL, manual browser checks, and Diego's review remain pending. No task is marked done.
 
 Evidence: local implementation commit `ca408b3`; parent spot-check 9/9 and whitespace check passed. Complete slice: 376 added/deleted lines before this evidence update.
-Next: native assessment/review, manual browser and MySQL verification, and Diego cross-review. No push, PR, merge, or review receipt exists. U2 depends on delivery of U1.
+Assessment: native mode on; committed slice assessed medium / under_budget (377 lines); no native review started or approval claimed.
+Next: manual browser/MySQL verification and Diego cross-review. No push, PR, merge, or receipt exists. U2 depends on U1 delivery; U3 can proceed independently.
