@@ -21,7 +21,7 @@ else
 {
     <section aria-labelledby="titulo-servicios" class="mb-section">
         <div class="row-actions">
-            <h2 id="titulo-servicios">Servicios de hoy</h2>
+            <h2 id="titulo-servicios">Servicios</h2>
             <button type="button" class="btn btn-secondary" disabled="@Ocupado" @onclick="() => CargarServiciosAsync()">Actualizar</button>
         </div>
         @if (_aviso != null) { <Alerta Tipo="TipoAviso.Advertencia">@_aviso</Alerta> }
@@ -38,7 +38,7 @@ else
         }
         else if (Servicios.Count == 0)
         {
-            <Alerta>No hay servicios hoy.</Alerta>
+            <Alerta>No hay servicios disponibles.</Alerta>
         }
         else
         {

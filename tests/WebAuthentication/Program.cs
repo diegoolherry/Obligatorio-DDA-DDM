@@ -539,7 +539,7 @@ Check(adminPageDay.Contains("<label for=\"servicios-fecha\">Fecha</label>") && a
 string locationPagePager = WebSource("Components/Pages/Pasajero/UbicacionServicio.razor");
 Check(locationPagePager.Contains("Cliente.ListarServiciosAsync(_pagina, TamanoPagina)") && locationPagePager.Contains(">Anterior</button>")
     && locationPagePager.Contains(">Siguiente</button>") && locationPagePager.Contains("disabled=\"@(Ocupado || !HayAnterior)\"")
-    && locationPagePager.Contains("disabled=\"@(Ocupado || !HaySiguiente)\"") && locationPagePager.Contains("No hay servicios hoy."),
+    && locationPagePager.Contains("disabled=\"@(Ocupado || !HaySiguiente)\"") && locationPagePager.Contains("No hay servicios disponibles."),
     "passenger location page pages today's services with Anterior/Siguiente (source check)");
 // FIN-008-03: MotivoApi es opt-in; Mensaje y Contenido de los llamadores existentes no cambian.
 {
