@@ -9,4 +9,3 @@ INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
 VALUES ('20261204164351_SalidasGeneradas', '10.0.11');
 
 COMMIT;
-
