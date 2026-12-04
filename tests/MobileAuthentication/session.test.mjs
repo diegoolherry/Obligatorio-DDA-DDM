@@ -322,6 +322,20 @@ test('authorizedRequest: Bearer attached internally, exact request, token never 
   }
 });
 
+test('authorizedRequest encodes an integer query itself; the path still cannot carry one', async () => {
+  const { service, calls } = fixture([reply(200, success), reply(200, { items: [] })]);
+  await service.login(request);
+  const read = await service.authorizedRequest({ method: 'GET', path: '/api/ubicacion/servicios', query: { pagina: 2, tamano: 20 } });
+  assert.deepEqual(read, { outcome: 'response', status: 200, body: { items: [] } });
+  assert.equal(calls[1][0], 'https://api.example.invalid/api/ubicacion/servicios?pagina=2&tamano=20');
+  const rejected = [{ pagina: 1.5 }, { pagina: -1 }, { pagina: Number.NaN }, { pagina: '1' }, { 'a&b': 1 }, { 'x=y': 1 }, { '': 1 }];
+  for (const query of rejected) {
+    assert.deepEqual(await service.authorizedRequest({ method: 'GET', path: '/api/ubicacion/servicios', query }), { outcome: 'invalidRequest' }, JSON.stringify(query));
+  }
+  assert.deepEqual(await service.authorizedRequest({ method: 'GET', path: '/api/x?y=1', query: { pagina: 1 } }), { outcome: 'invalidRequest' });
+  assert.equal(calls.length, 2);
+});
+
 test('authorizedRequest without session, with bad path or configuration never reaches transport', async () => {
   const anonymous = fixture([]);
   assert.deepEqual(await anonymous.service.authorizedRequest({ method: 'GET', path: '/api/ubicacion/servicios' }), { outcome: 'unauthenticated' });

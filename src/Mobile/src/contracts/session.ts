@@ -18,6 +18,8 @@ export interface AuthorizedRequest {
   method: 'GET' | 'POST';
   /** Path below the API origin, for example /api/ubicacion/servicios. */
   path: string;
+  /** Optional query of non-negative integers (e.g. pagina, tamano); the session encodes it, the path never carries one. */
+  query?: Record<string, number>;
   body?: unknown;
 }
 
