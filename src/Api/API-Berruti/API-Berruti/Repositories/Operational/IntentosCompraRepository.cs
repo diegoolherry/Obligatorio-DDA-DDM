@@ -222,11 +222,13 @@ public class IntentosCompraRepository : IIntentosCompraRepository
     private async Task<IniciarIntentoCompraResponseDto> LeerRespuestaAsync(IntentoCompra intento, CancellationToken cancellationToken)
     {
         var selecciones = await LeerSeleccionesAsync(intento.Id, cancellationToken);
+        var itinerario = ReconstruirItinerario(selecciones);
+        await MarcarEstimacionesAsync(itinerario, selecciones, cancellationToken);
         return new IniciarIntentoCompraResponseDto
         {
             IntentoId = intento.Id,
             HoldVenceEn = intento.HoldVenceUtc,
-            Itinerario = ReconstruirItinerario(selecciones)
+            Itinerario = itinerario
         };
     }
 
@@ -250,11 +252,13 @@ public class IntentosCompraRepository : IIntentosCompraRepository
         var selecciones = await LeerSeleccionesAsync(existente.Id, cancellationToken);
         if (!MismaSeleccion(selecciones, itinerario, asientosElegidos))
             throw new ClaveCreacionReutilizadaException();
+        var guardado = ReconstruirItinerario(selecciones);
+        await MarcarEstimacionesAsync(guardado, selecciones, cancellationToken);
         return new CreacionIntento(new IniciarIntentoCompraResponseDto
         {
             IntentoId = existente.Id,
             HoldVenceEn = existente.HoldVenceUtc,
-            Itinerario = ReconstruirItinerario(selecciones)
+            Itinerario = guardado
         }, Reutilizado: true);
     }
 
@@ -272,6 +276,19 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             if (asientosElegidos.TryGetValue(pedidos[indice].Orden, out var elegido) && guardados[indice].NumeroAsiento != elegido) return false;
         }
         return true;
+    }
+
+    // FIN-017: el intento no guarda si el precio o las horas son estimados; se derivan de la tarifa y la HoraSalida actuales.
+    private async Task MarcarEstimacionesAsync(ItinerarioDto itinerario, IReadOnlyList<TramoIntentoCompra> selecciones, CancellationToken cancellationToken)
+    {
+        var servicioIds = selecciones.Select(t => t.ServicioId).Distinct().ToList();
+        var servicios = await contexto.Servicios.AsNoTracking().Where(s => servicioIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, cancellationToken);
+        var catalogoIds = servicios.Values.Select(s => s.SalidaCatalogoId).OfType<string>().Distinct().ToList();
+        var horas = await contexto.HorasSalida.AsNoTracking().Where(h => h.Estimada && catalogoIds.Contains(h.SalidaId))
+            .Select(h => new { h.SalidaId, h.Orden }).ToListAsync(cancellationToken);
+        var tramoIds = selecciones.Select(t => t.TramoId).Distinct().ToList();
+        var tarifas = await contexto.Tarifas.AsNoTracking().Where(t => t.Estimada && tramoIds.Contains(t.TramoId)).ToListAsync(cancellationToken);
+        MarcasEstimacion.Aplicar(itinerario, servicios, horas.Select(h => (h.SalidaId, h.Orden)).ToHashSet(), tarifas);
     }
 
     private async Task<string> BuscarPasajeroActivoAsync(string identificadorPublico, CancellationToken cancellationToken)

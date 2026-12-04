@@ -23,6 +23,7 @@ internal static class ItinerarySearchChecks
         await CheckTariffsAsync(check);
         await CheckEstimatedFlagsAsync(check);
         await CheckAdminTariffEstimateAsync(check);
+        await CheckStoredAttemptMarksAsync(check);
         await CheckAllCombinationsOrderedAsync(check);
         await CheckValidationAsync(check);
         await CheckControllerAsync(check);
@@ -232,6 +233,37 @@ internal static class ItinerarySearchChecks
         check(!updated.Estimada && !repository.Items[0].Estimada, "editing an estimated tarifa from the admin stores it as not estimated, even with the same amount");
         var created = await service.CrearAsync(new TarifaDto { TramoId = "tramo-1", Importe = 90m, VigenteDesde = new DateTime(2027, 1, 1), VigenteHasta = new DateTime(2027, 12, 31), Estimada = true });
         check(!created.Estimada && !repository.Items[1].Estimada, "a tarifa created from the admin is stored as not estimated");
+    }
+
+    // El intento guardado (tramo_intento_compra) no persiste las marcas: se derivan al reconstruir el itinerario.
+    private static async Task CheckStoredAttemptMarksAsync(Action<bool, string> check)
+    {
+        var (repository, scenario) = Demo();
+        repository.Services[0].SalidaCatalogoId = "sc-a"; repository.Services[0].OrdenEmbarque = 1; repository.Services[0].OrdenDesembarque = 2;
+        repository.Services[1].SalidaCatalogoId = "sc-b"; repository.Services[1].OrdenEmbarque = 1; repository.Services[1].OrdenDesembarque = 2;
+        repository.Tariffs[0].Estimada = true;
+        var stored = (await Search(repository, scenario)).Single();
+        var rebuilt = new ItinerarioDto
+        {
+            Salida = stored.Salida, Llegada = stored.Llegada, PrecioTotal = stored.PrecioTotal,
+            Tramos = stored.Tramos.Select(t => new TramoItinerarioDto
+            {
+                Orden = t.Orden, ServicioId = t.ServicioId, TramoId = t.TramoId, Origen = t.Origen, Destino = t.Destino,
+                Salida = t.Salida, Llegada = t.Llegada, Importe = t.Importe, PoliticaAsiento = t.PoliticaAsiento
+            }).ToList()
+        };
+        MarcasEstimacion.Aplicar(rebuilt, repository.Services.ToDictionary(s => s.Id),
+            new HashSet<(string SalidaId, int Orden)> { ("sc-a", 2), ("sc-b", 1) }, repository.Tariffs.Where(t => t.Estimada));
+        check(rebuilt.Tramos[0].PrecioEstimado && rebuilt.Tramos[0].LlegadaEstimada && !rebuilt.Tramos[0].SalidaEstimada &&
+            !rebuilt.Tramos[1].PrecioEstimado && rebuilt.Tramos[1].SalidaEstimada && !rebuilt.Tramos[1].LlegadaEstimada &&
+            rebuilt.PrecioEstimado && !rebuilt.SalidaEstimada && !rebuilt.LlegadaEstimada,
+            "a stored attempt gets the same estimate flags as the search once derived from tarifa and HoraSalida");
+        var changed = rebuilt.Tramos[0].Importe + 1;
+        rebuilt.Tramos[0].Importe = changed;
+        MarcasEstimacion.Aplicar(rebuilt, repository.Services.ToDictionary(s => s.Id),
+            new HashSet<(string SalidaId, int Orden)>(), repository.Tariffs.Where(t => t.Estimada));
+        check(!rebuilt.Tramos[0].PrecioEstimado && !rebuilt.PrecioEstimado && !rebuilt.Tramos[1].SalidaEstimada,
+            "a stored amount that no longer equals the estimated tarifa is not labelled estimated, and flags are recomputed from scratch");
     }
 
     private static async Task CheckValidationAsync(Action<bool, string> check)

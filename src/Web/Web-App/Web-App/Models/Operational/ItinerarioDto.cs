@@ -6,6 +6,10 @@ public class ItinerarioDto
     public DateTime Salida { get; set; }
     public DateTime Llegada { get; set; }
     public decimal PrecioTotal { get; set; }
+    // FIN-017: marcas de estimación; la UI las rotula con texto («Precio estimado», «Hora estimada»).
+    public bool PrecioEstimado { get; set; }
+    public bool SalidaEstimada { get; set; }
+    public bool LlegadaEstimada { get; set; }
     public TransbordoDto? Transbordo { get; set; }
     public List<TramoItinerarioDto> Tramos { get; set; } = [];
 }
@@ -20,6 +24,9 @@ public class TramoItinerarioDto
     public DateTime Salida { get; set; }
     public DateTime Llegada { get; set; }
     public decimal Importe { get; set; }
+    public bool PrecioEstimado { get; set; }
+    public bool SalidaEstimada { get; set; }
+    public bool LlegadaEstimada { get; set; }
     public PoliticaAsiento PoliticaAsiento { get; set; }
 }
 
