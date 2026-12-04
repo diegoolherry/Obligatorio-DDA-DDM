@@ -103,7 +103,7 @@
       "assignee": "Enzo",
       "reviewer": "Diego",
       "createdAt": "2026-09-21T17:45:04-03:00",
-      "startedAt":  "2026-11-16T21:48:18-03:00",
+      "startedAt": "2026-11-16T21:48:18-03:00",
       "completedAt": "2026-11-20T00:04:43-03:00",
       "completedBy": "Enzo",
       "dependencies": [
@@ -347,13 +347,13 @@
       "area": [
         "API"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-10-01T18:42:19.328164-03:00",
       "startedAt": "2026-12-04T09:29:26-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-04T11:07:08-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-002",
         "MVP-004"
@@ -364,7 +364,7 @@
         "Pruebas concurrentes impiden doble venta superpuesta; solicitudes repetidas o respuesta perdida no duplican compra ni tickets y confirmación revalida configuración e inventario.",
         "Solo aprobación TEST verificada por API permite emisión según política acordada; no hay cobros reales, credenciales de producción ni almacenamiento de tarjetas/CVV."
       ],
-      "evidence": "(1) Planificado, no iniciado; Diego/Enzo son responsables propuestos, sin aprobación humana de asignación. El primer criterio se traza al acuerdo conceptual de docs/explanation/data-model.md §2: hold de 15 minutos configurables desde creación en API (decisión de Diego y Enzo, confirmada en la revisión cruzada del 2026-11-19), sin reinicio; rechazo definitivo reintenta con tiempo restante; pendiente/desconocido bloquea otro pago hasta resolución autoritativa aun vencido el hold; aprobación posterior al vencimiento no confirma ni emite y sigue devolución.\n(2) Sin pruebas: atomicidad e idempotencia son aceptación de diseño, no implementación comprobada. Puerta técnica abierta: persistencia, checkout/verificación/mapeo, concurrencia e idempotencia, liberación y comparación temporal autoritativa; soporte de devolución TEST no verificado.\n(3) Pendiente: esta evidencia conceptual no completa los criterios restantes de FIN-003.\nIniciada el 2026-12-04 en feature/fin-003-disponibilidad (seguimiento: odd/tasks/fin-003-disponibilidad.md) con FIN-002 en in_progress: API mergeada en PR #147 y Web en PR #148 abierto.\nPRs encadenados #150 (feature/fin-003-01-api, API y migración) y #151 (feature/fin-003-02-mysql, suite MySQL); MySqlPurchase --run 446 PASS/0 FAIL y recorrido HTTP en odd/tasks/fin-003-disponibilidad.md (L10-L11). Revisión cruzada de Enzo pendiente."
+      "evidence": "PRs encadenados #150 (API y migración IntentoClaveCreacion, merge 3f2ce38) y #151 (suite MySQL, merge be27140); política de hold y pago de MVP-004 sin cambios (acordada por Diego y Enzo el 2026-11-19); elección de asiento y clave de creación decididas por Diego el 2026-12-04; seguimiento en odd/tasks/fin-003-disponibilidad.md.\nPurchaseHolds 142/142, PaymentContracts 378/0, PurchaseHoldSchema 22/22; MySqlPurchase --run en MySQL real 446 PASS/0 FAIL (carreras de asiento superpuesto y adyacente, clave repetida en paralelo, plano de asientos); recorrido HTTP 201/200/409/400 (L11); verificación independiente con 3 defectos corregidos; Actions validate en verde.\nRevisor: Enzo; revisión cruzada de los criterios confirmada por Diego el 2026-12-04."
     },
     {
       "id": "FIN-004",
