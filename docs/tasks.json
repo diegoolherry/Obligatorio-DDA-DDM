@@ -1528,7 +1528,7 @@
       "startedAt": "2026-12-04T16:36:14-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) Excepción de inicio autorizada por Enzo sobre main integrado MVP-006 (4f73de9); rama feature/mvp-007-05-consulta-validaciones, base 5778b2d; sin commit/PR/push.\n(2) AdministrativeValidations 7/7 PASS; Web build 0 advertencias, 0 errores; NU1900 por feed de vulnerabilidades inaccesible.\n(3) MVP-006 continúa in_progress; su dependencia impide cerrar U5. Revisor Diego pendiente.",
+      "evidence": "(1) Excepción de inicio autorizada por Enzo sobre main integrado MVP-006 (4f73de9); rama feature/mvp-007-05-consulta-validaciones, base 5778b2d; commit local b2b55b0; sin PR/push.\n(2) AdministrativeValidations 7/7 PASS; Web build 0 advertencias, 0 errores; NU1900 por feed de vulnerabilidades inaccesible.\n(3) MVP-006 continúa in_progress; su dependencia impide cerrar U5. Revisor Diego pendiente.",
       "dependencies": [
         "MVP-005",
         "MVP-006"
