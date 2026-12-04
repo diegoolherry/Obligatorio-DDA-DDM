@@ -30,6 +30,7 @@ High-risk: migration (item 1) → independent verification.
 | T4 Vehicle reassignment endpoints (controller/service/repository, DI, tests) | S3, S4, S7, S9 | worker (context backstop), verify (item 4) | d4e86ce |
 | T5 Web: vehicle of each salida + selector in Administración operativa | S8, S9 | worker (context backstop) | e0b4055 |
 | T6 Docs (api.md, data-model, final-scope), manual walkthrough | S1-S6 | inline | |
+| T7 MySQL race test: vehicle reassignment vs seat purchase (`tests/MySqlVehicles`) | S4, S7, S9 | worker (context backstop) | |
 
 ## Log
 
@@ -41,3 +42,4 @@ High-risk: migration (item 1) → independent verification.
 - **L6** (2026-12-03, Diego): after the explanation that only the admin changes the vehicle, chose «API + Web admin (recomendado)». T4a RED observed (ReasignacionVehiculo missing), GREEN VehicleLayouts 89/89.
 - **L7** T4 worker: endpoints, VehicleLayouts 110/110 (RED CS0246 first). T5 worker: «Vehículos por salida» table (ServicioDto has no SalidaId), WebVehicles 22/22. Parent found Web `SalidaId` typed `int` vs API string `SA-n` (S9 did not fix the type); RED with real ids, fixed to string + `Uri.EscapeDataString`, WebVehicles 22/22, Web build OK. T4 independent verify mx87ntey pending.
 - **L8** T4 verify (mx87ntey-6-rzuq): S3, S4, S7 PASS; same salida lock as purchase/confirmation, no deadlock cycle (by reading; no MySQL). Defect: lock wait timeout on the raw `FOR UPDATE` surfaces as `DbException` → 500. Fixed: RED (VehicleLayouts unexpected EsperaBloqueoAgotada), controller maps `DbUpdateException or DbException` and `ConfiguracionAsientosException` to 409, GREEN 112/112; api.md corrected. Not run: MySQL race test (feasible in tests/MySqlPurchase, needs Diego's test DB).
+- **L9** (2026-12-03, Diego): «vamos con el 1» → write the automated MySQL race test (AGENTS.md: concurrency invariants need automated tests). No `BERUTI_*` variable is set in the agent session; Diego runs the DB modes himself.
