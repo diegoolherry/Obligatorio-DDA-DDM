@@ -10,7 +10,7 @@
     <h1>Horarios</h1>
     <p>
         Transcripción del horario publicado por la empresa. La primera hora de cada salida es la publicada;
-        las demás (marcadas con ≈) son aproximadas.
+        las demás (marcadas con ≈) son aproximadas. Las marcadas «hora estimada» no figuran en el horario publicado: las calculó el equipo.
     </p>
 </div>
 
@@ -97,7 +97,7 @@
             <details>
                 <summary>@bloque.Nombre</summary>
                 <p class="small">
-                    @bloque.Empresa · @Vigencia(bloque) ·
+                    @bloque.Empresa · @Vigencia(bloque)@(bloque.NotaVigencia is null ? "" : $" · Nota de vigencia: {bloque.NotaVigencia}") ·
                     <a href="@bloque.FuenteUrl" target="_blank" rel="noopener noreferrer">fuente (se abre en otra pestaña)</a>
                 </p>
                 @foreach (var ruta in bloque.Rutas)
@@ -167,7 +167,7 @@
         CargandoCatalogo = false;
     }
 
-    private static string Hora(HoraParadaDto h) => (h.Aproximada ? "≈" : "") + h.Hora.ToString("HH:mm", Uruguay);
+    private static string Hora(HoraParadaDto h) => (h.Aproximada ? "≈" : "") + h.Hora.ToString("HH:mm", Uruguay) + (h.Estimada ? " (hora estimada)" : "");
     private static string Recorrido(SalidaCatalogoDto s) => string.Join(" → ", s.Horas.Select(h => $"{h.Parada} {Hora(h)}"));
     private static string Rango(DateOnly desde, DateOnly hasta) =>
         desde == hasta ? desde.ToString("dd/MM/yyyy", Uruguay) : $"{desde.ToString("dd/MM/yyyy", Uruguay)} al {hasta.ToString("dd/MM/yyyy", Uruguay)}";

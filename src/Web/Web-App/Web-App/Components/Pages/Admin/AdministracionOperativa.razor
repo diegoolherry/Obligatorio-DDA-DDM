@@ -242,6 +242,7 @@ else
                 </div>
             </div>
             <div class="cluster">
+                @if (TarifaForm.Estimada) { <p class="small" role="status">Esta tarifa figura como estimada. Al guardarla se confirma el importe y deja de figurar como estimada.</p> }
                 <button class="btn btn-primary" disabled="@Ocupado">@(TarifaForm.Id == null ? "Crear tarifa" : "Guardar tarifa")</button>
                 @if (TarifaForm.Id != null) { <button type="button" class="btn btn-secondary" @onclick="LimpiarTarifa">Cancelar edición</button> }
             </div>
@@ -253,7 +254,7 @@ else
                 <li class="row-actions">
                     <span>
                         @(tramo == null ? "Tramo no disponible" : $"{tramo.OrigenNombre} → {tramo.DestinoNombre}") ·
-                        @tarifa.Importe.ToString("0.00") (vigente @tarifa.VigenteDesde.ToString("yyyy-MM-dd") a @tarifa.VigenteHasta.ToString("yyyy-MM-dd"))
+                        @tarifa.Importe.ToString("0.00") (vigente @tarifa.VigenteDesde.ToString("yyyy-MM-dd") a @tarifa.VigenteHasta.ToString("yyyy-MM-dd"))@if (tarifa.Estimada) { <span> · Precio estimado</span> }
                     </span>
                     <span>
                         <button type="button" class="btn btn-link" disabled="@Ocupado" @onclick="() => EditarTarifa(tarifa)">Editar</button>
@@ -416,12 +417,12 @@ else
     private void EditarTarifa(TarifaDto tarifa)
     {
         TarifaForm.Id = tarifa.Id; TarifaForm.TramoId = tarifa.TramoId; TarifaForm.Importe = tarifa.Importe;
-        TarifaForm.VigenteDesde = tarifa.VigenteDesde; TarifaForm.VigenteHasta = tarifa.VigenteHasta;
+        TarifaForm.VigenteDesde = tarifa.VigenteDesde; TarifaForm.VigenteHasta = tarifa.VigenteHasta; TarifaForm.Estimada = tarifa.Estimada;
     }
     private void LimpiarTarifa()
     {
         TarifaForm.Id = null; TarifaForm.TramoId = string.Empty; TarifaForm.Importe = 0;
-        TarifaForm.VigenteDesde = null; TarifaForm.VigenteHasta = null;
+        TarifaForm.VigenteDesde = null; TarifaForm.VigenteHasta = null; TarifaForm.Estimada = false;
     }
     private (string Tipo, string Id, string Nombre)? _eliminacionPendiente;
     private void SolicitarEliminarParada(ParadaDto p) => SolicitarEliminar("paradas", p.Id, "parada");
@@ -468,5 +469,6 @@ else
         [Range(typeof(decimal), "0", "9999999999999999.99", ParseLimitsInInvariantCulture = true, ErrorMessage = "Ingresá un importe válido, de 0 o más.")] public decimal Importe { get; set; }
         [Required(ErrorMessage = "Ingresá la fecha de inicio de vigencia.")] public DateTime? VigenteDesde { get; set; }
         [Required(ErrorMessage = "Ingresá la fecha de fin de vigencia.")] public DateTime? VigenteHasta { get; set; }
+        public bool Estimada { get; set; }
     }
 }

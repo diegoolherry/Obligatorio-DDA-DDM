@@ -14,6 +14,10 @@ export interface TramoItinerarioDto {
   salida: string;
   llegada: string;
   importe: number;
+  /** FIN-017: el importe o la hora no están publicados; los estimó el equipo. Ausente en intentos guardados antes del cambio. */
+  precioEstimado?: boolean;
+  salidaEstimada?: boolean;
+  llegadaEstimada?: boolean;
   politicaAsiento: PoliticaAsiento;
 }
 
@@ -26,6 +30,9 @@ export interface ItinerarioDto {
   salida: string;
   llegada: string;
   precioTotal: number;
+  precioEstimado?: boolean;
+  salidaEstimada?: boolean;
+  llegadaEstimada?: boolean;
   transbordo: TransbordoDto | null;
   tramos: TramoItinerarioDto[];
 }

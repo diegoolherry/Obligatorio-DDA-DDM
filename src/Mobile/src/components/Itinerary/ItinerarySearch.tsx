@@ -317,9 +317,11 @@ function ItineraryCard({ itinerary, onPurchase }: { itinerary: ItinerarioDto; on
     <View className="gap-2 rounded-lg border border-border-200 bg-surface-0 p-4">
       <View className="flex-row items-center justify-between gap-2">
         <StatusBadge kind={direct ? 'success' : 'accent'} label={direct ? 'Directo' : `${legs.length} tramos`} />
-        <Text className="text-lg font-bold text-ink-900">{money(itinerary.precioTotal)}</Text>
+        <Text className="text-lg font-bold text-ink-900">{money(itinerary.precioTotal)}{itinerary.precioEstimado ? ' (Precio estimado)' : ''}</Text>
       </View>
-      <Text className="text-xl font-bold text-ink-900">{hour(itinerary.salida)} → {hour(itinerary.llegada)}</Text>
+      <Text className="text-xl font-bold text-ink-900">
+        {hour(itinerary.salida)}{itinerary.salidaEstimada ? ' (Hora estimada)' : ''} → {hour(itinerary.llegada)}{itinerary.llegadaEstimada ? ' (Hora estimada)' : ''}
+      </Text>
       {legs.map((leg, index) => (
         <View key={`${leg.servicioId}-${leg.tramoId}-${leg.orden}`}>
           {index > 0 && itinerary.transbordo && (
@@ -339,7 +341,7 @@ function Leg({ leg }: { leg: TramoItinerarioDto }) {
   return (
     <View className="gap-1 py-1">
       <Text className="text-base font-semibold text-ink-900">{leg.orden}. {leg.origen.nombre} → {leg.destino.nombre}</Text>
-      <Text className="text-base text-ink-700">Sale {hour(leg.salida)} · Llega {hour(leg.llegada)} · {money(leg.importe)}</Text>
+      <Text className="text-base text-ink-700">Sale {hour(leg.salida)}{leg.salidaEstimada ? ' (Hora estimada)' : ''} · Llega {hour(leg.llegada)}{leg.llegadaEstimada ? ' (Hora estimada)' : ''} · {money(leg.importe)}{leg.precioEstimado ? ' (Precio estimado)' : ''}</Text>
       <Text className="text-base text-ink-700">Asiento: {seatText[leg.politicaAsiento]}</Text>
     </View>
   );

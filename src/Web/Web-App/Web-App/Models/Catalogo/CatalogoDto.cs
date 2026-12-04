@@ -20,6 +20,8 @@ public class BloqueCatalogoDto
     public DateOnly? VigenteDesde { get; set; }
     public DateOnly? VigenteHasta { get; set; }
     public string FuenteUrl { get; set; } = string.Empty;
+    // Presente si la vigencia la decidió el equipo y la fuente no la confirma (FIN-017 S7).
+    public string? NotaVigencia { get; set; }
     public List<RutaCatalogoDto> Rutas { get; set; } = [];
 }
 
@@ -54,6 +56,8 @@ public class HoraParadaDto
     public string Parada { get; set; } = string.Empty;
     public TimeOnly Hora { get; set; }
     public bool Aproximada { get; set; }
+    // La hora no está publicada: la estimó el equipo (FIN-017 S6).
+    public bool Estimada { get; set; }
 }
 
 public class FeriadoDto

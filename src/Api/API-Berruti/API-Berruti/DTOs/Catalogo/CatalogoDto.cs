@@ -18,6 +18,8 @@ public class BloqueCatalogoDto
     public DateOnly? VigenteDesde { get; set; }
     public DateOnly? VigenteHasta { get; set; }
     public string FuenteUrl { get; set; } = string.Empty;
+    // FIN-017 S7: presente solo si la vigencia la decidió el equipo y la fuente publicada no la confirma (p. ej. 21/12–31/12 de Palmira–Colonia).
+    public string? NotaVigencia { get; set; }
     public List<RutaCatalogoDto> Rutas { get; set; } = [];
 }
 

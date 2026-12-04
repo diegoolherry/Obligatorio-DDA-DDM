@@ -8,6 +8,10 @@ public class ItinerarioDto
     public DateTime Salida { get; set; }
     public DateTime Llegada { get; set; }
     public decimal PrecioTotal { get; set; }
+    // FIN-017 S5/S6: true si algún tramo usa una tarifa estimada; la salida/llegada siguen a la primera/última hora del recorrido.
+    public bool PrecioEstimado { get; set; }
+    public bool SalidaEstimada { get; set; }
+    public bool LlegadaEstimada { get; set; }
     // Nulo en un itinerario directo de un solo tramo.
     public TransbordoDto? Transbordo { get; set; }
     public List<TramoItinerarioDto> Tramos { get; set; } = [];
@@ -23,6 +27,10 @@ public class TramoItinerarioDto
     public DateTime Salida { get; set; }
     public DateTime Llegada { get; set; }
     public decimal Importe { get; set; }
+    // FIN-017 S5/S6: el importe o la hora no están publicados; los calculó el equipo (los clientes lo rotulan «estimado»/«estimada»).
+    public bool PrecioEstimado { get; set; }
+    public bool SalidaEstimada { get; set; }
+    public bool LlegadaEstimada { get; set; }
     public PoliticaAsiento PoliticaAsiento { get; set; }
 }
 

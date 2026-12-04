@@ -107,16 +107,16 @@ else
                 {
                     <article class="card itinerario">
                         <h2 class="h3">
-                            @Hora(itinerario.Salida) → @Hora(itinerario.Llegada)
+                            @Hora(itinerario.Salida)@(itinerario.SalidaEstimada ? " (hora estimada)" : "") → @Hora(itinerario.Llegada)@(itinerario.LlegadaEstimada ? " (hora estimada)" : "")
                             <Insignia Acento="@(itinerario.Tramos.Count != 1)" Tipo="TipoAviso.Exito">@(itinerario.Tramos.Count == 1 ? "Directo" : $"{itinerario.Tramos.Count} tramos")</Insignia>
                         </h2>
-                        <p class="total">Total @Precio(itinerario.PrecioTotal)</p>
+                        <p class="total">Total @Precio(itinerario.PrecioTotal)@if (itinerario.PrecioEstimado) { <Insignia Tipo="TipoAviso.Advertencia">Precio estimado</Insignia> }</p>
                         <ul class="list-plain list-rows">
                             @foreach (var tramo in itinerario.Tramos.OrderBy(t => t.Orden))
                             {
                                 <li>
                                     <strong>Tramo @tramo.Orden: @tramo.Origen.Nombre → @tramo.Destino.Nombre</strong><br />
-                                    Sale @Hora(tramo.Salida) · llega @Hora(tramo.Llegada) · @Precio(tramo.Importe)<br />
+                                    Sale @Hora(tramo.Salida)@if (tramo.SalidaEstimada) { <span> (Hora estimada)</span> } · llega @Hora(tramo.Llegada)@if (tramo.LlegadaEstimada) { <span> (Hora estimada)</span> } · @Precio(tramo.Importe)@if (tramo.PrecioEstimado) { <span> (Precio estimado)</span> }<br />
                                     <span class="text-secondary">Asiento: @Politica(tramo.PoliticaAsiento)</span>
                                 </li>
                                 @if (itinerario.Transbordo != null && tramo.Orden == 1)
