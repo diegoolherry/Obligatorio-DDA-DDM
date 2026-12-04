@@ -317,6 +317,18 @@ await Prueba("L25 UTC ya en el día siguiente pero Uruguay no: sigue mostrando h
     return Ids(await service.ListarServiciosAsync()) == "SV-SIN-DESTINO,SV-COLONIA";
 });
 
+await Prueba("S11 appsettings.json tiene coordenadas de destino para todas las paradas del catálogo (aproximadas, en Uruguay)", () =>
+{
+    var raiz = Directory.GetCurrentDirectory();
+    var p = ParametrosUbicacion.Desde(new ConfigurationBuilder().AddJsonFile(Path.Combine(raiz, "src/Api/API-Berruti/API-Berruti/appsettings.json")).Build());
+    var catalogo = API_Berruti.Data.Catalogo.HorariosPublicados.Leer(File.ReadAllText(Path.Combine(raiz, "src/Api/API-Berruti/API-Berruti/Data/Catalogo/horarios-invierno-2026.json")));
+    var paradas = (catalogo.Bloques ?? []).SelectMany(b => b.Rutas ?? []).SelectMany(r => r.Paradas ?? []).ToHashSet(StringComparer.Ordinal);
+    var enUruguay = p.Destinos.Values.All(c => c.Latitud is > -35.0 and < -30.0 && c.Longitud is > -59.0 and < -53.0);
+    var existentes = p.Destinos["Colonia"] == new Coordenada(-34.4626, -57.84) && p.Destinos["Radial de Conchillas"] == new Coordenada(-34.2370, -58.0310);
+    return Task.FromResult(paradas.Count == 10 && paradas.All(p.Destinos.ContainsKey) && p.Destinos.Keys.All(paradas.Contains)
+        && p.Destinos.Values.Distinct().Count() == p.Destinos.Count && enUruguay && existentes);
+});
+
 // RN-12: roles exigidos por endpoint y traducción HTTP del controlador.
 await Prueba("RN-12 publicación y servicios asignados exigen Cobrador; consultas exigen Pasajero", () =>
 {
