@@ -34,6 +34,35 @@ public class AdministracionOperativaCliente(ISesionCliente sesion)
         return (!result.Exito || result.Contenido == null) ? ([], result.Mensaje) :
             (JsonSerializer.Deserialize<List<TarifaDto>>(result.Contenido, Json) ?? [], null);
     }
+    public async Task<(IReadOnlyList<VehiculoDto> Items, string? Error)> ListarVehiculosAsync()
+    {
+        var result = await sesion.SolicitarAdministradorAsync(HttpMethod.Get, "api/administracion/salidas/vehiculos");
+        return (!result.Exito || result.Contenido == null) ? ([], Motivo(result)) :
+            (Leer<List<VehiculoDto>>(result.Contenido) is { } lista ? (lista, null) : ([], Ilegible));
+    }
+    public async Task<(IReadOnlyList<SalidaVehiculoDto> Items, string? Error)> ListarSalidasVehiculoAsync(DateOnly fecha)
+    {
+        var result = await sesion.SolicitarAdministradorAsync(HttpMethod.Get,
+            "api/administracion/salidas?fecha=" + fecha.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+        return (!result.Exito || result.Contenido == null) ? ([], Motivo(result)) :
+            (Leer<List<SalidaVehiculoDto>>(result.Contenido) is { } lista ? (lista, null) : ([], Ilegible));
+    }
+    // 409/400/404: se muestra el mensaje que devuelve la API (p. ej. el asiento que no entra en el vehículo nuevo).
+    public async Task<(SalidaVehiculoDto? Salida, string? Error)> CambiarVehiculoAsync(string salidaId, string vehiculoId)
+    {
+        var cuerpo = JsonSerializer.Serialize(new CambioVehiculoDto { VehiculoId = vehiculoId }, Json);
+        var result = await sesion.SolicitarAdministradorAsync(HttpMethod.Put, $"api/administracion/salidas/{Uri.EscapeDataString(salidaId)}/vehiculo", cuerpo);
+        if (!result.Exito) return (null, Motivo(result));
+        var salida = string.IsNullOrWhiteSpace(result.Contenido) ? null : Leer<SalidaVehiculoDto>(result.Contenido);
+        return salida == null ? (null, Ilegible) : (salida, null);
+    }
+    private const string Ilegible = "La respuesta de la API no se pudo leer. Recargá para ver el estado actual.";
+    private static string Motivo(RespuestaApiAdministracion result) => string.IsNullOrWhiteSpace(result.MotivoApi) ? result.Mensaje : result.MotivoApi;
+    private static T? Leer<T>(string contenido)
+    {
+        try { return JsonSerializer.Deserialize<T>(contenido, Json); }
+        catch (JsonException) { return default; }
+    }
     public async Task<string?> GuardarParadaAsync(ParadaDto dto) => await EnviarAsync(dto.Id == null ? HttpMethod.Post : HttpMethod.Put,
         "api/administracion/paradas" + (dto.Id == null ? "" : "/" + Uri.EscapeDataString(dto.Id)), dto);
     public async Task<string?> GuardarTramoAsync(TramoDto dto) => await EnviarAsync(dto.Id == null ? HttpMethod.Post : HttpMethod.Put,
