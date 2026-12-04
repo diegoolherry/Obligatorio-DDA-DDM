@@ -12,6 +12,8 @@
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Controllers\Catalogo\*.cs" Link="Production\Controllers\Catalogo\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Data\Catalogo\HorariosPublicados.cs" Link="Production\Data\Catalogo\HorariosPublicados.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Data\Catalogo\EstimadorHoras.cs" Link="Production\Data\Catalogo\EstimadorHoras.cs" />
+    <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Data\Catalogo\PlanReinicioLocal.cs" Link="Production\Data\Catalogo\PlanReinicioLocal.cs" />
+    <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Models\Location\AsignacionCobrador.cs" Link="Production\Models\Location\AsignacionCobrador.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Data\EscenarioOperativoDemo.cs" Link="Production\Data\EscenarioOperativoDemo.cs" />
   </ItemGroup>
 </Project>

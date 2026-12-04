@@ -122,10 +122,17 @@ if (scheduleMigrations.Length == 1 && scheduleScripts.Length == 1)
         migrationSql.Contains("HorarioServicio"), "generated schedule SQL adds datetime columns and the arrival check");
 }
 var seedSource = Read("src/Api/API-Berruti/API-Berruti/Data/ReinicioLocal.cs");
-Check(seedSource.Contains("EscenarioOperativoDemo.ConstruirRango(fecha, EscenarioOperativoDemo.UltimoDiaDemo)") && seedSource.Contains("DateTime.Today.AddDays(1)"), "local reset seeds the operational scenario from tomorrow through 2026-12-31");
+Check(seedSource.Contains("EscenarioOperativoDemo.ConstruirRango(") && seedSource.Contains("PlanReinicioLocal.Hoy(") && !seedSource.Contains("DateTime.Today"),
+    "local reset seeds the demo flow from the local Uruguay date through the last loaded day, not only tomorrow");
 Check(seedSource.Contains("new ContadorEntidad { Prefijo = \"SA-\", Ultimo = escenario.Salidas.Count }") &&
-    seedSource.Contains("contexto.Salidas.AddRange(escenario.Salidas)") && seedSource.Contains("contexto.AsientosSalida.AddRange(escenario.AsientosSalida)"),
-    "future local reset keeps the SA counter and departure inventory seed coherent");
+    seedSource.Contains("contexto.Salidas.AddRange(salidas)") && seedSource.Contains("contexto.AsientosSalida.AddRange(escenario.AsientosSalida"),
+    "local reset keeps the SA counter equal to the demo departures and seeds their seat inventory");
+Check(seedSource.Contains("PlanReinicioLocal.Crear(") && seedSource.Contains("foreach (var (desde, hasta) in plan.Lotes)") &&
+    seedSource.Contains("GetRequiredService<IGeneracionServiciosService>()") && seedSource.Contains("GenerarAsync(new GenerarServiciosDto { Desde = desde, Hasta = hasta })"),
+    "local reset generates the whole catalog in bounded chunks, one generation call per chunk");
+Check(seedSource.Contains("PlanReinicioLocal.Asignaciones(cobradores, servicioIds)") && seedSource.Contains("PlanReinicioLocal.Particionar(asignaciones, PlanReinicioLocal.AsignacionesPorLote)") &&
+    seedSource.Contains("contexto.AsignacionesCobrador.AddRange(lote)") && !seedSource.Contains("escenario.Servicios.Select(s => new AsignacionCobrador"),
+    "local reset assigns the demo collector to every service in bulk batches, not only the demo ones");
 Check(System.Text.RegularExpressions.Regex.IsMatch(operationalPage, @"\[Range\(typeof\(decimal\), ""0"", ""9999999999999999\.99"", ParseLimitsInInvariantCulture = true[^\]]*\)\] public decimal Importe"), "Blazor tariff amount range parses its limits in invariant culture so es-UY does not crash the circuit");
 await OperationalExecutableChecks.RunAsync(Check);
 Console.WriteLine($"{(failures.Count == 0 ? "PASS" : "FAIL")}: {checkCount} structural checks; {string.Join(", ", failures)}");

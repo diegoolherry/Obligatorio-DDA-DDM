@@ -24,6 +24,7 @@ try
     await AdversarialChecks.RunAsync(json, Check);
     await DepartureGenerationChecks.RunAsync(json, Check);
     await EstimationChecks.RunAsync(json, Check);
+    await ResetChecks.RunAsync(json, Check);
     await InactiveCatalogChecks.RunAsync(json, Check);
     await CatalogAdministrationChecks.RunAsync(json, Check);
     await CalendarAdministrationChecks.RunAsync(json, Check);

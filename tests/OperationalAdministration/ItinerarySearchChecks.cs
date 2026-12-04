@@ -17,6 +17,7 @@ internal static class ItinerarySearchChecks
     public static async Task RunAsync(Action<bool, string> check)
     {
         await CheckDemoItineraryAsync(check);
+        await CheckDemoRangeItineraryAsync(check);
         await CheckTransferWindowAsync(check);
         await CheckSearchDateAsync(check);
         await CheckTariffsAsync(check);
@@ -65,6 +66,24 @@ internal static class ItinerarySearchChecks
 
         var reverse = await Search(repository, scenario, origin: 2, destination: 0);
         check(reverse.Count == 0, "search in the opposite direction returns an empty result, not an error");
+    }
+
+    // FIN-017 S8: el flujo demo está disponible todos los días del reinicio, no solo mañana.
+    private static async Task CheckDemoRangeItineraryAsync(Action<bool, string> check)
+    {
+        var scenario = EscenarioOperativoDemo.ConstruirRango(new DateTime(2026, 11, 23), new DateTime(2026, 12, 31));
+        var repository = new MemoryItinerariosRepository(scenario);
+        var allDays = true;
+        for (var day = new DateTime(2026, 11, 23); day <= new DateTime(2026, 12, 31); day = day.AddDays(1))
+        {
+            var found = await Search(repository, scenario, day);
+            allDays &= found.Count == 1 && found[0].Tramos.Count == 2 && found[0].Transbordo is { Minutos: 15 }
+                && found[0].Tramos[0].Salida == day.AddHours(8) && found[0].Tramos[1].Llegada == day.AddHours(10) && found[0].PrecioTotal == 350.00m
+                && found[0].Tramos[0].Origen.Nombre == "Ombúes" && found[0].Tramos[1].Destino.Nombre == "Colonia";
+        }
+        check(allDays, "demo Ombúes→Colonia is offered every day from 23/11 through 31/12/2026 as one two-leg itinerary with a 15-minute transfer and tarifas 100 + 250");
+        var after = await Search(repository, scenario, new DateTime(2027, 1, 1));
+        check(after.Count == 0, "demo Ombúes→Colonia is not offered after the demo tarifas end (1/1/2027)");
     }
 
     private static async Task CheckTransferWindowAsync(Action<bool, string> check)

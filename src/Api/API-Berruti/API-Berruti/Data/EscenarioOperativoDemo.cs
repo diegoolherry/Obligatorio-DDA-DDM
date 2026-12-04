@@ -27,24 +27,34 @@ public static class EscenarioOperativoDemo
 
     // Un día de servicios por cada fecha de [desde, hasta]; si hasta es anterior a desde, solo el día de desde.
     // Paradas, tramos y tarifas (vigentes un año desde el primer día) se crean una sola vez; cada día lleva su salida SA-n.
-    public static EscenarioOperativo ConstruirRango(DateTime desde, DateOnly hasta)
+    public static EscenarioOperativo ConstruirRango(DateTime desde, DateOnly hasta) =>
+        Armar(desde.Date, Math.Max(0, hasta.DayNumber - DateOnly.FromDateTime(desde).DayNumber) + 1, desde.Date.AddYears(1));
+
+    // FIN-017 S8 («Conservarlo además del catálogo»): el mismo flujo Ombúes → Radial → Colonia todos los días de [desde, hasta],
+    // una salida SA-1, SA-2, ... por día y las dos tarifas demo (100 y 250 UYU, no estimadas) vigentes de desde a hasta, para que
+    // el catálogo las conserve y no estime esos dos tramos. Un rango vacío (desde > hasta) no crea servicios ni tarifas.
+    public static EscenarioOperativo ConstruirRango(DateTime desde, DateTime hasta) =>
+        Armar(desde.Date, Math.Max(0, DateOnly.FromDateTime(hasta).DayNumber - DateOnly.FromDateTime(desde).DayNumber + 1), hasta.Date);
+
+    private static EscenarioOperativo Armar(DateTime desde, int cantidadDias, DateTime tarifasHasta)
     {
-        var dia = desde.Date;
         var ombues = new Parada { Nombre = "Ombúes" };
         var radial = new Parada { Nombre = "Radial de Conchillas" };
         var colonia = new Parada { Nombre = "Colonia" };
 
         var ombuesRadial = new Tramo { OrigenId = ombues.Id, DestinoId = radial.Id };
         var radialColonia = new Tramo { OrigenId = radial.Id, DestinoId = colonia.Id };
-        var dias = Enumerable.Range(0, Math.Max(0, hasta.DayNumber - DateOnly.FromDateTime(dia).DayNumber) + 1)
-            .Select(n => CrearDia(dia.AddDays(n), n + 1, ombuesRadial, radialColonia, radial, colonia))
+        var dias = Enumerable.Range(0, cantidadDias)
+            .Select(n => CrearDia(desde.AddDays(n), n + 1, ombuesRadial, radialColonia, radial, colonia))
             .ToList();
 
-        var tarifas = new[]
-        {
-            new Tarifa { TramoId = ombuesRadial.Id, Importe = 100.00m, VigenteDesde = dia, VigenteHasta = dia.AddYears(1) },
-            new Tarifa { TramoId = radialColonia.Id, Importe = 250.00m, VigenteDesde = dia, VigenteHasta = dia.AddYears(1) },
-        };
+        var tarifas = cantidadDias == 0
+            ? Array.Empty<Tarifa>()
+            :
+            [
+                new Tarifa { TramoId = ombuesRadial.Id, Importe = 100.00m, VigenteDesde = desde, VigenteHasta = tarifasHasta },
+                new Tarifa { TramoId = radialColonia.Id, Importe = 250.00m, VigenteDesde = desde, VigenteHasta = tarifasHasta },
+            ];
 
         return new EscenarioOperativo([ombues, radial, colonia], [ombuesRadial, radialColonia],
             dias.SelectMany(d => d.Servicios).ToList(), tarifas)
