@@ -1592,6 +1592,35 @@
         "La API y la página explicitan que solo hay cobertura para intentos con idValidacion; llamadas sin esa clave no se reconstruyen ni se presentan como auditoría completa.",
         "Las pruebas verifican autorización, resultados de ticket y abono, rechazos, balance disponible y respuestas JSON malformadas o desconocidas sin inferir éxito."
       ]
+    },
+    {
+      "id": "MVP-007-02",
+      "parentId": "MVP-007",
+      "name": "Asignación administrativa de rol con auditoría",
+      "description": "Permitir asignar uno de los roles existentes a un usuario y guardar en la misma operación el actor y la fecha, sin revocar tokens JWT ya emitidos.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T17:27:33-03:00",
+      "startedAt": "2026-12-04T17:27:33-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) Inicio excepcional autorizado por Enzo sobre U1 local con revisión nativa aprobada; dependencia MVP-007-01 sigue in_progress/sin PR; rama feature/mvp-007-02-asignacion-roles, base 945c2e1; sin commit/PR/push. Enzo autorizó size:exception únicamente para este corte de 2.466 líneas: 2.106 generadas automáticamente por EF y 360 manuales.\n(2) AdministrativeRoles 9/9 y AdministrativeDirectory 9/9; Web build 0 errores/advertencias; migración y SQL EF generados sin aplicar. NU1900 por feed inaccesible.\n(3) MVP-006 sigue in_progress y la prueba manual de Diego permanece pendiente. Revisor Diego pendiente.",
+      "dependencies": [
+        "MVP-007-01",
+        "MVP-001"
+      ],
+      "acceptanceCriteria": [
+        "Un administrador asigna a una cuenta un único rol existente mediante API y Blazor; el actor se obtiene de la identidad autenticada y nunca del cuerpo.",
+        "El cambio de rol y el registro persistente de actor, fecha, usuario público y rol asignado se guardan juntos; repetir el rol vigente no crea otra auditoría.",
+        "La interfaz confirma el cambio, informa que JWT vigentes conservan el rol hasta su expiración y permite reintentar errores; pruebas cubren autorización, validación, actor y auditoría."
+      ]
     }
   ]
 }

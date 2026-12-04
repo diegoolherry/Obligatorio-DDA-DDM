@@ -1,5 +1,6 @@
 using API_Berruti.DTOs.Administration;
 using API_Berruti.Services.Administration;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -11,4 +12,24 @@ public sealed class UsuariosController(IUsuariosAdministracionService service) :
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<UsuarioDirectorioDto>>> Listar(CancellationToken cancellationToken) =>
         Ok(await service.ListarAsync(cancellationToken));
+
+    [HttpPut("{identificadorPublico}/rol")]
+    public async Task<ActionResult<AsignarRolRespuestaDto>> AsignarRol(string identificadorPublico, AsignarRolDto solicitud, CancellationToken cancellationToken)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(actor)) return Unauthorized();
+
+        try
+        {
+            return Ok(await service.AsignarRolAsync(identificadorPublico, solicitud.Rol, actor, cancellationToken));
+        }
+        catch (KeyNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (InvalidOperationException)
+        {
+            return Conflict();
+        }
+    }
 }
