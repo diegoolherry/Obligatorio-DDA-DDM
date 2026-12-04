@@ -13,6 +13,8 @@ public sealed class ResultadoEstimacion
 // FIN-017 S6: estima, de forma determinista y solo desde datos publicados, las horas que el horario no informa.
 // Es una excepción del equipo al «no infieren» de FIN-001 (docs/explanation/data-model.md). No inventa: si una ruta
 // no tiene referencia, se informa y queda sin horas. Reglas, en este orden:
+//  0. Duración de referencia declarada para la ruta (DuracionesReferencia): la hora de su última parada es la de la primera más esa
+//     duración y se marca estimada; sus paradas intermedias (si hay) se reparten con la regla 2.
 //  1. Referencia R(A→B): minutos entre dos paradas consecutivas A y B con hora en ambas, mediana inferior de todas las
 //     salidas del catálogo (misma dirección; no se usa la dirección contraria).
 //  2. Tramo con hora publicada antes y después (p. ej. Polancos entre Nueva Palmira y Carmelo): el tiempo publicado se
@@ -22,10 +24,26 @@ public sealed class ResultadoEstimacion
 //     (publicada o ya estimada). R se recalcula incluyendo las horas del paso 2.
 // Una ruta con cualquier salida que no pueda completarse (sin R, un segmento de 0 minutos o una hora que pasaría de
 // medianoche) se informa y no recibe ninguna hora estimada.
+// FIN-017 S6 (L16): duración de referencia, en minutos de la primera a la última parada, de las rutas que el horario publica
+// solo con la hora de salida y que no tienen ninguna otra hora de referencia. Son decisiones del equipo (Diego: «Usar el demo
+// para Ombúes→Radial y que vos estimes el resto»), aproximaciones de la distancia por ruta, no datos publicados: por eso viven
+// acá y no en la transcripción JSON, y las horas que generan quedan marcadas como estimadas.
+public static class DuracionesReferencia
+{
+    public static IReadOnlyDictionary<string, int> Minutos { get; } = new Dictionary<string, int>
+    {
+        ["OMB-RAD"] = 30, // igual que el servicio demo Ombúes → Radial de Conchillas (08:00–08:30)
+        ["CON-RAD"] = 10, // estimación del equipo: tramo corto Conchillas → Radial de Conchillas
+        ["NP-AGR"] = 30,  // estimación del equipo: Nueva Palmira → Agraciada
+        ["AGR-NP"] = 30   // estimación del equipo: Agraciada → Nueva Palmira
+    };
+}
+
 public static class EstimadorHoras
 {
     public static ResultadoEstimacion Estimar(
-        IReadOnlyList<RutaCatalogo> rutas, IReadOnlyList<ParadaRuta> paradasRuta, IReadOnlyList<SalidaCatalogo> salidas, IReadOnlyList<HoraSalida> horas)
+        IReadOnlyList<RutaCatalogo> rutas, IReadOnlyList<ParadaRuta> paradasRuta, IReadOnlyList<SalidaCatalogo> salidas, IReadOnlyList<HoraSalida> horas,
+        IReadOnlyDictionary<string, int>? duracionesReferencia = null)
     {
         var resultado = new ResultadoEstimacion();
         var paradasDe = paradasRuta.GroupBy(p => p.RutaId).ToDictionary(g => g.Key, g => g.ToDictionary(p => p.Orden, p => p.ParadaId));
@@ -33,14 +51,33 @@ public static class EstimadorHoras
         var salidasPorRuta = salidas.ToLookup(s => s.RutaId);
         var conHoras = salidas.Where(s => publicadas.ContainsKey(s.Id)).ToList();
 
-        // Paso 2: interpolación dentro de un tramo publicado, con R calculada solo de horas publicadas.
         var trabajo = publicadas.ToDictionary(p => p.Key, p => new SortedDictionary<int, TimeSpan>(p.Value));
         var estimadas = new Dictionary<string, SortedDictionary<int, TimeSpan>>();
         var fallidas = new HashSet<string>();
+
+        // Paso 0: duración de referencia explícita (primera → última parada) para las rutas que la declaran. Solo aplica a la salida
+        // que publica la primera parada y no la última; la hora de la última parada se estima y los pasos siguientes reparten las intermedias.
+        foreach (var ruta in rutas)
+        {
+            if (duracionesReferencia is null || !duracionesReferencia.TryGetValue(ruta.Clave, out var duracion)) continue;
+            var paradas = paradasDe.GetValueOrDefault(ruta.Id) ?? [];
+            if (paradas.Count < 2) continue;
+            var ultimaParada = paradas.Keys.Max();
+            foreach (var salida in salidasPorRuta[ruta.Id].Where(s => trabajo.TryGetValue(s.Id, out var h) && h.ContainsKey(1) && !h.ContainsKey(ultimaParada)))
+            {
+                var hora = trabajo[salida.Id][1] + TimeSpan.FromMinutes(duracion);
+                if (duracion <= 0 || hora >= TimeSpan.FromDays(1)) { fallidas.Add(ruta.Id); break; }
+                trabajo[salida.Id][ultimaParada] = hora;
+                Agregar(estimadas, salida.Id, ultimaParada, hora);
+            }
+        }
+
+        // Paso 2: interpolación dentro de un tramo publicado, con R calculada solo de horas publicadas.
         var referenciaPublicada = Referencias(conHoras, paradasDe, trabajo);
         foreach (var ruta in rutas)
             foreach (var salida in salidasPorRuta[ruta.Id].Where(s => trabajo.ContainsKey(s.Id)))
             {
+                if (fallidas.Contains(ruta.Id)) break;
                 var paradas = paradasDe.GetValueOrDefault(ruta.Id) ?? [];
                 var ordenes = trabajo[salida.Id].Keys.ToList();
                 for (var k = 0; k + 1 < ordenes.Count; k++)

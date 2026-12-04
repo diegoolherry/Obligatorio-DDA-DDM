@@ -146,7 +146,7 @@ public static class HorariosPublicados
             }
         }
         // FIN-017 S6: completa las horas que el horario no informa; la transcripción no cambia, la estimación se calcula acá y se marca.
-        var estimacion = EstimadorHoras.Estimar(resultado.Rutas, resultado.ParadasRuta, resultado.Salidas, resultado.Horas);
+        var estimacion = EstimadorHoras.Estimar(resultado.Rutas, resultado.ParadasRuta, resultado.Salidas, resultado.Horas, DuracionesReferencia.Minutos);
         resultado.Horas.AddRange(estimacion.Horas);
         resultado.RutasSinReferencia.AddRange(estimacion.RutasSinReferencia);
         resultado.Feriados.AddRange((archivo.Feriados ?? []).Select(f => new Feriado { Fecha = Fecha(f.Fecha), Nombre = f.Nombre }));

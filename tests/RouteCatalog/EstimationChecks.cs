@@ -9,7 +9,8 @@ internal static class EstimationChecks
 {
     private static readonly DateOnly Lunes = new(2026, 11, 9);
     private static readonly DateOnly Domingo = new(2026, 11, 15);
-    private static readonly string[] SinReferencia = ["OMB-RAD", "CON-RAD", "NP-AGR", "AGR-NP"];
+    // FIN-017 L16: rutas sin ninguna hora intermedia publicada; usan una duración de referencia documentada (DuracionesReferencia).
+    private static readonly string[] ConDuracionDeReferencia = ["OMB-RAD", "CON-RAD", "NP-AGR", "AGR-NP"];
     private static readonly string[] Estimables = ["NP-CAR", "NP-CAR-P", "CAR-NP", "CAR-NP-P"];
 
     private static GenerarServiciosDto Rango(DateOnly desde, DateOnly hasta) => new() { Desde = desde, Hasta = hasta };
@@ -68,10 +69,23 @@ internal static class EstimationChecks
             && HorasDe(Salida("CAR-NP-P", 0)).Select(h => h.Hora).SequenceEqual([T("15:25"), T("15:43"), T("16:00")]),
             "Polancos variants reuse the interpolated Polancos segments and match the published trip");
 
-        // Sin referencia: se informa y no se inventa.
-        check(sembrado.RutasSinReferencia.Order().SequenceEqual(SinReferencia.Order()), "routes with no published reference are reported: Ombúes, Conchillas and Agraciada");
-        check(SinReferencia.All(clave => sembrado.Salidas.Where(s => s.RutaId == rutas[clave].Id).All(s => HorasDe(s).Count == 1 && !HorasDe(s)[0].Estimada)),
-            "routes with no reference keep only their published first hour");
+        // FIN-017 L16: las 4 rutas sin horas usan duraciones de referencia explícitas (primera → última parada), marcadas como estimadas.
+        check(sembrado.RutasSinReferencia.Count == 0, "no catalog route is left without estimated hours");
+        check(DuracionesReferencia.Minutos.OrderBy(d => d.Key).SequenceEqual(new Dictionary<string, int> { ["AGR-NP"] = 30, ["CON-RAD"] = 10, ["NP-AGR"] = 30, ["OMB-RAD"] = 30 }.OrderBy(d => d.Key)),
+            "the reference durations are Ombúes→Radial 30, Conchillas→Radial 10, Nueva Palmira↔Agraciada 30 minutes");
+        var duracionOk = true;
+        foreach (var (clave, minutosRef) in DuracionesReferencia.Minutos)
+            foreach (var salida in sembrado.Salidas.Where(s => s.RutaId == rutas[clave].Id))
+            {
+                var horas = HorasDe(salida);
+                duracionOk &= horas.Count == 2 && !horas[0].Estimada && horas[1].Estimada && (int)(horas[1].Hora - horas[0].Hora).TotalMinutes == minutosRef;
+            }
+        check(duracionOk, "the four routes get a flagged last-stop hour exactly the reference duration after the published departure");
+        check(HorasDe(Salida("OMB-RAD", 0)).Select(h => h.Hora).SequenceEqual([T("05:20"), T("05:50")]) && HorasDe(Salida("CON-RAD", 0)).Select(h => h.Hora).SequenceEqual([T("06:00"), T("06:10")]),
+            "Ombúes 05:20 → Radial 05:50 and Conchillas 06:00 → Radial 06:10");
+        check(ConDuracionDeReferencia.All(clave => rutas.ContainsKey(clave)) && DuracionesReferencia.Minutos.Keys.All(rutas.ContainsKey), "every reference duration belongs to a catalog route");
+        check(archivo.Bloques!.SelectMany(b => b.Rutas!).Where(r => DuracionesReferencia.Minutos.ContainsKey(r.Clave)).SelectMany(r => r.Salidas!).All(s => s.Horas!.Count(h => h is not null) == 1),
+            "the source transcription of those routes is untouched: only the first hour is published");
 
         // Catálogo expuesto: Estimada visible para los clientes.
         var vista = await new CatalogoService(new MemoryCatalogoRepository(datos)).ObtenerAsync();
@@ -81,15 +95,16 @@ internal static class EstimationChecks
 
         await EstimatorUnitChecksAsync(check);
 
-        // Generación: las rutas estimadas generan pares; las demás siguen sin generarlos.
+        // Generación: todas las rutas del catálogo generan pares.
         var repo = new MemoryGeneracionRepository();
         var service = new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo);
         var resultado = await service.GenerarAsync(Rango(Lunes, Domingo));
         var claveDe = datos.Salidas.ToDictionary(s => s.Id, s => datos.Rutas.Single(r => r.Id == s.RutaId).Clave);
         var conPares = repo.Servicios.Select(s => claveDe[s.SalidaCatalogoId!]).ToHashSet();
         check(Estimables.All(conPares.Contains), "NP-CAR, NP-CAR-P, CAR-NP and CAR-NP-P now generate pairs");
-        check(SinReferencia.All(c => !conPares.Contains(c)), "routes without reference generate no pairs");
-        check(resultado.RutasSinHorasCompletas.Order().SequenceEqual(SinReferencia.Order()), "the generation result reports the routes whose stops still lack hours");
+        check(ConDuracionDeReferencia.All(conPares.Contains), "the four routes with reference durations now generate pairs");
+        check(datos.Rutas.All(r => conPares.Contains(r.Clave)), "every catalog route generates pairs");
+        check(resultado.RutasSinHorasCompletas.Count == 0, "the generation result reports no route with stops lacking hours");
         var polancosServicios = repo.Servicios.Where(s => claveDe[s.SalidaCatalogoId!] == "NP-CAR-P").ToList();
         var porNombre = repo.Tramos.ToDictionary(t => t.Id, t => (nombres[t.OrigenId], nombres[t.DestinoId]));
         check(polancosServicios.Select(s => porNombre[s.TramoId]).ToHashSet().SetEquals(
@@ -136,6 +151,8 @@ internal static class EstimationChecks
         decimal Precio(string origen, string destino) => repo.Tarifas.Single(t => repo.Tramos.Single(x => x.Id == t.TramoId) is var x && x.OrigenId == paradaId[origen] && x.DestinoId == paradaId[destino]).Importe;
         check(Precio("Nueva Palmira", "Carmelo") == 117m && Precio("Radial de Conchillas", "Colonia") == 150m,
             "Nueva Palmira→Carmelo (35 min) costs 117 and Radial→Colonia (45 min) costs 150");
+        check(Precio("Ombúes", "Radial de Conchillas") == 100m && Precio("Conchillas", "Radial de Conchillas") == 33m && Precio("Nueva Palmira", "Agraciada") == 100m && Precio("Agraciada", "Nueva Palmira") == 100m,
+            "reference-duration tramos cost 100 (30 min), 33 (10 min), 100 and 100");
         check(Precio("Nueva Palmira", "Colonia") > Precio("Nueva Palmira", "Radial de Conchillas") && Precio("Nueva Palmira", "Radial de Conchillas") > Precio("Nueva Palmira", "Carmelo"),
             "a longer trip along the same route costs more");
 
@@ -207,6 +224,17 @@ internal static class EstimationChecks
         check(!resultado.RutasSinReferencia.Contains("X") && !resultado.RutasSinReferencia.Contains("R"), "estimator: complete and estimable routes are not reported");
         check(horas.Select(h => (h.SalidaId, h.Orden, h.Hora)).SequenceEqual(antes) && resultado.Horas.All(n => horas.All(h => h.SalidaId != n.SalidaId || h.Orden != n.Orden)),
             "estimator: published hours are never modified or duplicated");
+        // Duración de referencia: solo para la ruta indicada, repartida en las paradas intermedias con la misma regla.
+        var duraciones = new Dictionary<string, int> { ["Y"] = 25, ["N"] = 20 };
+        var conDuracion = EstimadorHoras.Estimar(rutas, paradasRuta, [sR, sX, sY, sN, sZ], horas, duraciones);
+        check(conDuracion.Horas.Where(h => h.SalidaId == sY.Id).Select(h => (h.Orden, h.Hora, h.Estimada)).SequenceEqual([(2, H(10, 25), true)]) && !conDuracion.RutasSinReferencia.Contains("Y"),
+            "estimator: a route with a reference duration gets its last stop hour, flagged");
+        check(conDuracion.RutasSinReferencia.Contains("N") && conDuracion.Horas.All(h => h.SalidaId != sN.Id), "estimator: a reference duration that crosses midnight is reported, not stored");
+        var larga = EstimadorHoras.Estimar(rutas, paradasRuta, [sR, sX, sY, sN, sZ], horas, new Dictionary<string, int> { ["X"] = 100 });
+        check(larga.Horas.Where(h => h.SalidaId == sX.Id).Select(h => (h.Orden, h.Hora)).SequenceEqual([(2, H(10, 40)), (3, H(11, 40))]),
+            "estimator: intermediate stops of a reference duration are split in proportion to the published segments (20/30 of 100 min)");
+        var sinDuracion = EstimadorHoras.Estimar(rutas, paradasRuta, [sR, sX, sY, sN, sZ], horas, new Dictionary<string, int> { ["Y"] = 0 });
+        check(sinDuracion.RutasSinReferencia.Contains("Y") && sinDuracion.Horas.All(h => h.SalidaId != sY.Id), "estimator: a non-positive reference duration is ignored and the route reported");
         var otraVez = EstimadorHoras.Estimar(rutas, paradasRuta, [sR, sX, sY, sN, sZ], [.. horas, .. resultado.Horas]);
         check(otraVez.Horas.Count == 0, "estimator: running it again over its own output adds nothing");
         return Task.CompletedTask;

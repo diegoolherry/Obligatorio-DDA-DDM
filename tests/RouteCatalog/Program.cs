@@ -261,7 +261,8 @@ internal static class GenerationChecks
         check(repo.Servicios.Where(s => claveCat[s.SalidaCatalogoId!] == "NP-COL" && s.Salida == new DateTime(2026, 11, 9, 5, 20, 0) && repo.Tramos.Single(t => t.Id == s.TramoId).OrigenId == paradas["Nueva Palmira"]).Count() == 3,
             "a four-stop trip yields three services from its origin");
         check(repo.Tramos.Any(t => t.OrigenId == paradas["Polancos"]) && repo.Tramos.Any(t => t.DestinoId == paradas["Polancos"]), "Polancos (estimated time) now generates services");
-        check(!repo.Tramos.Any(t => t.OrigenId == paradas["Ombúes"] || t.OrigenId == paradas["Agraciada"]), "blocks without arrival times generate no services");
+        check(repo.Tramos.Any(t => t.OrigenId == paradas["Ombúes"]) && repo.Tramos.Any(t => t.OrigenId == paradas["Agraciada"]) && repo.Tramos.Any(t => t.OrigenId == paradas["Conchillas"]),
+            "blocks with only a first-stop hour generate services from their reference durations (FIN-017 L16)");
         check(repo.Tramos.GroupBy(t => (t.OrigenId, t.DestinoId)).All(g => g.Count() == 1), "each origin/destination pair gets one tramo");
 
         var antes = repo.Servicios.Count;
