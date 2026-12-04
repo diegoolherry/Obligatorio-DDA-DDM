@@ -52,7 +52,24 @@ catch (HarnessFailure ex)
 catch (Exception ex)
 {
     Console.Error.WriteLine($"FAILED: unexpected {ex.GetType().Name}; details omitted to protect fixture data and credentials.");
+    Console.Error.WriteLine($"DIAGNOSTIC: {Diagnostico(ex)}");
     return 1;
+}
+
+// Exception chain as types, MySQL error numbers and SQLSTATE only (no messages, so no data or credentials are printed),
+// plus the harness and production frames (method + line) that locate the fault.
+static string Diagnostico(Exception e)
+{
+    var partes = new List<string>();
+    for (var actual = e; actual is not null; actual = actual.InnerException)
+        partes.Add(actual is MySql.Data.MySqlClient.MySqlException m
+            ? $"{actual.GetType().Name}#{m.Number} SQLSTATE {m.SqlState ?? "n/a"}"
+            : actual.GetType().Name);
+    var marcos = (e.StackTrace ?? "").Split('\n').Select(l => l.Trim())
+        .Where(l => l.Contains("API_Berruti") || l.Contains("Program") || l.Contains("DisponibilidadAsientosChecks"))
+        .Take(6)
+        .Select(l => l.Replace("at ", "").Split(" in ")[0] + (l.Contains(":line ") ? ":" + l[(l.LastIndexOf(":line ") + 6)..] : ""));
+    return string.Join(" <- ", partes) + $" thrown by {e.TargetSite?.DeclaringType?.Name}.{e.TargetSite?.Name}" + " | " + string.Join(" < ", marcos);
 }
 
 static async Task RunAsync(PurchaseFixture fixture, string contrasena)
