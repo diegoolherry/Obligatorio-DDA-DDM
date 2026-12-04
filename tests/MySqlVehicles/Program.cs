@@ -63,7 +63,10 @@ catch (HarnessFailure ex)
 }
 catch (Exception ex)
 {
-    Console.Error.WriteLine($"FAILED: unexpected {ex.GetType().Name}; details omitted to protect fixture data and credentials.");
+    // Only the MySQL error number and SQLSTATE are printed (never the message): enough to tell access denied,
+    // unknown database or connection refused apart without exposing credentials or fixture data.
+    var codigo = ex is MySql.Data.MySqlClient.MySqlException mysql ? $" (MySQL error {mysql.Number}, SQLSTATE {mysql.SqlState ?? "n/a"})" : "";
+    Console.Error.WriteLine($"FAILED: unexpected {ex.GetType().Name}{codigo}; details omitted to protect fixture data and credentials.");
     return 1;
 }
 
@@ -176,6 +179,19 @@ static async Task EsperaDeBloqueoAsync(Fixture f)
 //     y no deja retención; nunca puede quedar una retención sobre un asiento que ya no existe.
 // Cada tarea usa su propio BerrutiDbContext y se compite en las dos órdenes de arranque (compra primero / reasignación
 // primero) con un desfase de 0..16 ms para recorrer solapamientos distintos.
+// Exception chain as types and MySQL error numbers only (no messages, so no data or credentials are printed).
+static string Diagnostico(Exception e)
+{
+    var partes = new List<string>();
+    for (var actual = e; actual is not null; actual = actual.InnerException)
+        partes.Add(actual is MySql.Data.MySqlClient.MySqlException m ? $"{actual.GetType().Name}#{m.Number}" : actual.GetType().Name);
+    // Production frames (method + line) and the throwing method locate the fault without printing any data.
+    var marcos = (e.StackTrace ?? "").Split('\n').Select(l => l.Trim())
+        .Where(l => l.Contains("API_Berruti")).Take(4)
+        .Select(l => l.Replace("at ", "").Split(" in ")[0] + (l.Contains(":line ") ? ":" + l[(l.LastIndexOf(":line ") + 6)..] : ""));
+    return string.Join(" <- ", partes) + $" thrown by {e.TargetSite?.DeclaringType?.Name}.{e.TargetSite?.Name}" + " | " + string.Join(" < ", marcos);
+}
+
 static async Task CarreraAsync(Fixture f, bool comprasPrimero)
 {
     var orden = comprasPrimero ? "purchase first" : "reassignment first";
@@ -201,7 +217,10 @@ static async Task CarreraAsync(Fixture f, bool comprasPrimero)
         inicio.SetResult();
         var errorCompra = await compra;
         var resultado = await cambio.ContinueWith(t => t);
-        Verificar(resultado.IsCompletedSuccessfully, $"{orden} #{i + 1}: the reassignment returned a result without an unhandled exception");
+        Verificar(resultado.IsCompletedSuccessfully, $"{orden} #{i + 1}: the reassignment returned a result without an unhandled exception"
+            + (resultado.Exception is { } fallo
+                ? $" [got {Diagnostico(fallo.InnerException ?? fallo)}; purchase: {(errorCompra is null ? "success" : Diagnostico(errorCompra))}]"
+                : ""));
         var r = resultado.Result;
         Verificar(errorCompra is null or AsientoNoDisponibleException, $"{orden} #{i + 1}: the purchase either succeeded or lost with AsientoNoDisponible (observed {errorCompra?.GetType().Name ?? "success"})");
         Verificar(r.Estado is 200 or 409, $"{orden} #{i + 1}: the reassignment answered 200 or 409 (observed {r.Estado})");

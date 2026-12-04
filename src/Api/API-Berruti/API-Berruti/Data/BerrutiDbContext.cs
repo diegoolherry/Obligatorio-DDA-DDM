@@ -136,7 +136,9 @@ public class BerrutiDbContext : DbContext
         salida.HasKey(s => s.Id);
         salida.Property(s => s.Id).HasColumnName("salida_id").HasMaxLength(8)
             .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
-        salida.Property(s => s.Fecha).HasColumnName("fecha").HasColumnType("date").IsRequired();
+        // El proveedor MySQL devuelve DateTime para `date`: sin conversor, materializar Salida falla con InvalidCastException (FIN-002, MySqlVehicles).
+        salida.Property(s => s.Fecha).HasColumnName("fecha").HasColumnType("date").IsRequired()
+            .HasConversion(d => d.ToDateTime(TimeOnly.MinValue), d => DateOnly.FromDateTime(d));
 
         var asientoSalida = modelo.Entity<AsientoSalida>();
         asientoSalida.ToTable("asiento_salida", t => t.HasCheckConstraint("ck_asiento_salida_numero", "numero_asiento >= 1"));

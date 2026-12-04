@@ -107,6 +107,16 @@ try
     Check(Throws<ConfiguracionAsientosException>(() => InventarioSalida.CrearAsientos(new Salida { Id = "SA-14", Fecha = s1.Fecha, VehiculoId = "VE-30" }, new Vehiculo { Id = "VE-30", Nombre = "x", CantidadAsientos = 30 })),
         "vehículo con configuración desconocida: error explícito");
 
+    // MySqlVehicles found that materializing Salida failed with InvalidCastException: the MySQL provider returns DateTime for
+    // a `date` column. Salida.Fecha must convert DateOnly <-> DateTime explicitly (metadata only, no connection is opened).
+    using (var modelo = new API_Berruti.Data.BerrutiDbContext(new DbContextOptionsBuilder<API_Berruti.Data.BerrutiDbContext>()
+        .UseMySQL("Server=localhost;Database=berruti_app;User ID=berruti_test;Password=sin-conexion").Options))
+    {
+        var fecha = modelo.Model.FindEntityType(typeof(Salida))!.FindProperty(nameof(Salida.Fecha))!;
+        Check(fecha.GetValueConverter()?.ProviderClrType == typeof(DateTime) && fecha.GetColumnType() == "date",
+            "Salida.Fecha se lee y escribe como DateTime sobre la columna date (sin InvalidCastException al materializar)");
+    }
+
     // Vehicle reassignment (S4): accepted only when every sold or held seat exists in the new plan.
     var v22 = vehiculos.Single(v => v.CantidadAsientos == 22);
     var de46 = Enumerable.Range(1, 46).ToList();
