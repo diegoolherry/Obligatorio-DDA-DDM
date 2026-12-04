@@ -1254,7 +1254,7 @@
         "Los pares de una misma salida comparten el inventario de asientos de su vehículo; un asiento vendido en un intervalo no se vende en otro superpuesto y sí en uno adyacente.",
         "Las tarifas estimadas (proporcionales al tiempo de viaje desde las tarifas demo) y las horas intermedias estimadas quedan marcadas en datos, búsqueda y documentación; la extensión del bloque Palmira–Colonia al 31/12/2026 queda marcada como no verificada.",
         "El reinicio local genera todo el catálogo y conserva el flujo Ombúes→Radial→Colonia todos los días; el cobrador demo puede compartir en cualquier servicio de hoy.",
-        "Ubicación del servicio lista solo los servicios de hoy, paginados en Blazor y con FlatList en Mobile, y cada parada del catálogo tiene coordenadas para la llegada aproximada.",
+        "Ubicación del servicio lista los servicios de hoy (si hoy no hay, los del próximo día con servicios, según la decisión de Diego en MVP-006 L25), paginados en Blazor y con FlatList en Mobile, y cada parada del catálogo tiene coordenadas para la llegada aproximada.",
         "Las pruebas de RouteCatalog, generación, compra por intervalo y las de tests/Mobile* pasan; el recorrido manual del camino feliz queda descrito en el PR."
       ],
       "evidence": "Iniciada el 2026-12-04 en feature/fin-017-01-catalogo, desde main con FIN-001/002/003/014 en done (seguimiento: odd/tasks/fin-017-venta-catalogo.md)."
