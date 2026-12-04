@@ -14,6 +14,7 @@
         @* Cada enlace se muestra según el rol de la sesión. Ocultarlos no autoriza nada: la API comprueba cada permiso. *@
         @if (EsPasajero)
         {
+            <li><NavLink class="nav-link" href="pasajero/compras">Mis compras</NavLink></li>
             <li><NavLink class="nav-link" href="pasajero/abonos">Mis abonos</NavLink></li>
             <li><NavLink class="nav-link" href="pasajero/ubicacion">Ubicación del servicio</NavLink></li>
         }
