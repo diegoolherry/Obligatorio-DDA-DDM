@@ -12,6 +12,8 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
 
     public Task<List<Vehiculo>> ListarVehiculosAsync() => contexto.Vehiculos.AsNoTracking().ToListAsync();
 
+    public Task<List<Tarifa>> ListarTarifasAsync() => contexto.Tarifas.AsNoTracking().ToListAsync();
+
     public Task<List<Salida>> ListarSalidasGeneradasAsync(DateOnly desde, DateOnly hasta) =>
         contexto.Salidas.AsNoTracking()
             .Where(s => s.SalidaCatalogoId != null && s.Fecha >= desde && s.Fecha <= hasta)
@@ -22,7 +24,7 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
             .Where(s => s.SalidaCatalogoId != null && s.Salida >= desde && s.Salida < hasta)
             .ToListAsync();
 
-    public async Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes)
+    public async Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes)
     {
         await using var transaccion = await contexto.Database.BeginTransactionAsync();
         try
@@ -38,6 +40,7 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
             }
 
             contexto.Tramos.AddRange(tramosNuevos);
+            contexto.Tarifas.AddRange(tarifasNuevas);
             foreach (var plan in salidasNuevas)
             {
                 contexto.Salidas.Add(plan.Salida);
@@ -49,7 +52,9 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
             await contexto.SaveChangesAsync();
             await transaccion.CommitAsync();
         }
-        catch (DbUpdateException e)
+        // El UPDATE/SELECT ... FOR UPDATE del contador SA- que vence por 1205 (lock wait timeout) llega como DbException del
+        // proveedor, no como DbUpdateException; se trata igual que un choque de índice: 409 y reintento, con el rollback de todo.
+        catch (Exception e) when (e is DbUpdateException or System.Data.Common.DbException)
         {
             contexto.ChangeTracker.Clear();
             throw new GeneracionConcurrenteException(e);
