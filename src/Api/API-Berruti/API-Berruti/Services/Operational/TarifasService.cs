@@ -24,6 +24,8 @@ public class TarifasService(ITarifasRepository repository) : ITarifasService
         tarifa.Importe = dto.Importe;
         tarifa.VigenteDesde = dto.VigenteDesde.Date;
         tarifa.VigenteHasta = dto.VigenteHasta.Date;
+        // FIN-017 L15: el administrador confirmó el valor al editarlo, deja de ser una estimación.
+        tarifa.Estimada = false;
         await repository.GuardarAsync();
         return ToDto(tarifa);
     }
@@ -57,6 +59,7 @@ public class TarifasService(ITarifasRepository repository) : ITarifasService
         TramoId = t.TramoId,
         Importe = t.Importe,
         VigenteDesde = t.VigenteDesde.Date,
-        VigenteHasta = t.VigenteHasta.Date
+        VigenteHasta = t.VigenteHasta.Date,
+        Estimada = t.Estimada
     };
 }

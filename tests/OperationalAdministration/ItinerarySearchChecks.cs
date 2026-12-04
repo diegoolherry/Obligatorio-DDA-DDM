@@ -21,6 +21,8 @@ internal static class ItinerarySearchChecks
         await CheckTransferWindowAsync(check);
         await CheckSearchDateAsync(check);
         await CheckTariffsAsync(check);
+        await CheckEstimatedFlagsAsync(check);
+        await CheckAdminTariffEstimateAsync(check);
         await CheckAllCombinationsOrderedAsync(check);
         await CheckValidationAsync(check);
         await CheckControllerAsync(check);
@@ -184,6 +186,54 @@ internal static class ItinerarySearchChecks
             "itineraries are ordered by departure and then arrival");
     }
 
+    // FIN-017 S5/S6: los clientes rotulan lo estimado; la búsqueda copia las marcas de Tarifa y HoraSalida.
+    private static async Task CheckEstimatedFlagsAsync(Action<bool, string> check)
+    {
+        var (plain, plainScenario) = Demo();
+        var demo = (await Search(plain, plainScenario)).Single();
+        check(!demo.PrecioEstimado && !demo.SalidaEstimada && !demo.LlegadaEstimada &&
+            demo.Tramos.All(t => !t.PrecioEstimado && !t.SalidaEstimada && !t.LlegadaEstimada),
+            "demo itinerary (Radial→Colonia 250, non-estimated tarifas, no catalog hours) carries no estimate flag");
+
+        var (repository, scenario) = Demo();
+        repository.Services[0].SalidaCatalogoId = "sc-a"; repository.Services[0].OrdenEmbarque = 1; repository.Services[0].OrdenDesembarque = 2;
+        repository.Services[1].SalidaCatalogoId = "sc-b"; repository.Services[1].OrdenEmbarque = 1; repository.Services[1].OrdenDesembarque = 2;
+        repository.EstimatedHours.Add(("sc-a", 2));
+        repository.EstimatedHours.Add(("sc-b", 1));
+        repository.Tariffs[0].Estimada = true;
+        var itinerary = (await Search(repository, scenario)).Single();
+        var (first, second) = (itinerary.Tramos[0], itinerary.Tramos[1]);
+        check(first.PrecioEstimado && !second.PrecioEstimado && itinerary.PrecioEstimado,
+            "an estimated tarifa marks its leg and the total, while the non-estimated 250 leg stays unmarked");
+        check(!first.SalidaEstimada && first.LlegadaEstimada && second.SalidaEstimada && !second.LlegadaEstimada,
+            "an estimated HoraSalida marks the departure or arrival of exactly the leg that uses that order");
+        check(!itinerary.SalidaEstimada && !itinerary.LlegadaEstimada,
+            "itinerary departure/arrival flags follow the first leg departure and the last leg arrival");
+
+        repository.EstimatedHours.Clear();
+        repository.EstimatedHours.Add(("sc-b", 2));
+        var last = (await Search(repository, scenario)).Single();
+        check(!last.Tramos[0].LlegadaEstimada && last.LlegadaEstimada && last.Tramos[1].LlegadaEstimada,
+            "an estimated final arrival marks the itinerary arrival");
+
+        var json = System.Text.Json.JsonSerializer.Serialize(itinerary, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        check(json.Contains("\"precioEstimado\":true") && json.Contains("\"salidaEstimada\"") && json.Contains("\"llegadaEstimada\""),
+            "the public contract names the flags precioEstimado, salidaEstimada and llegadaEstimada");
+    }
+
+    // FIN-017 L15: el administrador que edita una tarifa estimada la confirma, así que se guarda como no estimada.
+    private static async Task CheckAdminTariffEstimateAsync(Action<bool, string> check)
+    {
+        var repository = new MemoryTarifasRepository();
+        repository.Items.Add(new Tarifa { Id = "t-est", TramoId = "tramo-1", Importe = 150m, VigenteDesde = new DateTime(2026, 11, 23), VigenteHasta = new DateTime(2026, 12, 31), Estimada = true });
+        var service = new TarifasService(repository);
+        check((await service.ListarAsync()).Single().Estimada, "admin tarifa list exposes Estimada for an estimated tarifa");
+        var updated = await service.ActualizarAsync("t-est", new TarifaDto { TramoId = "tramo-1", Importe = 150m, VigenteDesde = new DateTime(2026, 11, 23), VigenteHasta = new DateTime(2026, 12, 31) });
+        check(!updated.Estimada && !repository.Items[0].Estimada, "editing an estimated tarifa from the admin stores it as not estimated, even with the same amount");
+        var created = await service.CrearAsync(new TarifaDto { TramoId = "tramo-1", Importe = 90m, VigenteDesde = new DateTime(2027, 1, 1), VigenteHasta = new DateTime(2027, 12, 31), Estimada = true });
+        check(!created.Estimada && !repository.Items[1].Estimada, "a tarifa created from the admin is stored as not estimated");
+    }
+
     private static async Task CheckValidationAsync(Action<bool, string> check)
     {
         var (repository, scenario) = Demo();
@@ -242,6 +292,7 @@ internal sealed class MemoryItinerariosRepository(EscenarioOperativo scenario) :
     public List<Tramo> Tramos { get; } = [.. scenario.Tramos];
     public List<Servicio> Services { get; } = [.. scenario.Servicios];
     public List<Tarifa> Tariffs { get; } = [.. scenario.Tarifas];
+    public List<(string SalidaId, int Orden)> EstimatedHours { get; } = [];
     public int Calls { get; private set; }
 
     // Deliberately unfiltered: the service must enforce the date and tariff rules itself.
@@ -249,4 +300,17 @@ internal sealed class MemoryItinerariosRepository(EscenarioOperativo scenario) :
     public Task<List<Tramo>> ListarTramosAsync() { Calls++; return Task.FromResult(Tramos.ToList()); }
     public Task<List<Servicio>> ListarServiciosAsync(DateTime desde, DateTime hasta) { Calls++; return Task.FromResult(Services.ToList()); }
     public Task<List<Tarifa>> ListarTarifasVigentesAsync(DateTime dia) { Calls++; return Task.FromResult(Tariffs.ToList()); }
+    public Task<List<(string SalidaId, int Orden)>> ListarHorasEstimadasAsync(IReadOnlyCollection<string> salidaCatalogoIds) =>
+        Task.FromResult(EstimatedHours.Where(h => salidaCatalogoIds.Contains(h.SalidaId)).ToList());
+}
+
+internal sealed class MemoryTarifasRepository : ITarifasRepository
+{
+    public List<Tarifa> Items { get; } = [];
+    public Task<List<Tarifa>> ListarAsync() => Task.FromResult(Items.ToList());
+    public Task<Tarifa?> BuscarAsync(string id) => Task.FromResult(Items.FirstOrDefault(t => t.Id == id));
+    public Task<bool> ExisteTramoAsync(string tramoId) => Task.FromResult(true);
+    public Task AgregarAsync(Tarifa tarifa) { Items.Add(tarifa); return Task.CompletedTask; }
+    public Task GuardarAsync() => Task.CompletedTask;
+    public Task EliminarAsync(Tarifa tarifa) { Items.Remove(tarifa); return Task.CompletedTask; }
 }
