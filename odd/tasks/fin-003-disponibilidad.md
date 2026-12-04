@@ -17,9 +17,9 @@ MVP-004 already implements holds by interval, the salida `FOR UPDATE` lock, `a<d
 
 | ID | Specs | Route | Commit |
 |---|---|---|---|
-| T1 Backlog in_progress, this document, reconcile stale purchase docs (data-model §2) | S1 | inline | |
-| T2 `GET api/servicios/{servicioId}/asientos` + tests | S2, S5 | inline | |
-| T3 Optional `NumeroAsiento` in `POST api/intentos-compra` + tests (invalid intervals, distinct salidas) | S2, S6 | inline, verify (item 4) | |
+| T1 Backlog in_progress, this document, reconcile stale purchase docs (data-model §2) | S1 | inline | 6286776 |
+| T2 `GET api/servicios/{servicioId}/asientos` + tests | S2, S5 | inline | 6bd7908 |
+| T3 Optional `NumeroAsiento` in `POST api/intentos-compra` + tests (invalid intervals, distinct salidas) | S2, S6 | worker (context backstop), verify (item 4) | f573720 |
 | T4 Idempotent creation with `ClaveCreacion`: model, migration + SQL, tests | S3, S7 | inline, verify (items 1, 4) | |
 | T5 MySQL race suite: same seat overlapping vs adjacent, chosen seat, repeated key | S3, S6, S7 | inline; Diego runs `--mysql` | |
 | T6 Docs (api.md, data-model), S4 evidence, PR manual walkthrough | S1-S7 | inline | |
@@ -29,3 +29,6 @@ MVP-004 already implements holds by interval, the salida `FOR UPDATE` lock, `a<d
 - **L1** (2026-12-04, Diego): «Acabo de cerrar FIN-002, con que puedo seguir? @docs/tasks.json» → recommendation FIN-003 → «si.»
 - **L2** (2026-12-04, Diego): seats «Consulta + elegir asiento (recomendado)»; lost response «Clave de creación del cliente (recomendado)».
 - **L3** Explorer map (mx8ynkc0-1-5fur): overlap in `IntentosCompraRepository.IntervalsOverlap` and `OcupacionAsientosCompra`; `ValidarParadasServicioAsync` checks embarque<desembarque on the same salida; `PoliticaConfirmacionCompra` integrated; `Compra:HoldMinutos 15`; Mercado Pago TEST Orders with `processed/accredited` + full amount; no public seat query; each POST creates a new intent; no MySQL race of two intents on the same seat with overlapping intervals; data-model §2 text says policy/idempotency not implemented (stale).
+- **L4** (2026-12-04, Diego): «usa tu propio worktree para trabajar» → work moved to `.worktrees/fin003` (branch `feature/fin-003-disponibilidad`); the main checkout went back to `feature/fin-002-01-api` with its own uncommitted `appsettings.Development.json` untouched.
+- **L5** T2: RED CS0246 (missing `IAsientosServicioRepository`, `PlanoAsientosServicio`); GREEN `dotnet run --project tests/PurchaseHolds` 101/101 (run from the repo root: it reads `BerrutiDbContext.cs` by relative path); API build 0 warnings. Pure rule `DisponibilidadAsientos` covers adjacency, overlap, inclusion, separation, other salida and invalid intervals offline; the EF queries of `AsientosServicioRepository` are left to the T5 MySQL suite.
+- **L6** T3 worker (mx8yzta9-2-4p63): RED CS0246 `SolicitudReserva`; GREEN PurchaseHolds 119/119 (parent re-ran: 119/119), PaymentContracts 378/0, MySqlPurchase/MySqlVehicles/API build OK. Chosen seats are reserved before automatic ones; `SeleccionarAsientoAsync` now uses `DisponibilidadAsientos.Ocupados`. EF path left to T5.
