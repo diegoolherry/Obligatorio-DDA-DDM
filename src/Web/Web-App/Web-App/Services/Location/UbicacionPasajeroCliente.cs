@@ -10,11 +10,9 @@ public class UbicacionPasajeroCliente(ISesionCliente sesion)
 {
     private static readonly JsonSerializerOptions Json = CrearOpciones();
 
-    public async Task<(IReadOnlyList<ServicioUbicacionDto> Items, int? Estado, string? Error)> ListarServiciosAsync()
-    {
-        var (items, estado, error) = await LeerAsync<List<ServicioUbicacionDto>>("api/ubicacion/servicios", []);
-        return (items, estado, error);
-    }
+    // Una página de los servicios de hoy; la API valida página y tamaño (400).
+    public Task<(PaginaServiciosUbicacionDto? Pagina, int? Estado, string? Error)> ListarServiciosAsync(int pagina, int tamano) =>
+        LeerAsync<PaginaServiciosUbicacionDto?>($"api/ubicacion/servicios?pagina={pagina}&tamano={tamano}", null);
 
     public Task<(ConsultaUbicacionResponse? Item, int? Estado, string? Error)> ConsultarAsync(string servicioId) =>
         LeerAsync<ConsultaUbicacionResponse?>("api/ubicacion/servicios/" + Uri.EscapeDataString(servicioId), null);
@@ -34,6 +32,7 @@ public class UbicacionPasajeroCliente(ISesionCliente sesion)
 
     private static string Mensaje(int? estado, string mensaje) => estado switch
     {
+        400 => "La página pedida no es válida. Volvé a la primera página.",
         403 => "Tu cuenta no tiene permiso de pasajero para consultar la ubicación.",
         404 => "El servicio ya no existe. Actualizá la lista.",
         _ => mensaje
