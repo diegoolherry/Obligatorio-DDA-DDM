@@ -328,7 +328,7 @@ test('authorizedRequest encodes an integer query itself; the path still cannot c
   const read = await service.authorizedRequest({ method: 'GET', path: '/api/ubicacion/servicios', query: { pagina: 2, tamano: 20 } });
   assert.deepEqual(read, { outcome: 'response', status: 200, body: { items: [] } });
   assert.equal(calls[1][0], 'https://api.example.invalid/api/ubicacion/servicios?pagina=2&tamano=20');
-  const rejected = [{ pagina: 1.5 }, { pagina: -1 }, { pagina: Number.NaN }, { pagina: '1' }, { 'a&b': 1 }, { 'x=y': 1 }, { '': 1 }];
+  const rejected = [null, 'pagina=1', { pagina: 1.5 }, { pagina: -1 }, { pagina: Number.NaN }, { pagina: '1' }, { 'a&b': 1 }, { 'x=y': 1 }, { '': 1 }];
   for (const query of rejected) {
     assert.deepEqual(await service.authorizedRequest({ method: 'GET', path: '/api/ubicacion/servicios', query }), { outcome: 'invalidRequest' }, JSON.stringify(query));
   }

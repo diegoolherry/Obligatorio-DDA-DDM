@@ -27,6 +27,7 @@ function validIdentity(value: unknown): value is Record<string, unknown> {
 /** '' without query, '?a=1&b=2' for letter keys and non-negative integers, undefined if anything else. */
 function queryString(query: Record<string, number> | undefined): string | undefined {
   if (query === undefined) return '';
+  if (query === null || typeof query !== 'object' || Array.isArray(query)) return undefined;
   const pairs: string[] = [];
   for (const [key, value] of Object.entries(query)) {
     if (!/^[A-Za-z]+$/.test(key) || typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return undefined;
