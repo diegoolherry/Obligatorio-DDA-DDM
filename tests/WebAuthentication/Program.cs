@@ -637,6 +637,115 @@ Check(rutasSource.Contains("solo a las próximas generaciones") && salidasSource
     && rutasSource.Contains("ParadasBloqueadas") && salidasSource.Contains("Una salida no cambia de ruta"),
     "ruta/salida editors warn that changes apply only to future generations and lock stops with active salidas (source check)");
 Check(WebSource("Components/Layout/NavMenu.razor").Contains("href=\"admin/catalogo\""), "navigation links the catalog page next to the operational admin link (source check)");
+// FIN-023: public passenger sign-up client (anonymous, typed contract, never opens a session).
+SolicitudRegistroDto Registration() => new() { Nombre = "Ana Prueba", Correo = "nueva@example.invalid", Contrasena = "ficticia-1" };
+const string registrationOk = "{\"correo\":\"nueva@example.invalid\",\"rol\":\"pasajero\"}";
+ServiceProvider RegistrationProvider(FakeHandler handler, string? url = "https://api.example.invalid/")
+{
+    var services = new ServiceCollection();
+    services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Api:BaseUrl"] = url }).Build());
+    services.AddSingleton<TimeProvider>(new TestClock());
+    services.AddHttpClient("Autenticacion").ConfigurePrimaryHttpMessageHandler(() => handler);
+    services.AddScoped<ISesionCliente, SesionCliente>();
+    services.AddScoped<RegistroCliente>();
+    services.AddScoped<RegistroPendiente>();
+    return services.BuildServiceProvider();
+}
+var regFake = new FakeHandler();
+using (var regProvider = RegistrationProvider(regFake))
+using (var regScope = regProvider.CreateScope())
+{
+    var reg = regScope.ServiceProvider.GetRequiredService<RegistroCliente>();
+    var regSession = regScope.ServiceProvider.GetRequiredService<ISesionCliente>();
+    regFake.Reply = _ => Task.FromResult(Response(201, registrationOk));
+    var created = await reg.RegistrarAsync(Registration());
+    Check(created == new ResultadoAutenticacion(true, 201, "registroConfirmado", "Cuenta creada. Ya podés ingresar.") && regFake.Calls == 1,
+        "registration 201 maps to success");
+    Check(regFake.LastMethod == "POST" && regFake.LastPath == "/api/autenticacion/registro" && regFake.LastQuery == "" && regFake.LastBearer == null,
+        "registration exact request: POST, path, no query, no Authorization");
+    Check(regFake.LastBody == "{\"nombre\":\"Ana Prueba\",\"correo\":\"nueva@example.invalid\",\"contrasena\":\"ficticia-1\"}",
+        "registration exact JSON body (nombre, correo, contrasena only)");
+    Check(!regSession.Estado.Autenticada && regSession.Estado.Rol == null, "registration success never opens a session");
+
+    regFake.Reply = _ => Task.FromResult(Response(409, "{\"codigo\":\"correoRegistrado\",\"mensaje\":\"Ya existe una cuenta con ese correo.\"}"));
+    var dup = await reg.RegistrarAsync(Registration());
+    Check(dup == new ResultadoAutenticacion(false, 409, "correoRegistrado", "Ya existe una cuenta con ese correo."), "registration 409 maps to correoRegistrado with server message");
+    regFake.Reply = _ => Task.FromResult(Response(409, "{\"codigo\":\"otro\",\"mensaje\":\"secreto\"}"));
+    var otherConflict = await reg.RegistrarAsync(Registration());
+    Check(!otherConflict.Exito && otherConflict.Codigo == "respuestaInvalida" && !otherConflict.Mensaje.Contains("secreto"), "registration unknown 409 body is not echoed");
+
+    regFake.Reply = _ => Task.FromResult(Response(400, "{\"title\":\"x\",\"errors\":{\"Contrasena\":[\"La contraseña debe tener entre 8 y 255 caracteres.\"],\"Correo\":[\"El correo no es válido.\"]}}"));
+    var invalid = await reg.RegistrarAsync(Registration());
+    Check(!invalid.Exito && invalid.EstadoHttp == 400 && invalid.Codigo == "validacion"
+        && invalid.Mensaje == "La contraseña debe tener entre 8 y 255 caracteres. El correo no es válido.", "registration 400 known messages are shown");
+    regFake.Reply = _ => Task.FromResult(Response(400, "{\"errors\":{\"Nombre\":[\"mensaje desconocido\"]}}"));
+    var unknown400 = await reg.RegistrarAsync(Registration());
+    Check(!unknown400.Exito && unknown400.Codigo == "respuestaInvalida" && !unknown400.Mensaje.Contains("desconocido"), "registration unknown 400 message is not echoed");
+
+    regFake.Reply = _ => Task.FromResult(Response(500, "stack trace secreto"));
+    var server = await reg.RegistrarAsync(Registration());
+    Check(!server.Exito && server.EstadoHttp == 500 && server.Codigo == "servidor" && !server.Mensaje.Contains("secreto"), "registration 500 maps to retryable server error");
+    regFake.Reply = _ => throw new HttpRequestException("private detail");
+    var offlineReg = await reg.RegistrarAsync(Registration());
+    Check(!offlineReg.Exito && offlineReg.EstadoHttp == null && offlineReg.Codigo == "red" && !offlineReg.Mensaje.Contains("private"), "registration network failure is sanitized and retryable");
+    regFake.Reply = _ => throw new TaskCanceledException();
+    var timeoutReg = await reg.RegistrarAsync(Registration());
+    Check(!timeoutReg.Exito && timeoutReg.Codigo == "tiempoAgotado", "registration timeout maps to retryable error");
+    regFake.Reply = _ => Task.FromResult(Response(201, "{\"correo\":\"nueva@example.invalid\",\"rol\":\"administrador\"}"));
+    var wrongRole = await reg.RegistrarAsync(Registration());
+    Check(!wrongRole.Exito && wrongRole.Codigo == "respuestaInvalida", "registration 201 with a non-passenger role is rejected");
+    regFake.Reply = _ => Task.FromResult(Response(201, "no es json"));
+    Check(!(await reg.RegistrarAsync(Registration())).Exito, "registration 201 with malformed body is rejected");
+    regFake.Reply = _ => Task.FromResult(Response(302));
+    Check(!(await reg.RegistrarAsync(Registration())).Exito, "registration unexpected status is rejected");
+
+    int before = regFake.Calls;
+    var localInvalid = await reg.RegistrarAsync(new SolicitudRegistroDto { Nombre = "", Correo = "x", Contrasena = "corta" });
+    Check(!localInvalid.Exito && localInvalid.Codigo == "validacion" && regFake.Calls == before
+        && localInvalid.Mensaje.Contains("El nombre es obligatorio.") && localInvalid.Mensaje.Contains("El correo no es válido.")
+        && localInvalid.Mensaje.Contains("La contraseña debe tener entre 8 y 255 caracteres."), "registration validates locally before sending");
+
+    var gate = new TaskCompletionSource<HttpResponseMessage>();
+    regFake.Reply = _ => gate.Task;
+    var regFirst = reg.RegistrarAsync(Registration());
+    var second = await reg.RegistrarAsync(Registration());
+    Check(!second.Exito && second.Codigo == "ocupado" && regFake.Calls == before + 1, "registration blocks duplicate concurrent submissions");
+    gate.SetResult(Response(201, registrationOk));
+    Check((await regFirst).Exito, "registration completes after the blocked duplicate");
+}
+foreach (var url in new string?[] { null, "http://api.example.invalid", "https://api.example.invalid/?q=1" })
+{
+    var transport = new FakeHandler();
+    using var p = RegistrationProvider(transport, url);
+    using var s = p.CreateScope();
+    var r = await s.ServiceProvider.GetRequiredService<RegistroCliente>().RegistrarAsync(Registration());
+    Check(!r.Exito && r.Codigo == "configuracion" && r.Mensaje.Contains("Api:BaseUrl") && transport.Calls == 0, "registration unsafe/missing URL fails before transport");
+}
+using (var pendingProvider = RegistrationProvider(new FakeHandler()))
+{
+    using var s1 = pendingProvider.CreateScope();
+    var holder = s1.ServiceProvider.GetRequiredService<RegistroPendiente>();
+    Check(holder.Consumir() == null, "no pending registration notice by default");
+    holder.Publicar("nueva@example.invalid");
+    Check(holder.Consumir() == "nueva@example.invalid" && holder.Consumir() == null, "pending registration email is consumed exactly once");
+    holder.Publicar("nueva@example.invalid");
+    using var s2 = pendingProvider.CreateScope();
+    Check(s2.ServiceProvider.GetRequiredService<RegistroPendiente>().Consumir() == null, "pending registration email is isolated per circuit");
+}
+string registroPage = WebSource("Components/Pages/Registro.razor");
+Check(registroPage.Contains("@page \"/registro\"") && registroPage.Contains("<DataAnnotationsValidator />") && registroPage.Contains("<ResumenValidacion />")
+    && registroPage.Contains("<fieldset disabled=\"@Ocupada\">") && registroPage.Contains("aria-busy=") && registroPage.Contains("ClienteRegistro.RegistrarAsync")
+    && registroPage.Contains("Pendiente.Publicar") && registroPage.Contains("NavigateTo(\"ingreso\")")
+    && !registroPage.Contains("NavigateTo($") && !registroPage.Contains("?correo") && registroPage.Contains("ValidationMessage For=\"() => _solicitud.Nombre\""),
+    "registration page wiring: validation, busy fieldset, publish then navigate without email in the URL (source check)");
+string loginForRegistration = WebSource("Components/Pages/Login.razor");
+Check(loginForRegistration.Contains("Pendiente.Consumir()") && loginForRegistration.Contains("href=\"registro\"") && loginForRegistration.Contains("¿No tenés cuenta?"),
+    "login consumes the pending email and links to registration (source check)");
+var navAnon = System.Text.RegularExpressions.Regex.Match(WebSource("Components/Layout/NavMenu.razor"), @"else\s*\{(?<anon>[^}]*)\}");
+Check(navAnon.Success && navAnon.Groups["anon"].Value.Contains("href=\"ingreso\"") && navAnon.Groups["anon"].Value.Contains("href=\"registro\"")
+    && System.Text.RegularExpressions.Regex.Matches(WebSource("Components/Layout/NavMenu.razor"), "href=\"registro\"").Count == 1,
+    "menu shows 'Crear cuenta' only in the unauthenticated branch (source check)");
+Check(source.Contains("AddScoped<RegistroCliente>()") && source.Contains("AddScoped<RegistroPendiente>()"), "registration services are scoped per circuit (source check)");
 Console.WriteLine($"{checks - failures}/{checks} PASS");
 return failures == 0 ? 0 : 1;
 

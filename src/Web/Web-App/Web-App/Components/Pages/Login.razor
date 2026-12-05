@@ -2,6 +2,7 @@
 @using Web_App.Models.Authentication
 @using Web_App.Services.Authentication
 @inject ISesionCliente Sesion
+@inject RegistroPendiente Pendiente
 
 <PageTitle>Ingresar · Berrutti</PageTitle>
 
@@ -53,6 +54,7 @@
                 </fieldset>
                 <p class="field-hint mb-hint">Conservamos tu correo; la contraseña se borra por seguridad.</p>
             </EditForm>
+            <p class="mb-hint">¿No tenés cuenta? <a href="registro">Creá una</a></p>
         }
     </Tarjeta>
 </div>
@@ -66,6 +68,15 @@
     private bool _enviando;
     private bool Ocupada => _enviando || Sesion.Estado.Ocupada;
     private bool Rechazado => _mensaje != null && _tipo == TipoAviso.Error;
+
+    protected override void OnInitialized()
+    {
+        // Correo de una cuenta recién creada (FIN-023): se consume una sola vez y no viaja por la URL.
+        var correo = Pendiente.Consumir();
+        if (correo == null) return;
+        _solicitud.Correo = correo;
+        Informar("Cuenta creada. Ingresá con tu correo y tu contraseña.", TipoAviso.Exito);
+    }
 
     private async Task IngresarAsync()
     {
