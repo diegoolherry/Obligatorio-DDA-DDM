@@ -23,7 +23,7 @@ Riesgo: item 1 (migración de `usuario`) e item 2 (autenticación) → verificac
 
 | ID | Specs | Ruta | Estado | Commit |
 |---|---|---|---|---|
-| T1 | S2, S3, S5, S7, S8 | API inline (parent) | pending | |
+| T1 | S2, S3, S5, S7, S8 | API inline (parent) | done | 75f81f2 |
 | T2 | S1, S4, S6, S7, S8 | Web Blazor (worker) | pending | |
 | T3 | S1, S4, S6, S7, S8 | Mobile Expo (worker) | pending | |
 | T4 | S1–S8 | Verificación independiente + docs/PR | pending | |
@@ -33,3 +33,4 @@ Riesgo: item 1 (migración de `usuario`) e item 2 (autenticación) → verificac
 - **L1** (pedido original, 2026-12-05): «cambiate a main, decidimos q tarea hacer y creamos en .worktree y su rama.» → eligió FIN-023; luego «dale nomas». Descripción de la tarea en el backlog: «agrega una tarea q sea añadir la parte de crear cuenta».
 - **L2** (decisiones de Diego, 2026-12-05): nombre en «Columna `nombre` en `usuario`»; tras crear «Vuelve al login con el correo cargado»; contraseña «Mínimo 8 caracteres, máximo 255»; responsable «Diego (revisa Enzo)».
 - **L3** (exploración): Web `Login.razor` en `/ingreso` con `SesionCliente` (cliente `Autenticacion`); Mobile pestañas expo-router, el alta va como modo dentro de la pestaña `ingreso` para no tocar `visibleTabs`; pruebas son harness de consola (`tests/AuthenticationSessions`, `tests/WebAuthentication`) y `node --test` (`tests/MobileAuthentication`).
+- **L4** (T1, 75f81f2): `tests/AuthenticationSessions --unit` 99/99 PASS (22 nuevas FIN-023: 201, 409 duplicado y carrera, rol ignorado, sin token, validación DTO); `AuthenticationContracts` 58/58; `MySqlPersistence --unit` PASS. El escenario MySQL `--mysql` (hash persistido, nombre, alta→ingreso, duplicado sin consumir contador) compila pero NO se ejecutó: falta `.local/mysql-tests.json` y fixture fresca. Commit de ~350 líneas de autor + 1902 generadas (Designer de la migración).
