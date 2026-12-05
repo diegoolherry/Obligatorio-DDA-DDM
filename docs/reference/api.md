@@ -307,10 +307,10 @@ Las rutas existentes de administración que asignan, renuevan, suspenden o react
 
 La consulta cubre únicamente eventos existentes desde que se incorporó el registro administrativo. No reconstruye cambios previos ni afirma ser un historial completo de toda operación pasada. No agrega filtros ni paginación.
 
-## Auditoría administrativa de paradas (MVP-007-07)
+## Auditoría administrativa del catálogo (MVP-007-07/08)
 
 Las rutas existentes `POST` y `PUT` de `/api/administracion/paradas` requieren el rol `Administrador`. En las altas y actualizaciones, el actor proviene del claim autenticado y la fecha es UTC; cada cambio y su evento de auditoría se guardan juntos. Las bajas conservan su comportamiento y no generan eventos. Esta ampliación no agrega endpoints CRUD.
 
-La auditoría de altas y actualizaciones de tramos queda pendiente para el siguiente corte administrativo; esta sección no afirma que ya se registren.
+Las rutas existentes `POST` y `PUT` de tramos, servicios y tarifas también registran actor autenticado y fecha UTC junto con la escritura del catálogo. Las bajas conservan su comportamiento y no generan eventos. La generación masiva existente de tramos y servicios queda pendiente para U9; los cortes actuales no representan todos los cambios posibles del catálogo.
 
 Si dos asignaciones de rol compiten por la membresía única, el conflicto específico se responde con 409 sin detalle de base de datos; otros errores no se convierten en ese conflicto. En la consulta de validaciones, `sinSaldo` se muestra solo si el saldo almacenado es cero; los datos inconsistentes quedan como no disponibles.

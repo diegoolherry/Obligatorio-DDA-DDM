@@ -10,5 +10,6 @@ public interface ITramosRepository
     Task<Parada?> BuscarParadaAsync(string id);
     Task AgregarAsync(Tramo tramo);
     Task GuardarAsync();
+    Task GuardarConAuditoriaAsync(string actorIdentificadorPublico, DateTime fechaUtc, string accion, string objetivo, string detalle);
     Task EliminarAsync(Tramo tramo);
 }

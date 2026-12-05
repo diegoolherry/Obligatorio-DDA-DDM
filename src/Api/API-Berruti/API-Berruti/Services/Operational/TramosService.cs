@@ -17,14 +17,14 @@ public class TramosService(ITramosRepository repository) : ITramosService
         }
         return tramos.Select(t => ToDto(t, paradas[t.OrigenId], paradas[t.DestinoId])).ToArray();
     }
-    public async Task<TramoDto> CrearAsync(TramoDto dto)
+    public async Task<TramoDto> CrearAsync(TramoDto dto, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var tramo = await CrearEntidadAsync(dto);
         await repository.AgregarAsync(tramo);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "crear", tramo.Id, "Tramo creado");
         return await MapearAsync(tramo);
     }
-    public async Task<TramoDto> ActualizarAsync(string id, TramoDto dto)
+    public async Task<TramoDto> ActualizarAsync(string id, TramoDto dto, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var tramo = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
         ValidarParadas(dto);
@@ -32,7 +32,7 @@ public class TramosService(ITramosRepository repository) : ITramosService
             throw new ArgumentException("El origen y destino deben ser paradas existentes.");
         tramo.OrigenId = dto.OrigenId;
         tramo.DestinoId = dto.DestinoId;
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "actualizar", tramo.Id, "Tramo actualizado");
         return await MapearAsync(tramo);
     }
     public async Task EliminarAsync(string id)

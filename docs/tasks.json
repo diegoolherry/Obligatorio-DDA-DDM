@@ -1708,6 +1708,35 @@
         "La concurrencia de membresía de rol identificada se traduce a 409 seguro y los errores de base de datos ajenos no se clasifican como conflicto de rol.",
         "La proyección administrativa solo presenta sinSaldo cuando el saldo registrado es cero; los resultados inconsistentes no afirman un estado válido."
       ]
+    },
+    {
+      "id": "MVP-007-08",
+      "parentId": "MVP-007",
+      "name": "Auditar segmentos, servicios y tarifas",
+      "description": "Registrar actor autenticado y fecha UTC en altas y actualizaciones existentes de tramos, servicios y tarifas, sin cambiar sus reglas operativas. La generacion masiva queda para U9.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T21:26:59-03:00",
+      "startedAt": "2026-12-04T21:26:59-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) Inicio U8 autorizado por Enzo sobre ramas locales en curso; dependencias MVP-007-02/07 siguen pendientes. Base afcaf2a; sin commit ni PR.\n(2) OperationalAdministration 167 checks PASS; API build 0 warnings/0 errors; MySQL no verificado.\n(3) MVP-006 intacto; Diego pendiente; U8 no completado; generacion masiva reservada para U9.",
+      "dependencies": [
+        "MVP-002",
+        "MVP-007-02",
+        "MVP-007-07"
+      ],
+      "acceptanceCriteria": [
+        "Las altas y actualizaciones existentes de tramos, servicios y tarifas guardan el evento de auditoria con el cambio en la misma escritura; las bajas siguen sin evento.",
+        "El actor proviene de la identidad autenticada y la fecha UTC del servidor; la auditoria no incluye datos sensibles ni contenido completo de la solicitud.",
+        "La generacion masiva existente de tramos y servicios queda explicitamente pendiente para U9; no se afirma auditoria completa del catalogo."
+      ]
     }
   ]
 }
