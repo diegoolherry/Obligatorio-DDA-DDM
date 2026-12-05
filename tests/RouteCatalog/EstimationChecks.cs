@@ -111,14 +111,19 @@ internal static class EstimationChecks
         var resultado = await service.GenerarAsync(Rango(Lunes, Domingo));
         var claveDe = datos.Salidas.ToDictionary(s => s.Id, s => datos.Rutas.Single(r => r.Id == s.RutaId).Clave);
         var conPares = repo.Servicios.Select(s => claveDe[s.SalidaCatalogoId!]).ToHashSet();
+        // FIN-017 T11: una ruta cuyas salidas son todas el mismo ómnibus que las de otra (NP-CAR-P) vende sus pares desde esa otra ruta.
+        var compartidas = API_Berruti.Data.Catalogo.SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
+        foreach (var ruta in datos.Rutas)
+            if (!conPares.Contains(ruta.Clave) && datos.Salidas.Where(s => s.RutaId == ruta.Id).All(s => compartidas.ContainsKey(s.Id) && conPares.Contains(claveDe[compartidas[s.Id]])))
+                conPares.Add(ruta.Clave);
         check(Estimables.All(conPares.Contains), "NP-CAR, NP-CAR-P, CAR-NP and CAR-NP-P now generate pairs");
         check(ConDuracionDeReferencia.All(conPares.Contains), "the four routes with reference durations now generate pairs");
         check(datos.Rutas.All(r => conPares.Contains(r.Clave)), "every catalog route generates pairs");
         check(resultado.RutasSinHorasCompletas.Count == 0, "the generation result reports no route with stops lacking hours");
-        var polancosServicios = repo.Servicios.Where(s => claveDe[s.SalidaCatalogoId!] == "NP-CAR-P").ToList();
+        var polancosServicios = repo.Servicios.Where(s => claveDe[s.SalidaCatalogoId!] == "NP-COL-P").ToList();
         var porNombre = repo.Tramos.ToDictionary(t => t.Id, t => (nombres[t.OrigenId], nombres[t.DestinoId]));
-        check(polancosServicios.Select(s => porNombre[s.TramoId]).ToHashSet().SetEquals(
-            [("Nueva Palmira", "Polancos"), ("Nueva Palmira", "Carmelo"), ("Polancos", "Carmelo")]), "NP-CAR-P sells all three stop pairs");
+        check(polancosServicios.Select(s => porNombre[s.TramoId]).ToHashSet().IsSupersetOf(
+            [("Nueva Palmira", "Polancos"), ("Nueva Palmira", "Carmelo"), ("Polancos", "Carmelo")]), "NP-CAR-P sells all three stop pairs (from its carrier NP-COL-P, the same bus)");
         check(repo.Servicios.All(s => s.Llegada > s.Salida), "estimated pairs arrive after they depart");
 
         // S5: una tarifa estimada por tramo generado, proporcional a los minutos con la tasa de las dos tarifas demo.

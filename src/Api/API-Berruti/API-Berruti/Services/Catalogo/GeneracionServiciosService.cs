@@ -1,3 +1,4 @@
+using API_Berruti.Data.Catalogo;
 using API_Berruti.DTOs.Catalogo;
 using API_Berruti.Models.Catalogo;
 using API_Berruti.Models.Operational;
@@ -58,6 +59,17 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
         var salidasPorRuta = datos.Salidas.ToLookup(s => s.RutaId);
         var horasPorSalida = datos.Horas.GroupBy(h => h.SalidaId).ToDictionary(g => g.Key, g => g.OrderBy(h => h.Orden).ToList());
         var rutasPorBloque = datos.Rutas.ToLookup(r => r.BloqueId);
+        // FIN-017 T11: salidas del catálogo que son el mismo ómnibus que otra (SalidasCompartidas): no generan Salida propia.
+        var absorbidas = SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
+        var rutaDeSalida = datos.Salidas.ToDictionary(s => s.Id, s => datos.Rutas.Single(r => r.Id == s.RutaId));
+        var bloqueDeRuta = datos.Bloques.ToDictionary(b => b.Id);
+
+        bool PortadoraOpera(string portadoraId, DateOnly fecha)
+        {
+            var ruta = rutaDeSalida[portadoraId];
+            var resolucion = CalendarioCatalogo.Resolver(fecha, bloqueDeRuta[ruta.BloqueId], datos.Feriados, datos.Excepciones);
+            return resolucion.Estado == EstadoDia.Opera && resolucion.Dias.Contains(datos.Salidas.Single(x => x.Id == portadoraId).Dias);
+        }
 
         var tramosUsados = new Dictionary<string, Tramo>();
         var tramosNuevos = new List<Tramo>();
@@ -82,6 +94,8 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
                     var vehiculo = VehiculoDe(ruta, vehiculos);
                     foreach (var salida in salidasDelDia)
                     {
+                        // Si la salida que porta el ómnibus también corre ese día, ella ya genera los pares de esta; si no corre, se genera la propia.
+                        if (absorbidas.TryGetValue(salida.Id, out var portadoraId) && PortadoraOpera(portadoraId, fecha)) continue;
                         // Una salida existente conserva su identificador; una nueva se planifica sin él hasta guardar.
                         PlanSalida? plan = null;
                         var salidaId = salidasExistentes.GetValueOrDefault((salida.Id, fecha));
@@ -124,6 +138,8 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
         var minutosPorTramo = new Dictionary<(string, string), List<int>>();
         foreach (var salida in datos.Salidas)
         {
+            // Una salida absorbida es el mismo viaje que su portadora: no aporta una segunda duración (estimada) a los tramos compartidos.
+            if (absorbidas.ContainsKey(salida.Id)) continue;
             var paradasSalida = paradasPorRuta.GetValueOrDefault(salida.RutaId)?.ToDictionary(p => p.Orden, p => p.ParadaId);
             var horasSalida = horasPorSalida.GetValueOrDefault(salida.Id);
             if (paradasSalida is null || horasSalida is null) continue;

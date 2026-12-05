@@ -196,6 +196,65 @@ public static class VehiculosPorRuta
     }
 }
 
+// FIN-017 T11 (Diego, L34: «Es el mismo ómnibus»): salidas publicadas en dos hojas del horario que son un único ómnibus.
+// La salida absorbida (ruta + hora de salida + tipos de día) no genera una Salida propia: sus pares de paradas ya los genera la salida
+// que la porta (una Salida, un inventario de asientos, el vehículo de la ruta portadora). El horario publicado sigue mostrando las dos.
+// Lista explícita y confirmada por Diego, no una heurística: otras salidas parecidas no se unifican sin su confirmación.
+public sealed record SalidaCompartida(string RutaAbsorbida, string RutaPortadora, string Hora, IReadOnlyList<DiasOperacion> Dias);
+
+public static class SalidasCompartidas
+{
+    public static IReadOnlyList<SalidaCompartida> Lista { get; } =
+    [
+        // Nueva Palmira → Carmelo 05:20 es el ómnibus de Nueva Palmira → Colonia 05:20 (Carmelo es su segunda parada).
+        new("NP-CAR", "NP-COL", "05:20", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados]),
+        // Nueva Palmira → Carmelo, por Polancos 07:45 es el ómnibus de Nueva Palmira → Colonia, por Polancos 07:45.
+        new("NP-CAR-P", "NP-COL-P", "07:45", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados, DiasOperacion.DomingosYFeriados])
+    ];
+
+    // Salida del catálogo absorbida → salida del catálogo que la porta (mismo tipo de día y misma hora de salida), sobre el catálogo dado.
+    public static Dictionary<string, string> Resolver(IEnumerable<RutaCatalogo> rutas, IEnumerable<SalidaCatalogo> salidas, IEnumerable<HoraSalida> horas)
+    {
+        var rutasPorClave = rutas.ToDictionary(r => r.Clave);
+        var salidasLista = salidas.ToList();
+        var primeraHora = horas.Where(h => h.Orden == 1).ToDictionary(h => h.SalidaId, h => h.Hora);
+        string? Buscar(string ruta, string hora, DiasOperacion dias) =>
+            rutasPorClave.TryGetValue(ruta, out var r)
+                ? salidasLista.FirstOrDefault(s => s.RutaId == r.Id && s.Dias == dias && primeraHora.TryGetValue(s.Id, out var h) && h == TimeSpan.ParseExact(hora, @"hh\:mm", CultureInfo.InvariantCulture))?.Id
+                : null;
+
+        var resultado = new Dictionary<string, string>();
+        foreach (var compartida in Lista)
+            foreach (var dias in compartida.Dias)
+            {
+                var absorbida = Buscar(compartida.RutaAbsorbida, compartida.Hora, dias);
+                var portadora = Buscar(compartida.RutaPortadora, compartida.Hora, dias);
+                if (absorbida is not null && portadora is not null) resultado[absorbida] = portadora;
+            }
+        return resultado;
+    }
+
+    // Errores de la lista frente a la transcripción: una entrada que no encuentra su salida absorbida o la que la porta, o cuyas paradas
+    // absorbidas no son una subsecuencia ordenada de las de la portadora, dejaría tramos sin servicio.
+    public static List<string> Validar(ArchivoHorarios archivo)
+    {
+        var errores = new List<string>();
+        var rutas = (archivo.Bloques ?? []).SelectMany(b => b.Rutas ?? []).ToDictionary(r => r.Clave);
+        foreach (var c in Lista)
+            foreach (var dias in c.Dias)
+            {
+                RutaArchivo? absorbida = rutas.GetValueOrDefault(c.RutaAbsorbida), portadora = rutas.GetValueOrDefault(c.RutaPortadora);
+                var a = absorbida?.Salidas?.FirstOrDefault(s => s.Dias == dias.ToString() && s.Horas?.FirstOrDefault() == c.Hora);
+                var p = portadora?.Salidas?.FirstOrDefault(s => s.Dias == dias.ToString() && s.Horas?.FirstOrDefault() == c.Hora);
+                if (a is null || p is null) { errores.Add($"Salida compartida {c.RutaAbsorbida} {c.Hora} {dias}: no se encuentra en la transcripción."); continue; }
+                var paradas = portadora!.Paradas!.GetEnumerator();
+                if (!absorbida!.Paradas!.All(x => { while (paradas.MoveNext()) if (paradas.Current == x) return true; return false; }))
+                    errores.Add($"Salida compartida {c.RutaAbsorbida} {c.Hora} {dias}: sus paradas no son una subsecuencia de las de {c.RutaPortadora}.");
+            }
+        return errores;
+    }
+}
+
 public class CatalogoSembrado
 {
     public List<Parada> ParadasNuevas { get; init; } = [];
