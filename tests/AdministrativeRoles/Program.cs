@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using MySql.Data.MySqlClient;
 
 var fallos = 0;
 void Comprobar(string nombre, bool resultado)
@@ -52,6 +53,39 @@ var entity = context.Model.FindEntityType(typeof(AuditoriaAdministrativa));
 var actorForeignKey = entity?.GetForeignKeys().SingleOrDefault(foreignKey => foreignKey.Properties.Any(property => property.Name == "ActorUsuarioId"));
 Comprobar("el modelo persiste auditoría en una tabla identificada", entity?.GetTableName() == "auditoria_administrativa" && entity.FindPrimaryKey() is not null);
 Comprobar("la auditoría enlaza el actor a usuario con borrado restringido", actorForeignKey?.PrincipalEntityType.ClrType.Name == "Usuario" && actorForeignKey.DeleteBehavior == DeleteBehavior.Restrict);
+Comprobar("la excepción de concurrencia EF se reconoce como conflicto esperado",
+    AsignacionRolConcurrenteException.EsConflictoEsperado(new DbUpdateConcurrencyException()));
+Comprobar("el índice único de membresía duplicada se reconoce como conflicto esperado",
+    AsignacionRolConcurrenteException.EsDuplicadoMembresia(1062, "Duplicate entry for key 'ux_usuario_rol_usuario_id'"));
+Comprobar("la clave primaria de usuario_rol se reconoce como conflicto esperado",
+    AsignacionRolConcurrenteException.EsDuplicadoMembresia(1062, "Duplicate entry for key 'usuario_rol.PRIMARY'"));
+Comprobar("un duplicado de otra restricción no se convierte en conflicto de rol",
+    !AsignacionRolConcurrenteException.EsDuplicadoMembresia(1062, "Duplicate entry for key 'uq_rol_nombre'"));
+Comprobar("una clave primaria de otra tabla no se convierte en conflicto de rol",
+    !AsignacionRolConcurrenteException.EsDuplicadoMembresia(1062, "Duplicate entry for key 'auditoria_administrativa.PRIMARY'"));
+Comprobar("un nombre de clave primaria no calificado no se convierte en conflicto de rol",
+    !AsignacionRolConcurrenteException.EsDuplicadoMembresia(1062, "Duplicate entry for key 'PRIMARY'"));
+Comprobar("otro código MySQL no se convierte en conflicto de rol",
+    !AsignacionRolConcurrenteException.EsDuplicadoMembresia(1452, "Cannot add foreign key"));
+Comprobar("un error de actualización ajeno no se clasifica como concurrencia",
+    !AsignacionRolConcurrenteException.EsConflictoEsperado(new DbUpdateException("unrelated")));
+
+var conflictoController = new UsuariosController(new ServicioFalso(conflicto: true))
+{
+    ControllerContext = new ControllerContext
+    {
+        HttpContext = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity([
+                new Claim(ClaimTypes.NameIdentifier, "admin-publico")
+            ], "test"))
+        }
+    }
+};
+var conflictoHttp = await conflictoController.AsignarRol("usuario-publico",
+    new AsignarRolDto { Rol = "Pasajero" }, CancellationToken.None);
+Comprobar("un conflicto de membresía se traduce a 409 sin detalle de base de datos",
+    conflictoHttp.Result is ConflictResult);
 
 return fallos == 0 ? 0 : 1;
 
@@ -71,13 +105,15 @@ sealed class RepositorioFalso(AsignacionRolRegistro resultado) : IUsuariosAdmini
     }
 }
 
-sealed class ServicioFalso : IUsuariosAdministracionService
+sealed class ServicioFalso(bool conflicto = false) : IUsuariosAdministracionService
 {
     public Task<IReadOnlyList<UsuarioDirectorioDto>> ListarAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<UsuarioDirectorioDto>>([]);
 
     public Task<AsignarRolRespuestaDto> AsignarRolAsync(string identificadorPublico, string rol, string actorIdentificadorPublico, CancellationToken cancellationToken) =>
-        Task.FromResult(new AsignarRolRespuestaDto(new UsuarioDirectorioDto(identificadorPublico, "u@example.test", rol), true));
+        conflicto
+            ? Task.FromException<AsignarRolRespuestaDto>(new AsignacionRolConcurrenteException(new Exception("internal db details")))
+            : Task.FromResult(new AsignarRolRespuestaDto(new UsuarioDirectorioDto(identificadorPublico, "u@example.test", rol), true));
 }
 
 sealed class RelojFalso(DateTimeOffset ahora) : TimeProvider

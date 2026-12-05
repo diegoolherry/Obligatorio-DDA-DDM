@@ -1625,5 +1625,35 @@
         "La interfaz y la documentación aclaran que la lista cubre solo eventos ya registrados y no reconstruye acciones anteriores a la auditoría."
       ]
     }
+,
+    {
+      "id": "MVP-007-07",
+      "parentId": "MVP-007",
+      "name": "Auditar paradas y corregir proyecciones administrativas",
+      "description": "Registrar actor y fecha UTC en altas y actualizaciones existentes de paradas, y corregir el conflicto específico de asignación concurrente de roles y la proyección inconsistente de sinSaldo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T20:41:17-03:00",
+      "startedAt": "2026-12-04T20:41:17-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) Inicio U7 autorizado por Enzo sobre ramas locales revisadas pero aún no entregadas; dependencias MVP-007-02/05 siguen in_progress. Base 3583f38; commit local e0e05cb; sin PR/push.\n(2) AdministrativeRoles 18/18, AdministrativeValidations 8/8, OperationalControllerValidation 8/8 y OperationalAdministration 153 checks PASS. NU1900: feed de vulnerabilidades no disponible.\n(3) MVP-006 y reglas QR/abonos sin cambios; MySQL y HTTP/JWT real sin verificar; Diego pendiente; U7 no completado.",
+      "dependencies": [
+        "MVP-002",
+        "MVP-007-02",
+        "MVP-007-05"
+      ],
+      "acceptanceCriteria": [
+        "Las operaciones existentes de creación y actualización de paradas registran actor autenticado y fecha UTC en la misma escritura; las bajas mantienen su comportamiento sin evento. Los tramos quedan para U8.",
+        "La concurrencia de membresía de rol identificada se traduce a 409 seguro y los errores de base de datos ajenos no se clasifican como conflicto de rol.",
+        "La proyección administrativa solo presenta sinSaldo cuando el saldo registrado es cero; los resultados inconsistentes no afirman un estado válido."
+      ]
+    }
   ]
 }

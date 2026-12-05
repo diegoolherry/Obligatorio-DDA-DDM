@@ -36,6 +36,9 @@ var registros = await new ValidacionesAdministracionService(new RepositorioFalso
     new("cobrador-publico", fecha, """
         {"tipo":"abono","abono":{"resultado":"sinSaldo","abonoId":"interno","orden":1,"origenNombre":"Origen","destinoNombre":"Destino","iniciales":20,"saldo":0,"vigenteDesde":"2026-12-01","vigenteHasta":"2026-12-31"}}
         """),
+    new("cobrador-publico", fecha, """
+        {"tipo":"abono","abono":{"resultado":"sinSaldo","abonoId":"interno","orden":1,"origenNombre":"Origen","destinoNombre":"Destino","iniciales":20,"saldo":3,"vigenteDesde":"2026-12-01","vigenteHasta":"2026-12-31"}}
+        """),
     new("cobrador-publico", fecha, "{ JSON inválido"),
     new("cobrador-publico", fecha, "{}"),
     new("cobrador-publico", fecha, "null"),
@@ -63,7 +66,9 @@ Comprobar("conserva el rechazo de ticket sin revelar el ID", registros[1].Tipo =
     && registros[1].Resultado == "Ya utilizado");
 Comprobar("conserva el rechazo de abono y el saldo registrado", registros[2].Tipo == "Abono"
     && registros[2].Resultado == "Sin saldo" && registros[2].SaldoInicial == 20 && registros[2].SaldoRestante == 0);
-Comprobar("malformado, nulo, incompleto y estado desconocido se muestran no disponibles", registros.Skip(3).All(registro =>
+Comprobar("sinSaldo con saldo positivo no afirma un estado imposible", registros[3].Tipo == "No disponible"
+    && registros[3].Resultado == "No disponible" && registros[3].SaldoInicial is null && registros[3].SaldoRestante is null);
+Comprobar("malformado, nulo, incompleto y estado desconocido se muestran no disponibles", registros.Skip(4).All(registro =>
     registro.Tipo == "No disponible" && registro.Resultado == "No disponible"
     && registro.SaldoInicial is null && registro.SaldoRestante is null));
 

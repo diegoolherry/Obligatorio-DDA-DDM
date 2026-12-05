@@ -20,6 +20,7 @@ internal static class OperationalExecutableChecks
     {
         await CheckAuthorizationAsync(check);
         await CheckServiceScheduleAsync(check);
+        await CheckCatalogAuditAsync(check);
         CheckDemoScenario(check);
         CheckDepartureStopSequence(check);
         CheckDecimalRangeValidation(check);
@@ -61,6 +62,33 @@ internal static class OperationalExecutableChecks
         catch (ArgumentException) { updateRejected = true; }
         check(updateRejected && existing.Services[0].Llegada == salida.AddHours(1) && existing.SaveCount == 0,
             "invalid schedule update leaves the stored service unchanged");
+    }
+
+    private static async Task CheckCatalogAuditAsync(Action<bool, string> check)
+    {
+        var fechaUtc = new DateTime(2031, 5, 12, 10, 30, 0, DateTimeKind.Utc);
+        const string actor = "admin-publico";
+        var paradas = new RecordingParadasRepository();
+        var paradasService = new ParadasService(paradas);
+        var paradaCreada = await paradasService.CrearAsync(new ParadaDto { Nombre = "Ombúes" }, actor, fechaUtc);
+        check(paradas.Auditorias.Count == 1 && paradas.Auditorias[0] ==
+            new CatalogAudit(actor, fechaUtc, "crear", paradaCreada.Id ?? string.Empty, "Parada creada") && paradas.SaveCount == 1,
+            "stop create records authenticated actor, UTC time, public target, and action in one save");
+
+        paradas.Stops.Add(new Parada { Id = "parada-existente", Nombre = "Antes" });
+        await paradasService.ActualizarAsync("parada-existente", new ParadaDto { Nombre = "Después" }, actor, fechaUtc);
+        check(paradas.Auditorias.Count == 2 && paradas.Auditorias[1] ==
+            new CatalogAudit(actor, fechaUtc, "actualizar", "parada-existente", "Parada actualizada") && paradas.SaveCount == 2,
+            "stop update records action and target with the catalog write");
+
+        var savesBeforeInvalid = paradas.SaveCount;
+        var stopRejected = false;
+        try { await paradasService.ActualizarAsync("parada-existente", new ParadaDto { Nombre = " " }, actor, fechaUtc); }
+        catch (ArgumentException) { stopRejected = true; }
+        await paradasService.EliminarAsync("parada-existente");
+        check(stopRejected && paradas.SaveCount == savesBeforeInvalid + 1 && paradas.Auditorias.Count == 2,
+            "invalid stop update has no write and delete remains unaudited");
+
     }
 
     private static void CheckDepartureStopSequence(Action<bool, string> check)
@@ -240,7 +268,11 @@ internal static class OperationalExecutableChecks
             {
                 actionReached++;
                 var proxy = (CountingServiceProxy)DispatchProxy.Create(endpointCase.ServiceType, typeof(CountingServiceProxy));
-                var controller = Activator.CreateInstance(endpointCase.ControllerType, proxy)!;
+                var constructor = endpointCase.ControllerType.GetConstructors().Single();
+                var arguments = constructor.GetParameters().Length == 2
+                    ? new object[] { proxy, TimeProvider.System }
+                    : new object[] { proxy };
+                var controller = Activator.CreateInstance(endpointCase.ControllerType, arguments)!;
                 var actionResult = await endpointCase.Invoke(controller);
                 serviceCalls += proxy.Calls;
                 var result = actionResult.GetType().GetProperty("Result")?.GetValue(actionResult);
@@ -299,4 +331,25 @@ internal sealed class MemoryServiciosRepository : IServiciosRepository
     public Task AgregarAsync(Servicio servicio) { Services.Add(servicio); return Task.CompletedTask; }
     public Task GuardarAsync() { SaveCount++; return Task.CompletedTask; }
     public Task EliminarAsync(Servicio servicio) { Services.Remove(servicio); return Task.CompletedTask; }
+}
+
+internal sealed record CatalogAudit(string Actor, DateTime FechaUtc, string Accion, string Objetivo, string Detalle);
+
+internal sealed class RecordingParadasRepository : IParadasRepository
+{
+    public List<Parada> Stops { get; } = [];
+    public List<CatalogAudit> Auditorias { get; } = [];
+    public int SaveCount { get; private set; }
+
+    public Task<List<Parada>> ListarAsync() => Task.FromResult(Stops);
+    public Task<Parada?> BuscarAsync(string id) => Task.FromResult(Stops.FirstOrDefault(parada => parada.Id == id));
+    public Task AgregarAsync(Parada parada) { Stops.Add(parada); return Task.CompletedTask; }
+    public Task GuardarAsync() { SaveCount++; return Task.CompletedTask; }
+    public Task GuardarConAuditoriaAsync(string actor, DateTime fechaUtc, string accion, string objetivo, string detalle)
+    {
+        Auditorias.Add(new CatalogAudit(actor, fechaUtc, accion, objetivo, detalle));
+        SaveCount++;
+        return Task.CompletedTask;
+    }
+    public Task EliminarAsync(Parada parada) { Stops.Remove(parada); return Task.CompletedTask; }
 }
