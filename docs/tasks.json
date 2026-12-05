@@ -1683,6 +1683,34 @@
         "El actor proviene de la identidad autenticada y la fecha UTC del servidor; la auditoria no incluye datos sensibles ni contenido completo de la solicitud.",
         "La generacion masiva existente de tramos y servicios queda explicitamente pendiente para U9; no se afirma auditoria completa del catalogo."
       ]
+    },
+    {
+      "id": "MVP-007-09",
+      "parentId": "MVP-007",
+      "name": "Auditar generacion masiva de catalogo",
+      "description": "Registrar actor y fecha UTC por cada tramo y servicio nuevo creado por la generacion masiva existente, en la misma escritura. Los recursos reutilizados y las generaciones sin cambios no generan eventos.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T21:53:13-03:00",
+      "startedAt": "2026-12-04T21:53:13-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) Inicio U9 autorizado por Enzo sobre U8 local en curso; dependencias MVP-007-02/08 siguen sin entrega. Base f063f84; sin commit ni PR.\n(2) RouteCatalog 209/209 PASS; API build 0 warnings/0 errors; RED inicial: contrato actor/tiempo ausente.\n(3) MVP-006 intacto; Diego pendiente; U9 no completado; MySQL real pendiente.",
+      "dependencies": [
+        "MVP-007-02",
+        "MVP-007-08"
+      ],
+      "acceptanceCriteria": [
+        "La generacion registra un evento por cada tramo o servicio realmente nuevo en la misma escritura de sus recursos.",
+        "Los recursos reutilizados, rangos repetidos, errores de validacion y conflictos no crean eventos falsos; las reglas existentes de calendario e idempotencia se mantienen.",
+        "El actor proviene de la identidad autenticada y la fecha UTC del servidor; no se agregan esquema, endpoints ni cambios a reglas MVP-006."
+      ]
     }
   ]
 }

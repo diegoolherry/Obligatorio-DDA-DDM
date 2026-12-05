@@ -13,7 +13,7 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
 {
     public const int DiasMaximos = 31;
 
-    public async Task<ResultadoGeneracionDto> GenerarAsync(GenerarServiciosDto dto)
+    public async Task<ResultadoGeneracionDto> GenerarAsync(GenerarServiciosDto dto, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         if (dto.Desde is null || dto.Hasta is null) throw new ArgumentException("Las fechas desde y hasta son obligatorias.");
         if (dto.Hasta < dto.Desde) throw new ArgumentException("La fecha hasta no puede ser anterior a la fecha desde.");
@@ -75,7 +75,8 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
             }
         }
 
-        if (tramosNuevos.Count > 0 || serviciosNuevos.Count > 0) await repository.GuardarAsync(tramosNuevos, serviciosNuevos);
+        if (tramosNuevos.Count > 0 || serviciosNuevos.Count > 0)
+            await repository.GuardarAsync(tramosNuevos, serviciosNuevos, actorIdentificadorPublico, fechaUtc);
         return new ResultadoGeneracionDto
         {
             Desde = desde, Hasta = hasta, ServiciosCreados = serviciosNuevos.Count, ServiciosExistentes = repetidos, TramosCreados = tramosNuevos.Count
