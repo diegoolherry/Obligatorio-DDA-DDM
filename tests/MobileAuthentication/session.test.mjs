@@ -412,3 +412,108 @@ test('authorizedRequest: a late 401 from an old request cannot clear a newer ses
   assert.equal(service.getState().authenticated, true);
   assert.equal((await service.checkPassenger()).outcome, 'success');
 });
+
+// FIN-023: alta de pasajero (S1, S4, S6, S7, S8)
+const registration = { nombre: 'Persona Ficticia', correo: 'nueva@example.invalid', contrasena: 'clave-larga-1' };
+
+test('register: exact request, 201 maps to success and never touches the session', async () => {
+  const { service, calls } = fixture([reply(201, { correo: registration.correo, rol: 'pasajero' })]);
+  const result = await service.register({ ...registration, rol: 'administrador' });
+  assert.deepEqual(result, { outcome: 'success', message: 'Cuenta creada. Ingresá con tu correo y contraseña.', status: 201 });
+  assert.equal(calls.length, 1);
+  const [url, options] = calls[0];
+  assert.equal(url, 'https://api.example.invalid/api/autenticacion/registro');
+  assert.equal(options.method, 'POST');
+  assert.equal(options.body, JSON.stringify(registration));
+  assert.deepEqual(options.headers, { 'Content-Type': 'application/json' });
+  assert.equal('Authorization' in options.headers, false);
+  assert.equal(options.credentials, 'omit');
+  assert.equal(options.redirect, 'error');
+  assert.ok(options.signal instanceof AbortSignal);
+  assert.deepEqual(service.getState(), { authenticated: false, logoutPending: false });
+  assert.equal(service.getRol(), undefined);
+});
+
+test('register: does not clear or replace an existing session and sends no Bearer', async () => {
+  const { service, calls } = fixture([reply(200, success), reply(201, { correo: registration.correo, rol: 'pasajero' })]);
+  await service.login(request);
+  assert.equal((await service.register(registration)).outcome, 'success');
+  assert.equal('Authorization' in calls[1][1].headers, false);
+  assert.deepEqual(service.getState(), { authenticated: true, logoutPending: false });
+});
+
+test('register: 409 carries the server message; unknown 409 shape is invalid', async () => {
+  const message = 'Ya existe una cuenta con ese correo.';
+  const { service } = fixture([
+    reply(409, { codigo: 'correoRegistrado', mensaje: message }),
+    reply(409, { codigo: 'otro', mensaje: 'secret from server' }),
+    reply(409),
+  ]);
+  assert.deepEqual(await service.register(registration), { outcome: 'conflict', message, status: 409 });
+  assert.equal((await service.register(registration)).outcome, 'invalidResponse');
+  assert.equal((await service.register(registration)).outcome, 'invalidResponse');
+});
+
+test('register: 400 shows only known messages; unknown ones are invalidResponse', async () => {
+  const { service } = fixture([
+    reply(400, { errors: { Nombre: ['El nombre es obligatorio.'], Contrasena: ['La contraseña debe tener entre 8 y 255 caracteres.', 'secret from server'] } }),
+    reply(400, { errors: { Correo: ['secret from server'] } }),
+  ]);
+  const known = await service.register(registration);
+  assert.deepEqual(known, { outcome: 'validation', message: 'El nombre es obligatorio. La contraseña debe tener entre 8 y 255 caracteres.', status: 400 });
+  assert.equal((await service.register(registration)).outcome, 'invalidResponse');
+});
+
+test('register: 500, network failure, malformed 201 and redirects are retryable non-successes', async () => {
+  const { service } = fixture([
+    reply(500), new Error('private offline detail'), reply(201, { correo: 'x', rol: 'administrador' }),
+    reply(201), reply(204), reply(200, { correo: registration.correo, rol: 'pasajero' }),
+  ]);
+  assert.deepEqual(await service.register(registration), { outcome: 'server', message: 'La API no está disponible. Reintentá.', status: 500 });
+  assert.deepEqual(await service.register(registration), { outcome: 'network', message: 'No se pudo conectar con la API o se agotó el tiempo. Revisá la conexión y reintentá.' });
+  for (let index = 0; index < 4; index++) assert.equal((await service.register(registration)).outcome, 'invalidResponse');
+  assert.deepEqual(service.getState(), { authenticated: false, logoutPending: false });
+});
+
+test('register: local validation uses the API rules and messages without calling the transport', async () => {
+  const { service, calls } = fixture([]);
+  const check = async (body, message) => {
+    const result = await service.register({ ...registration, ...body });
+    assert.equal(result.outcome, 'validation');
+    assert.equal(result.message, message);
+  };
+  await check({ nombre: ' ', correo: '', contrasena: '' }, 'El nombre es obligatorio. El correo es obligatorio. La contraseña es obligatoria.');
+  await check({ nombre: 'a'.repeat(101) }, 'El nombre admite hasta 100 caracteres.');
+  await check({ correo: 'sin-arroba' }, 'El correo no es válido.');
+  await check({ correo: `${'a'.repeat(250)}@x.co` }, 'El correo admite hasta 254 caracteres.');
+  await check({ contrasena: '1234567' }, 'La contraseña debe tener entre 8 y 255 caracteres.');
+  await check({ contrasena: 'a'.repeat(256) }, 'La contraseña debe tener entre 8 y 255 caracteres.');
+  // Same as .NET [Required] / [EmailAddress]: blank password is missing; exactly one inner @ and no line breaks.
+  await check({ contrasena: ' '.repeat(8) }, 'La contraseña es obligatoria.');
+  for (const correo of ['@x.co', 'a@', 'a@b@c', 'a\n@b.co', 'a@b\r.co'])
+    await check({ correo }, 'El correo no es válido.');
+  assert.equal(calls.length, 0);
+  const lenient = fixture([reply(201, { correo: 'a b@c', rol: 'pasajero' })]);
+  assert.equal((await lenient.service.register({ ...registration, correo: 'a b@c' })).outcome, 'success');
+  assert.equal(lenient.calls.length, 1);
+  const configured = fixture([], '');
+  assert.equal((await configured.service.register(registration)).outcome, 'configuration');
+});
+
+test('register: timeout is bounded and a second concurrent call is busy', async () => {
+  const { service } = fixture([() => new Promise(() => {})], 'https://api.example.invalid', 20);
+  const first = service.register(registration);
+  assert.equal((await service.register(registration)).outcome, 'busy');
+  assert.equal((await first).outcome, 'network');
+  assert.equal((await fixture([reply(201, { correo: registration.correo, rol: 'pasajero' })]).service.register(registration)).outcome, 'success');
+});
+
+test('Mobile registration mode lives inside the ingreso screen without a new tab or stored session', async () => {
+  const component = await readFile(new URL('../../src/Mobile/src/components/Authentication/PassengerRegistration.tsx', import.meta.url), 'utf8');
+  const login = await readFile(new URL('../../src/Mobile/src/components/Authentication/PassengerLogin.tsx', import.meta.url), 'utf8');
+  assert.match(component, /service\.register\(/);
+  assert.match(component, /Crear cuenta/);
+  assert.match(login, /PassengerRegistration/);
+  assert.match(login, /¿No tenés cuenta\?/);
+  assert.doesNotMatch(component, /AsyncStorage|SecureStore|localStorage/);
+});

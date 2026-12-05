@@ -1,0 +1,95 @@
+@page "/registro"
+@using Web_App.Models.Authentication
+@using Web_App.Services.Authentication
+@inject ISesionCliente Sesion
+@inject RegistroCliente ClienteRegistro
+@inject RegistroPendiente Pendiente
+@inject NavigationManager Navegacion
+
+<PageTitle>Crear cuenta · Berrutti</PageTitle>
+
+<div class="split split-login">
+    <div>
+        <h1>Crear cuenta</h1>
+        <p class="lead">Registrate como pasajero con tu nombre, tu correo y una contraseña. Después de crear la cuenta vas a ingresar con esos datos.</p>
+    </div>
+
+    <Tarjeta aria-busy="@Ocupada.ToString().ToLowerInvariant()">
+        @if (Sesion.Estado.Autenticada)
+        {
+            <h2 class="h3">Ya tenés una sesión iniciada</h2>
+            <p>Cerrá la sesión actual si querés crear otra cuenta.</p>
+            <a class="btn btn-primary" href="ingreso">Ir a mi sesión</a>
+        }
+        else
+        {
+            <h2 class="h3">Datos de tu cuenta</h2>
+            @if (_mensaje != null)
+            {
+                <Alerta Tipo="_tipo" Titulo="@(_tipo == TipoAviso.Error ? "No pudimos crear la cuenta" : null)" id="estado-registro">@_mensaje</Alerta>
+            }
+            <EditForm Model="_solicitud" OnValidSubmit="RegistrarAsync" FormName="registro">
+                <DataAnnotationsValidator />
+                <ResumenValidacion />
+                <fieldset disabled="@Ocupada">
+                    <div class="field">
+                        <label for="nombre">Nombre</label>
+                        <InputText id="nombre" autocomplete="name" @bind-Value="_solicitud.Nombre" />
+                        <ValidationMessage For="() => _solicitud.Nombre" />
+                    </div>
+                    <div class="field">
+                        <label for="correo">Correo</label>
+                        <InputText id="correo" type="email" class="@(CorreoRepetido ? "campo-rechazado" : null)" autocomplete="email"
+                                   aria-describedby="@(CorreoRepetido ? "estado-registro" : null)" @bind-Value="_solicitud.Correo" />
+                        <ValidationMessage For="() => _solicitud.Correo" />
+                    </div>
+                    <div class="field">
+                        <label for="contrasena">Contraseña</label>
+                        <InputText id="contrasena" type="password" autocomplete="new-password"
+                                   aria-describedby="ayuda-contrasena" @bind-Value="_solicitud.Contrasena" />
+                        <p id="ayuda-contrasena" class="field-hint">Entre 8 y 255 caracteres.</p>
+                        <ValidationMessage For="() => _solicitud.Contrasena" />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-lg btn-block">@(Ocupada ? "Creando cuenta…" : "Crear cuenta")</button>
+                </fieldset>
+                <p class="field-hint mb-hint">Conservamos tus datos si algo falla; la contraseña se borra por seguridad.</p>
+            </EditForm>
+            <p class="mb-hint">¿Ya tenés cuenta? <a href="ingreso">Ingresá</a></p>
+        }
+    </Tarjeta>
+</div>
+
+@code {
+    private SolicitudRegistroDto _solicitud = new();
+    private string? _mensaje;
+    private string? _codigo;
+    private TipoAviso _tipo = TipoAviso.Info;
+    private bool _enviando;
+    private bool Ocupada => _enviando;
+    private bool CorreoRepetido => _codigo == "correoRegistrado";
+
+    private async Task RegistrarAsync()
+    {
+        if (Ocupada) return;
+        _enviando = true;
+        _codigo = null;
+        Informar("Creando tu cuenta…", TipoAviso.Info);
+        var envio = new SolicitudRegistroDto { Nombre = _solicitud.Nombre, Correo = _solicitud.Correo, Contrasena = _solicitud.Contrasena };
+        // La contraseña se borra del formulario apenas se envía; nombre y correo se conservan para reintentar.
+        _solicitud = new SolicitudRegistroDto { Nombre = envio.Nombre, Correo = envio.Correo };
+        ResultadoAutenticacion resultado;
+        try { resultado = await ClienteRegistro.RegistrarAsync(envio); }
+        finally { envio.Contrasena = string.Empty; _enviando = false; }
+        if (resultado.Exito)
+        {
+            // El correo viaja en memoria del circuito, nunca en la URL. El alta no abre sesión.
+            Pendiente.Publicar(envio.Correo);
+            Navegacion.NavigateTo("ingreso");
+            return;
+        }
+        _codigo = resultado.Codigo;
+        Informar(resultado.Mensaje, TipoAviso.Error);
+    }
+
+    private void Informar(string mensaje, TipoAviso tipo) { _mensaje = mensaje; _tipo = tipo; }
+}

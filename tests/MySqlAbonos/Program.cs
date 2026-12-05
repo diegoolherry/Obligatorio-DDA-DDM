@@ -555,9 +555,9 @@ sealed class Fixture
         var cuentas = new CuentasRepository(contexto, contadores, new PasswordHasher<Usuario>());
         var rolCobrador = await contexto.Roles.FirstOrDefaultAsync(r => r.Nombre == nameof(RolIngreso.Cobrador)) ?? await cuentas.CrearRolAsync(RolIngreso.Cobrador);
         var cobradorCorreo = $"cobrador.abonos.{sufijo}@example.test";
-        var cobrador = await cuentas.CrearUsuarioAsync(cobradorCorreo, password, rolCobrador.Identificador);
-        var sinAsignar = await cuentas.CrearUsuarioAsync($"cobrador.abonos.sin.{sufijo}@example.test", password, rolCobrador.Identificador);
-        var cobrador2 = await cuentas.CrearUsuarioAsync($"cobrador.abonos.dos.{sufijo}@example.test", password, rolCobrador.Identificador);
+        var cobrador = await cuentas.CrearUsuarioAsync("Prueba", cobradorCorreo, password, rolCobrador.Identificador);
+        var sinAsignar = await cuentas.CrearUsuarioAsync("Prueba", $"cobrador.abonos.sin.{sufijo}@example.test", password, rolCobrador.Identificador);
+        var cobrador2 = await cuentas.CrearUsuarioAsync("Prueba", $"cobrador.abonos.dos.{sufijo}@example.test", password, rolCobrador.Identificador);
         contexto.AsignacionesCobrador.AddRange(servicios.Select(s => new AsignacionCobrador { UsuarioId = cobrador.Identificador, ServicioId = s.Id }));
         contexto.AsignacionesCobrador.AddRange(servicios.Select(s => new AsignacionCobrador { UsuarioId = cobrador2.Identificador, ServicioId = s.Id }));
         await contexto.SaveChangesAsync();
@@ -577,7 +577,7 @@ sealed class Fixture
         var cuentas = new CuentasRepository(contexto, new ContadoresRepository(contexto, new Correlativo()), new PasswordHasher<Usuario>());
         var rol = await contexto.Roles.FirstOrDefaultAsync(r => r.Nombre == nameof(RolIngreso.Pasajero)) ?? await cuentas.CrearRolAsync(RolIngreso.Pasajero);
         var correo = $"pasajero.abonos.{Guid.NewGuid():N}@example.test";
-        var usuario = await cuentas.CrearUsuarioAsync(correo, Password, rol.Identificador);
+        var usuario = await cuentas.CrearUsuarioAsync("Prueba", correo, Password, rol.Identificador);
         return new PasajeroPrueba(usuario.Identificador, usuario.IdentificadorPublico, correo);
     }
 

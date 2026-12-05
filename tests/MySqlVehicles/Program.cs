@@ -310,7 +310,7 @@ sealed class Fixture
 
         var cuentas = new CuentasRepository(contexto, new ContadoresRepository(contexto, new Correlativo()), new PasswordHasher<Usuario>());
         var rol = await contexto.Roles.FirstOrDefaultAsync(r => r.Nombre == nameof(RolIngreso.Pasajero)) ?? await cuentas.CrearRolAsync(RolIngreso.Pasajero);
-        var usuario = await cuentas.CrearUsuarioAsync($"pasajero.vehiculos.{sufijo}@example.test", password, rol.Identificador);
+        var usuario = await cuentas.CrearUsuarioAsync("Prueba", $"pasajero.vehiculos.{sufijo}@example.test", password, rol.Identificador);
         return new Fixture
         {
             Conexion = conexion, P1 = paradas[0].Id, P2 = paradas[1].Id, TramoId = tramo.Id,

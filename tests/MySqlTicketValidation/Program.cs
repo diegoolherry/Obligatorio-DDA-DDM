@@ -181,9 +181,9 @@ static async Task<(string CobradorPublico, string OtroPasajeroPublico, string Co
     var rolPasajero = await contexto.Roles.FirstOrDefaultAsync(r => r.Nombre == nameof(RolIngreso.Pasajero))
         ?? await cuentas.CrearRolAsync(RolIngreso.Pasajero);
     var sufijo = Guid.NewGuid().ToString("N")[..12];
-    var cobrador = await cuentas.CrearUsuarioAsync($"cobrador.{sufijo}@example.test", password, rolCobrador.Identificador);
-    var otro = await cuentas.CrearUsuarioAsync($"pasajero.{sufijo}@example.test", password, rolPasajero.Identificador);
-    var sinAsignar = await cuentas.CrearUsuarioAsync($"cobrador.sin.{sufijo}@example.test", password, rolCobrador.Identificador);
+    var cobrador = await cuentas.CrearUsuarioAsync("Prueba", $"cobrador.{sufijo}@example.test", password, rolCobrador.Identificador);
+    var otro = await cuentas.CrearUsuarioAsync("Prueba", $"pasajero.{sufijo}@example.test", password, rolPasajero.Identificador);
+    var sinAsignar = await cuentas.CrearUsuarioAsync("Prueba", $"cobrador.sin.{sufijo}@example.test", password, rolCobrador.Identificador);
     // L9: el cobrador de las pruebas viaja en los dos servicios (cobrador_servicio); el segundo no tiene asignaciones.
     contexto.AsignacionesCobrador.AddRange(
         new API_Berruti.Models.Location.AsignacionCobrador { UsuarioId = cobrador.Identificador, ServicioId = servicioA },
