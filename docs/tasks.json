@@ -1697,7 +1697,7 @@
       "startedAt": "2026-12-04T20:41:17-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) Inicio U7 autorizado por Enzo sobre ramas locales revisadas pero aún no entregadas; dependencias MVP-007-02/05 siguen in_progress. Base 3583f38; sin commit ni PR.\n(2) AdministrativeRoles 18/18, AdministrativeValidations 8/8, OperationalControllerValidation 8/8 y OperationalAdministration 153 checks PASS. NU1900: feed de vulnerabilidades no disponible.\n(3) MVP-006 y reglas QR/abonos sin cambios; MySQL y HTTP/JWT real sin verificar; Diego pendiente; U7 no completado.",
+      "evidence": "(1) Inicio U7 autorizado por Enzo sobre ramas locales revisadas pero aún no entregadas; dependencias MVP-007-02/05 siguen in_progress. Base 3583f38; commit local e0e05cb; sin PR/push.\n(2) AdministrativeRoles 18/18, AdministrativeValidations 8/8, OperationalControllerValidation 8/8 y OperationalAdministration 153 checks PASS. NU1900: feed de vulnerabilidades no disponible.\n(3) MVP-006 y reglas QR/abonos sin cambios; MySQL y HTTP/JWT real sin verificar; Diego pendiente; U7 no completado.",
       "dependencies": [
         "MVP-002",
         "MVP-007-02",
