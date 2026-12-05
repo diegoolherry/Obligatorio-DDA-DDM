@@ -84,7 +84,7 @@ public sealed class ValidacionesAdministracionService(IValidacionesAdministracio
         var etiqueta = abono.Resultado switch
         {
             ResultadoValidacionAbono.Valido when abono.Saldo < abono.Iniciales => "Válido",
-            ResultadoValidacionAbono.SinSaldo => "Sin saldo",
+            ResultadoValidacionAbono.SinSaldo when abono.Saldo == 0 => "Sin saldo",
             ResultadoValidacionAbono.Vencido => "Vencido",
             ResultadoValidacionAbono.NoVigente => "No vigente",
             ResultadoValidacionAbono.Suspendido => "Suspendido",
