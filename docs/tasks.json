@@ -1321,14 +1321,14 @@
       "area": [
         "Web"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-03T19:36:53-03:00",
       "startedAt": "2026-12-05T19:55:23-03:00",
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "completedAt": "2026-12-05T20:45:59-03:00",
+      "completedBy": "Diego",
+      "evidence": "PR #170 mergeado en main (15f13b8); verificación de LeafletForBlazor 4.2.0.6 (licencia, mantenimiento, .NET 10, InteractiveServer) anotada en el PR.\nBuild de la Web 0/0; recorrido con ego-browser el 2026-12-05 (marcador que se mueve con cada posición, sin marcador con posición desactualizada); combinado con main y #168: WebAuthentication 214/214, Geolocation 46/46, WebPurchase 219/219.\nRevisor: Enzo; aprobación confirmada por Diego el 2026-12-05 (no registrada en GitHub).",
       "dependencies": [
         "MVP-009-03"
       ],
