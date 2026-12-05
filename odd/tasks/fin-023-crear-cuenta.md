@@ -24,8 +24,8 @@ Riesgo: item 1 (migración de `usuario`) e item 2 (autenticación) → verificac
 | ID | Specs | Ruta | Estado | Commit |
 |---|---|---|---|---|
 | T1 | S2, S3, S5, S7, S8 | API inline (parent) | done | 75f81f2 |
-| T2 | S1, S4, S6, S7, S8 | Web Blazor (worker) | pending | |
-| T3 | S1, S4, S6, S7, S8 | Mobile Expo (worker) | pending | |
+| T2 | S1, S4, S6, S7, S8 | Web Blazor (worker) | done | 619f813 |
+| T3 | S1, S4, S6, S7, S8 | Mobile Expo (worker) | done | 7ea93f3 |
 | T4 | S1–S8 | Verificación independiente + docs/PR | pending | |
 
 ## Log
@@ -34,3 +34,4 @@ Riesgo: item 1 (migración de `usuario`) e item 2 (autenticación) → verificac
 - **L2** (decisiones de Diego, 2026-12-05): nombre en «Columna `nombre` en `usuario`»; tras crear «Vuelve al login con el correo cargado»; contraseña «Mínimo 8 caracteres, máximo 255»; responsable «Diego (revisa Enzo)».
 - **L3** (exploración): Web `Login.razor` en `/ingreso` con `SesionCliente` (cliente `Autenticacion`); Mobile pestañas expo-router, el alta va como modo dentro de la pestaña `ingreso` para no tocar `visibleTabs`; pruebas son harness de consola (`tests/AuthenticationSessions`, `tests/WebAuthentication`) y `node --test` (`tests/MobileAuthentication`).
 - **L4** (T1, 75f81f2): `tests/AuthenticationSessions --unit` 99/99 PASS (22 nuevas FIN-023: 201, 409 duplicado y carrera, rol ignorado, sin token, validación DTO); `AuthenticationContracts` 58/58; `MySqlPersistence --unit` PASS. El escenario MySQL `--mysql` (hash persistido, nombre, alta→ingreso, duplicado sin consumir contador) compila pero NO se ejecutó: falta `.local/mysql-tests.json` y fixture fresca. Commit de ~350 líneas de autor + 1902 generadas (Designer de la migración).
+- **L5** (T2 619f813, T3 7ea93f3): Web `/registro` con `RegistroCliente` + `RegistroPendiente` (no se extendió `ISesionCliente` para no romper fakes de otras suites); WebAuthentication 211/211, AuthenticationContracts 90/90, WebAbonos 36/36, WebMisCompras 25/25, WebPurchase 213/213, WebVehicles 22/22. Mobile modo «Crear cuenta» en `PassengerLogin`; MobileAuthentication 34/34, `npm run typecheck` exit 0 (con `node_modules` del checkout principal por junction temporal). Sin recorrido manual en navegador ni dispositivo todavía.
