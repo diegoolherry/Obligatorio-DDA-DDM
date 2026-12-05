@@ -50,10 +50,10 @@ internal static class InactiveCatalogChecks
         // Already generated services are kept: generation never deletes, and reactivating nothing is needed.
         var repo = new MemoryGeneracionRepository();
         var generacion = new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo);
-        await generacion.GenerarAsync(Dto());
+        await GenerationAuditTest.EjecutarAsync(generacion, Dto());
         var antes = repo.Servicios.Select(s => s.Id).ToList();
         salida.Activo = false;
-        var segunda = await generacion.GenerarAsync(Dto());
+        var segunda = await GenerationAuditTest.EjecutarAsync(generacion, Dto());
         check(segunda.ServiciosCreados == 0 && repo.Servicios.Select(s => s.Id).SequenceEqual(antes), "services already generated from an inactive salida are kept");
         salida.Activo = true;
     }
@@ -70,7 +70,7 @@ internal static class InactiveCatalogChecks
         var salidas = catalogo.Bloques.SelectMany(b => b.Rutas).SelectMany(r => r.Salidas).ToList();
         var dia = await lectura.SalidasDelDiaAsync(Lunes);
         var repo = new MemoryGeneracionRepository();
-        await new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo).GenerarAsync(Dto());
+        await GenerationAuditTest.EjecutarAsync(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo), Dto());
         return new Conteo(salidas.Count, salidas.Select(s => s.Id).ToHashSet(),
             catalogo.Bloques.SelectMany(b => b.Rutas).Select(r => r.Clave).ToHashSet(),
             catalogo.Bloques.Select(b => b.Clave).ToHashSet(),

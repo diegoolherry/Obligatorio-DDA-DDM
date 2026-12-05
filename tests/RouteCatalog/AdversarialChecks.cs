@@ -86,12 +86,12 @@ internal static class AdversarialChecks
 
         var fueraDeRango = new GenerarServiciosDto { Desde = new DateOnly(2026, 11, 9), Hasta = new DateOnly(2026, 11, 9), Capacidad = 40, PoliticaAsiento = (PoliticaAsiento)99 };
         var vacio = Repo();
-        var respuesta = await new GeneracionServiciosController(Service(vacio)).Generar(fueraDeRango);
+        var respuesta = await GenerationAuditTest.Controller(Service(vacio)).Generar(fueraDeRango);
         check(respuesta.Result is BadRequestObjectResult && vacio.Saves == 0, "an undefined seat policy is rejected without saving");
 
         // Crossing the end of the main block: Palmira–Colonia stops on 20/12, Carmelo–Mercedes keeps running.
         var fin = Repo();
-        await Service(fin).GenerarAsync(Rango("2026-12-19", "2026-12-22"));
+        await GenerationAuditTest.EjecutarAsync(Service(fin), Rango("2026-12-19", "2026-12-22"));
         check(!fin.Servicios.Any(s => s.Salida.Date > new DateTime(2026, 12, 20) && Destino(fin, s) == "Colonia"), "no Colonia services after 20/12/26");
         check(fin.Servicios.Any(s => s.Salida.Date == new DateTime(2026, 12, 21) && Destino(fin, s) == "Mercedes"), "Carmelo–Mercedes services continue after 20/12/26");
         check(fin.Servicios.All(s => s.Salida >= new DateTime(2026, 12, 19) && s.Salida < new DateTime(2026, 12, 23) && s.Llegada > s.Salida && s.Llegada.Date == s.Salida.Date),
@@ -99,15 +99,15 @@ internal static class AdversarialChecks
 
         // Overlapping ranges only add the missing day.
         var solapado = Repo();
-        var primero = await Service(solapado).GenerarAsync(Rango("2026-11-09", "2026-11-10"));
-        var dia11 = await Service(Repo()).GenerarAsync(Rango("2026-11-11", "2026-11-11"));
-        var dia10 = await Service(Repo()).GenerarAsync(Rango("2026-11-10", "2026-11-10"));
-        var segundo = await Service(solapado).GenerarAsync(Rango("2026-11-10", "2026-11-11"));
+        var primero = await GenerationAuditTest.EjecutarAsync(Service(solapado), Rango("2026-11-09", "2026-11-10"));
+        var dia11 = await GenerationAuditTest.EjecutarAsync(Service(Repo()), Rango("2026-11-11", "2026-11-11"));
+        var dia10 = await GenerationAuditTest.EjecutarAsync(Service(Repo()), Rango("2026-11-10", "2026-11-10"));
+        var segundo = await GenerationAuditTest.EjecutarAsync(Service(solapado), Rango("2026-11-10", "2026-11-11"));
         check(segundo.ServiciosCreados == dia11.ServiciosCreados && segundo.ServiciosExistentes == dia10.ServiciosCreados && segundo.TramosCreados == 0
             && solapado.Servicios.Count == primero.ServiciosCreados + dia11.ServiciosCreados, "overlapping ranges only create the missing day");
 
         var feriado = Repo();
-        await Service(feriado).GenerarAsync(Rango("2026-08-25", "2026-08-25"));
+        await GenerationAuditTest.EjecutarAsync(Service(feriado), Rango("2026-08-25", "2026-08-25"));
         check(feriado.Servicios.Count > 0 && !feriado.Servicios.Any(s => Destino(feriado, s) is "Mercedes" or "Dolores" || Origen(feriado, s) is "Mercedes" or "Dolores"),
             "a weekday holiday generates no Carmelo–Mercedes services");
         check(feriado.Servicios.Where(s => Origen(feriado, s) == "Nueva Palmira" && Destino(feriado, s) == "Colonia").Select(s => s.Salida.TimeOfDay).Order()
@@ -126,7 +126,7 @@ internal static class AdversarialChecks
         }
 
         var turismo = Repo();
-        var semana = await Service(turismo).GenerarAsync(Rango("2026-03-30", "2026-04-05"));
+        var semana = await GenerationAuditTest.EjecutarAsync(Service(turismo), Rango("2026-03-30", "2026-04-05"));
         check(semana.ServiciosCreados == 0 && turismo.Saves == 0, "Tourism Week generates nothing and saves nothing");
 
         // A route that visits the same stop twice must not create a tramo whose origin equals its destination.
@@ -136,7 +136,7 @@ internal static class AdversarialChecks
         ruta["salidas"] = new JsonArray(new JsonObject { ["dias"] = "LunesYViernes", ["horas"] = new JsonArray("12:00", "12:30", "13:00") });
         var sembradoCircular = HorariosPublicados.Construir(HorariosPublicados.Leer(circular.ToJsonString()), []);
         var repoCircular = Repo();
-        await new GeneracionServiciosService(new MemoryCatalogoRepository(Catalog.Data(sembradoCircular)), repoCircular).GenerarAsync(Rango("2026-11-09", "2026-11-09"));
+        await GenerationAuditTest.EjecutarAsync(new GeneracionServiciosService(new MemoryCatalogoRepository(Catalog.Data(sembradoCircular)), repoCircular), Rango("2026-11-09", "2026-11-09"));
         check(repoCircular.Tramos.All(t => t.OrigenId != t.DestinoId), "a stop visited twice never yields a tramo from a stop to itself");
         var catalogo = await new CatalogoService(new MemoryCatalogoRepository(Catalog.Data(sembradoCircular))).ObtenerAsync();
         check(catalogo.Bloques.SelectMany(b => b.Rutas).Single(r => r.Clave == "NP-AGR").Paradas.Select(p => p.Orden).SequenceEqual([1, 2, 3]),
@@ -158,7 +158,7 @@ internal static class AdversarialChecks
         check((await service.SalidasDelDiaAsync(new DateOnly(2026, 12, 31))).Bloques.Single(b => b.Clave == "CAR-MER").Estado == EstadoDia.Opera,
             "2026 stays loaded until 31/12");
         var repo = new MemoryGeneracionRepository();
-        var generados = await new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo).GenerarAsync(Rango("2027-01-04", "2027-01-08"));
+        var generados = await GenerationAuditTest.EjecutarAsync(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo), Rango("2027-01-04", "2027-01-08"));
         check(generados.ServiciosCreados == 0 && repo.Saves == 0, "2027: generation creates nothing");
     }
 
