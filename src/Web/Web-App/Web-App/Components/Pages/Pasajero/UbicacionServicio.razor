@@ -77,6 +77,8 @@ else
             else if (Detalle is { } d)
             {
                 <p><strong>@d.Servicio.Origen → @d.Servicio.Destino</strong></p>
+                @* Solo una posición no desactualizada se marca como vigente en el mapa. *@
+                <MapaPosicion Latitud="@(d.Desactualizada ? null : d.UltimaPosicion?.Latitud)" Longitud="@(d.Desactualizada ? null : d.UltimaPosicion?.Longitud)" />
                 @if (d.UltimaPosicion is not { } pos)
                 {
                     <Alerta>Todavía no hay posiciones para este servicio.</Alerta>
