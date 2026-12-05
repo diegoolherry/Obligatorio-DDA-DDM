@@ -1726,7 +1726,7 @@
       "startedAt": "2026-12-04T21:26:59-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) Inicio U8 autorizado por Enzo sobre ramas locales en curso; dependencias MVP-007-02/07 siguen pendientes. Base afcaf2a; sin commit ni PR.\n(2) OperationalAdministration 167 checks PASS; API build 0 warnings/0 errors; MySQL no verificado.\n(3) MVP-006 intacto; Diego pendiente; U8 no completado; generacion masiva reservada para U9.",
+      "evidence": "(1) Inicio U8 autorizado por Enzo sobre ramas locales en curso; dependencias MVP-007-02/07 siguen pendientes. Base afcaf2a; commit local 6750053; sin PR.\n(2) OperationalAdministration 167 checks PASS; API build 0 warnings/0 errors; MySQL no verificado.\n(3) MVP-006 intacto; Diego pendiente; U8 no completado; generacion masiva reservada para U9.",
       "dependencies": [
         "MVP-002",
         "MVP-007-02",
