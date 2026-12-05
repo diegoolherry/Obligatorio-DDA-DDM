@@ -35,6 +35,7 @@ Later boundaries must be checked against actual diffs; do not split layers or om
 - [ ] U4 / MVP-007-04: audit existing administrative abono operations and expose the audit history.
   Route: delegated direct; minimal instrumentation only, no MVP-006 rule changes. Depends on audit persistence.
 - [ ] U5 / MVP-007-05: read-only query of previously recorded validation results, using only records with persisted `idValidacion`; show known actor/date without claiming full historical coverage.
+  Route: delegated direct; branch `feature/mvp-007-05-consulta-validaciones`; base `5778b2d9bd86f000b77b88ed6db34d9dd4c54537`. Same explicitly documented user start exception for integrated MVP-006; no completion while it remains in progress.
 
 ## Acceptance and verification
 Each slice includes its behavior, tests and contract documentation. Run deterministic focused tests RED → GREEN where applicable.
@@ -49,6 +50,6 @@ U1 is implemented as a read-only API/Blazor directory. U3 adds a read-only API/B
 - Scope limits: `NU1900` vulnerability-feed lookup was unavailable. The synthetic authorization-policy middleware covers 401/403/200, not real JWT/controller HTTP. Real MySQL, manual browser checks, and Diego's review remain pending. No task is marked done.
 
 Evidence: local implementation commit `ca408b3`; parent spot-check 9/9 and whitespace check passed. Complete slice: 376 added/deleted lines before this evidence update.
-Assessment: native mode on; committed slice assessed medium / under_budget (377 lines); no native review started or approval claimed.
+Assessment: U1 initially medium / under_budget. Combined U1/U3 review approved and acknowledged (review-c983ebf33baae1f4, target 82b309b6); authority burned. Non-blocking R3-001: real provider query tests remain pending.
 U3 verification: writer focused harness 4/4 PASS; independent focused check 4/4 PASS; initial RED was a compile failure from missing payment projection types, then the completed harness passed. Web build passed with 0 warnings/errors; NU1900 vulnerability-feed lookup unavailable. No actual JWT/controller HTTP, MySQL, or manual UI verification performed.
-Next: manual browser/MySQL verification and Diego cross-review. U3 local implementation commit: `5425cec`; complete slice: 390 changed lines. No push, PR, merge, or receipt exists for U3. U2 depends on U1 delivery; U3 depends only on MVP-004; U5 owns validation queries.
+Next: U5 API/Web query implemented with typed deserialization of the stored result contract and minimal success/balance checks. Initial RED was a compile failure for missing types; focused tests caught and fixed nullable-number coercion, then passed 7/7. Web build: 0 warnings/errors; NU1900 vulnerability-feed lookup unavailable. The harness checks role metadata, not real JWT/controller HTTP. MySQL, manual UI, and Diego review remain pending; MVP-006 is still in progress, so U5 remains in progress. Total candidate: 477 changed lines; Enzo explicitly authorized `size:exception` for U5 only, without a general size waiver. Existing test evidence is retained because source files did not change. U3 local implementation commit: `5425cec`; U2 depends on U1 delivery; U3 depends only on MVP-004. U5 local implementation commit: `b2b55b0`; no push, PR, merge, or completion.
