@@ -9,4 +9,8 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
   </PropertyGroup>
 
+  <ItemGroup>
+    <PackageReference Include="LeafletForBlazor" Version="4.2.0.6" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,77 @@
+@using LeafletForBlazor
+@using static LeafletForBlazor.Map
+@using LeafletForBlazor.techs.core.Appearance
+
+@* Encapsula LeafletForBlazor: la página solo pasa coordenadas por parámetro. *@
+<div class="mapa-posicion" role="region" aria-label="@Descripcion">
+    <Map loadParameters="@_carga" height="320px" width="100%" workingWithBootstrap="false" OnAfterMapLoaded="AlCargarMapaAsync" />
+</div>
+
+@code {
+    // Centro por defecto (Uruguay) cuando no hay una posición vigente.
+    private const double LatitudInicial = -32.8, LongitudInicial = -56.0;
+    private const int ZoomGeneral = 6, ZoomPosicion = 13;
+    private static readonly Guid MarcadorId = new("00000000-0000-0000-0000-0000000000a1");
+
+    /// <summary>Latitud de la posición vigente; null si no hay una posición que mostrar.</summary>
+    [Parameter] public decimal? Latitud { get; set; }
+    /// <summary>Longitud de la posición vigente; null si no hay una posición que mostrar.</summary>
+    [Parameter] public decimal? Longitud { get; set; }
+
+    private Map? _mapa;
+    private bool _hayMarcador;
+    private (double Lat, double Lng)? _mostrada;
+    private LeafletForBlazor.techs.maps.Leaflet.LoadParameters _carga = default!;
+
+    private (double Lat, double Lng)? Vigente => Latitud is { } lat && Longitud is { } lng ? ((double)lat, (double)lng) : null;
+
+    private string Descripcion => Vigente is { } p
+        ? $"Mapa con un marcador en la última posición publicada ({p.Lat:0.0000}, {p.Lng:0.0000})."
+        : "Mapa sin marcador: no hay una posición vigente para este servicio.";
+
+    protected override void OnInitialized()
+    {
+        var centro = Vigente ?? (LatitudInicial, LongitudInicial);
+        _carga = new()
+        {
+            location = new() { latitude = centro.Lat, longitude = centro.Lng },
+            zoomLevel = Vigente is null ? ZoomGeneral : ZoomPosicion,
+            showAttribution = true
+        };
+    }
+
+    private async Task AlCargarMapaAsync(MapEventArgs args)
+    {
+        _mapa = args.sender as Map;
+        await SincronizarAsync();
+    }
+
+    protected override Task OnParametersSetAsync() => _mapa is null ? Task.CompletedTask : SincronizarAsync();
+
+    // Deja el mapa igual a los parámetros: un único marcador en la posición vigente o ninguno.
+    private async Task SincronizarAsync()
+    {
+        if (_mapa is null || Vigente == _mostrada) return;
+        var puntos = _mapa.Geometric.Points;
+        if (_hayMarcador) { await puntos.Remove(); _hayMarcador = false; }
+        if (Vigente is { } p)
+        {
+            await puntos.Add([new StreamPoint
+            {
+                guid = MarcadorId,
+                type = "servicio",
+                coordinates = new Coordinates { xy = [p.Lat, p.Lng] }
+            }]);
+            // El título nombra la capa en el control del mapa; colores de --color-primary-600.
+            await puntos.Appearance(s => s.guid == MarcadorId).SetStyle(new PointStyle
+            {
+                title = "Ómnibus", radius = 10, fillColor = "#C41E24", fillOpacity = 1,
+                color = "#FFFFFF", weight = 3, opacity = 1
+            });
+            _hayMarcador = true;
+            _mapa.View.SetCenter(p.Lat, p.Lng);
+            _mapa.View.SetZoomLevel(ZoomPosicion);
+        }
+        _mostrada = Vigente;
+    }
+}
