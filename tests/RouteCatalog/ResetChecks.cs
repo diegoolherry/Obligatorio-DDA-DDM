@@ -123,6 +123,11 @@ internal static class ResetChecks
         // Cada ruta del catálogo opera algún día del rango y genera pares.
         var claveDe = datos.Salidas.ToDictionary(s => s.Id, s => datos.Rutas.Single(r => r.Id == s.RutaId).Clave);
         var conServicios = repo.Servicios.Select(s => claveDe[s.SalidaCatalogoId!]).ToHashSet();
+        // FIN-017 T11: NP-CAR-P es el mismo ómnibus que NP-COL-P y vende sus pares desde esa ruta.
+        var compartidas = SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
+        foreach (var ruta in datos.Rutas)
+            if (!conServicios.Contains(ruta.Clave) && datos.Salidas.Where(s => s.RutaId == ruta.Id).All(s => compartidas.ContainsKey(s.Id) && conServicios.Contains(claveDe[compartidas[s.Id]])))
+                conServicios.Add(ruta.Clave);
         var cubiertas = datos.Rutas.Select(r => r.Clave).Where(conServicios.Contains).ToList();
         check(cubiertas.Count == datos.Rutas.Count, $"every catalog route has services in the range ({cubiertas.Count}/{datos.Rutas.Count})");
         var ultimoDia = repo.Salidas.Max(s => s.Fecha);

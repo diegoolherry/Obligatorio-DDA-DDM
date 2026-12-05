@@ -19,7 +19,10 @@ internal static class InactiveCatalogChecks
         var completo = await Counts(datos);
 
         // Inactive salida: only that departure disappears.
-        var salida = datos.Salidas.First(s => s.Dias == API_Berruti.Models.Catalogo.DiasOperacion.LunesAViernes);
+        // FIN-017 T11: no una salida compartida (absorbida o portadora): desactivar una portadora hace que la absorbida genere por su cuenta.
+        var compartidas = API_Berruti.Data.Catalogo.SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
+        var salida = datos.Salidas.First(s => s.Dias == API_Berruti.Models.Catalogo.DiasOperacion.LunesAViernes
+            && !compartidas.ContainsKey(s.Id) && !compartidas.ContainsValue(s.Id));
         salida.Activo = false;
         var sinSalida = await Counts(datos);
         check(sinSalida.Catalogo == completo.Catalogo - 1 && !sinSalida.Ids.Contains(salida.Id), "an inactive salida is hidden from GET /api/catalogo");
