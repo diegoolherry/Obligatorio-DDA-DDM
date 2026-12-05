@@ -255,6 +255,10 @@ La verificación previa observó HTTP 200 y cinco registros en `/weatherforecast
 
 `GET /api/administracion/usuarios` requiere el rol `Administrador` y devuelve una lista ordenada por correo con `identificadorPublico`, `correo` y `rol` (puede ser `null` cuando una cuenta no tenga rol). No expone identificadores internos ni hashes de contraseña. Es una consulta de solo lectura; 401 indica falta de identidad válida y 403 un rol insuficiente.
 
+`PUT /api/administracion/usuarios/{identificadorPublico}/rol` también requiere `Administrador`. El cuerpo contiene únicamente `rol`, limitado a `Pasajero`, `Cobrador` o `Administrador`; el actor se obtiene del claim de identidad del JWT. La membresía y su evento en `auditoria_administrativa` se guardan en una transacción. Repetir el rol vigente es idempotente y no agrega auditoría. La respuesta contiene la identidad pública, correo y rol asignado, más `cambioRealizado`. Cambiar el rol no revoca JWT emitidos: esos tokens conservan el rol previo hasta expirar (máximo siete días).
+
+La auditoría registra actor, fecha UTC, acción, recurso, identidad pública objetivo y detalle seguro del rol nuevo. No almacena hashes, tokens ni valores secretos. La prueba usa metadatos del modelo y dobles deterministas; no se ejecutó contra MySQL.
+
 ## Consultas administrativas de pagos TEST (MVP-007-03)
 
 `GET /api/administracion/consultas-operativas/pagos` requiere el rol `Administrador` y devuelve en orden descendente los pagos TEST existentes asociados a su pasajero comprador. Cada resumen incluye la identidad pública del pasajero, estado, importes, moneda, fechas de creación/actualización y las fechas de verificación o devolución cuando existen. No devuelve claves internas, enlaces de checkout, identificadores del proveedor, credenciales ni datos de tarjeta. La integración vigente exige una credencial de cuenta TEST confirmada y verifica esa identidad con Mercado Pago antes de operar.

@@ -23,7 +23,7 @@ Comprobar("el controller declara Administrador", autorizacion?.Roles == "Adminis
 var propiedades = typeof(UsuarioDirectorioDto).GetProperties().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
 Comprobar("el DTO expone identidad pública, correo y rol opcional", propiedades.SetEquals(["IdentificadorPublico", "Correo", "Rol"]));
 Comprobar("el DTO no expone identificadores internos ni credenciales", !propiedades.Overlaps(["Identificador", "Contrasena", "PasswordHash", "UsuarioId"]));
-var lista = await new UsuariosAdministracionService(new RepositorioFalso()).ListarAsync(CancellationToken.None);
+var lista = await new UsuariosAdministracionService(new RepositorioFalso(), TimeProvider.System).ListarAsync(CancellationToken.None);
 Comprobar("el servicio conserva usuarios sin rol y mapea solo los campos públicos", lista.Count == 2 && lista[0].Rol is null && lista[0].IdentificadorPublico == "publico-1" && lista[1].Rol == "Administrador");
 
 var servicios = new ServiceCollection();
@@ -64,6 +64,9 @@ sealed class RepositorioFalso : IUsuariosAdministracionRepository
 {
     public Task<IReadOnlyList<(string IdentificadorPublico, string Correo, string? Rol)>> ListarAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<(string, string, string?)>>([("publico-1", "sin-rol@example.test", null), ("publico-2", "admin@example.test", "Administrador")]);
+
+    public Task<AsignacionRolRegistro> AsignarRolAsync(string identificadorPublico, string rol, string actorIdentificadorPublico, DateTime ahoraUtc, CancellationToken cancellationToken) =>
+        throw new NotSupportedException();
 }
 
 sealed class ResultadoAutorizacionDePrueba : IAuthorizationMiddlewareResultHandler
