@@ -102,13 +102,32 @@ internal static class SharedDepartureChecks
             && publicados.Any(s => s.RutaClave == "NP-CAR-P" && s.Salida.Horas.First().Hora == new TimeOnly(7, 45)),
             "the published timetable still lists NP-CAR 05:20 and NP-CAR-P 07:45");
 
-        // Otros candidatos no confirmados por Diego no se unifican: NP-CAR 11:05 sigue siendo una Salida propia.
-        check(SalidasQueParten(repoLunes, "Nueva Palmira", new TimeSpan(11, 5, 0), lunes) == 2, "unconfirmed look-alike NP-CAR 11:05 stays its own Salida");
+        // Diego (L36: «Es el mismo obmnibus q pasa y para en carmelo»): cada salida de NP-CAR con la misma hora y tipo de día que una de NP-COL
+        // es ese ómnibus. NP-CAR 11:05 ahora la porta NP-COL 11:05 (un solo inventario de 46 asientos).
+        check(SalidasQueParten(repoLunes, "Nueva Palmira", new TimeSpan(11, 5, 0), lunes) == 1, "Monday: exactly one Salida leaves Nueva Palmira at 11:05 (NP-CAR 11:05 is the NP-COL bus)");
+        var carmelo1105 = Desde(repoLunes, "Nueva Palmira", "Carmelo", new TimeSpan(11, 5, 0), lunes);
+        check(carmelo1105.Count == 1 && carmelo1105[0].Capacidad == 46 && rutaDe[carmelo1105[0].SalidaCatalogoId!] == "NP-COL", "Monday Nueva Palmira → Carmelo 11:05: offered once, from NP-COL, with 46 seats");
+        // Las únicas salidas de NP-CAR sin salida de NP-COL a su hora (21:10 lunes a viernes y sábados) siguen siendo una Salida propia.
+        var h2110 = new TimeSpan(21, 10, 0);
+        foreach (var (repo, d, nombre) in new[] { (repoLunes, lunes, "Monday"), (repoSabado, sabado, "Saturday") })
+        {
+            var propias = Desde(repo, "Nueva Palmira", "Carmelo", h2110, d);
+            check(SalidasQueParten(repo, "Nueva Palmira", h2110, d) == 1 && propias.Count == 1 && rutaDe[propias[0].SalidaCatalogoId!] == "NP-CAR" && propias[0].Capacidad == 28,
+                $"{nombre}: NP-CAR 21:10 has no NP-COL departure and stays its own 28-seat Salida");
+        }
 
         // La lista explícita se resuelve contra el catálogo y se valida contra la transcripción.
         var resueltas = SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
-        check(resueltas.Count == 5 && resueltas.All(r => rutaDe[r.Key].EndsWith("-P") == rutaDe[r.Value].EndsWith("-P") && rutaDe[r.Value].StartsWith("NP-COL")),
-            "the shared list resolves to five catalog departures (2 + 3 day types), each carried by its NP-COL route");
+        check(resueltas.Count == 19 && resueltas.All(r => rutaDe[r.Key].EndsWith("-P") == rutaDe[r.Value].EndsWith("-P") && rutaDe[r.Value].StartsWith("NP-COL")),
+            "the shared list resolves to 19 catalog departures (16 NP-CAR + 3 NP-CAR-P), each carried by its NP-COL route");
+        // La lista no depende de una transcripción a mano: cada salida de NP-CAR está absorbida si y solo si NP-COL sale a la misma hora y tipo de día.
+        var primeraHora = datos.Horas.Where(h => h.Orden == 1).ToDictionary(h => h.SalidaId, h => h.Hora);
+        var ncCol = datos.Rutas.Single(r => r.Clave == "NP-COL").Id;
+        var ncCar = datos.Rutas.Single(r => r.Clave == "NP-CAR").Id;
+        var npCar = datos.Salidas.Where(s => s.RutaId == ncCar).ToList();
+        var coinciden = npCar.Where(s => datos.Salidas.Any(c => c.RutaId == ncCol && c.Dias == s.Dias && primeraHora[c.Id] == primeraHora[s.Id])).Select(s => s.Id).ToHashSet();
+        check(npCar.Count == 18 && coinciden.Count == 16 && coinciden.SetEquals(resueltas.Keys.Where(k => rutaDe[k] == "NP-CAR")),
+            "every NP-CAR departure with a same-hour, same-day-type NP-COL departure (16 of 18) is shared; the other 2 (21:10) are not");
         check(SalidasCompartidas.Validar(HorariosPublicados.Leer(json)).Count == 0, "the shared list matches the transcription (every absorbed stop sequence is a subsequence of its carrier)");
         var alterado = HorariosPublicados.Leer(json);
         alterado.Bloques!.SelectMany(b => b.Rutas!).Single(r => r.Clave == "NP-COL").Paradas!.Remove("Carmelo");

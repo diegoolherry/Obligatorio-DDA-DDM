@@ -200,14 +200,26 @@ public static class VehiculosPorRuta
 // La salida absorbida (ruta + hora de salida + tipos de día) no genera una Salida propia: sus pares de paradas ya los genera la salida
 // que la porta (una Salida, un inventario de asientos, el vehículo de la ruta portadora). El horario publicado sigue mostrando las dos.
 // Lista explícita y confirmada por Diego, no una heurística: otras salidas parecidas no se unifican sin su confirmación.
+// `Validar` (y las pruebas) comprueban contra la transcripción que cada entrada existe y que sus paradas son una subsecuencia de la portadora.
 public sealed record SalidaCompartida(string RutaAbsorbida, string RutaPortadora, string Hora, IReadOnlyList<DiasOperacion> Dias);
 
 public static class SalidasCompartidas
 {
     public static IReadOnlyList<SalidaCompartida> Lista { get; } =
     [
-        // Nueva Palmira → Carmelo 05:20 es el ómnibus de Nueva Palmira → Colonia 05:20 (Carmelo es su segunda parada).
+        // Nueva Palmira → Carmelo es el mismo ómnibus que Nueva Palmira → Colonia a la misma hora y tipo de día (Carmelo es su segunda parada).
+        // 05:20 (L34: «Es el mismo ómnibus») y el resto (L36: «Es el mismo obmnibus q pasa y para en carmelo»).
+        // Quedan propias las salidas de 21:10 (lunes a viernes y sábados), sin salida de Nueva Palmira → Colonia a esa hora.
         new("NP-CAR", "NP-COL", "05:20", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados]),
+        new("NP-CAR", "NP-COL", "06:55", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "09:40", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "11:05", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados, DiasOperacion.DomingosYFeriados]),
+        new("NP-CAR", "NP-COL", "12:30", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "13:30", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "16:25", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados]),
+        new("NP-CAR", "NP-COL", "17:15", [DiasOperacion.DomingosYFeriados]),
+        new("NP-CAR", "NP-COL", "18:00", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "19:20", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados, DiasOperacion.DomingosYFeriados]),
         // Nueva Palmira → Carmelo, por Polancos 07:45 es el ómnibus de Nueva Palmira → Colonia, por Polancos 07:45.
         new("NP-CAR-P", "NP-COL-P", "07:45", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados, DiasOperacion.DomingosYFeriados])
     ];
