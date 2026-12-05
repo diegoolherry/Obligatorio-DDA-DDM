@@ -12,6 +12,15 @@ export interface ServicioUbicacionDto {
   llegada: string;
 }
 
+/** One page of today's services (Uruguay local day), ordered by departure. */
+export interface PaginaServiciosUbicacionDto {
+  items: ServicioUbicacionDto[];
+  /** Today's services across every page. */
+  total: number;
+  pagina: number;
+  tamano: number;
+}
+
 export interface PublicarPosicionRequest {
   /** Rounded to 6 decimals before sending. */
   latitud: number;

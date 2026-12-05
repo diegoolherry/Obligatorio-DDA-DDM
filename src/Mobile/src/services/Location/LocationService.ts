@@ -1,6 +1,6 @@
 import type { ILocationService } from './ILocationService';
 import type {
-  ConsultaUbicacionResponse, LocationFailure, LocationResult, ParametrosUbicacionDto,
+  ConsultaUbicacionResponse, LocationFailure, LocationResult, PaginaServiciosUbicacionDto, ParametrosUbicacionDto,
   PublicacionPosicionResponse, ServicioUbicacionDto, UltimaPosicionDto,
 } from '../../contracts/location';
 import type { AuthorizedRequest, AuthorizedResult } from '../../contracts/session';
@@ -45,10 +45,20 @@ function toService(value: unknown): ServicioUbicacionDto | undefined {
     || !text(value.salida) || !text(value.llegada)) return undefined;
   return { id: value.id, origen: value.origen, destino: value.destino, salida: value.salida, llegada: value.llegada };
 }
-function toServices(value: unknown): ServicioUbicacionDto[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const list = value.map(toService);
-  return list.every((item): item is ServicioUbicacionDto => item !== undefined) ? list : undefined;
+function count(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+function toServicesPage(value: unknown): PaginaServiciosUbicacionDto | undefined {
+  if (!record(value) || !Array.isArray(value.items) || !count(value.total) || !count(value.pagina) || !count(value.tamano)) return undefined;
+  const list = value.items.map(toService);
+  if (!list.every((item): item is ServicioUbicacionDto => item !== undefined)) return undefined;
+  return { items: list, total: value.total, pagina: value.pagina, tamano: value.tamano };
+}
+
+/** Same limits as the API: page from 1, size from 1 to 50. */
+const maxPageSize = 50;
+function validPage(page: number, size: number): boolean {
+  return Number.isInteger(page) && page >= 1 && Number.isInteger(size) && size >= 1 && size <= maxPageSize;
 }
 function toPublication(value: unknown): PublicacionPosicionResponse | undefined {
   if (!record(value) || !text(value.id) || !text(value.servicioId) || !num(value.latitud) || !num(value.longitud)
@@ -104,8 +114,9 @@ export class LocationService implements ILocationService {
     this.session = session;
   }
 
-  listCollectorServices(): Promise<LocationResult<ServicioUbicacionDto[]>> {
-    return this.send({ method: 'GET', path: '/api/ubicacion/cobrador/servicios' }, [200], toServices);
+  async listCollectorServices(page: number, size: number): Promise<LocationResult<PaginaServiciosUbicacionDto>> {
+    if (!validPage(page, size)) return fail('invalid');
+    return this.send({ method: 'GET', path: '/api/ubicacion/cobrador/servicios', query: { pagina: page, tamano: size } }, [200], toServicesPage);
   }
 
   async publishPosition(serviceId: string, latitude: number, longitude: number): Promise<LocationResult<PublicacionPosicionResponse>> {
@@ -117,8 +128,9 @@ export class LocationService implements ILocationService {
     }, [201], toPublication);
   }
 
-  listPassengerServices(): Promise<LocationResult<ServicioUbicacionDto[]>> {
-    return this.send({ method: 'GET', path: '/api/ubicacion/servicios' }, [200], toServices);
+  async listPassengerServices(page: number, size: number): Promise<LocationResult<PaginaServiciosUbicacionDto>> {
+    if (!validPage(page, size)) return fail('invalid');
+    return this.send({ method: 'GET', path: '/api/ubicacion/servicios', query: { pagina: page, tamano: size } }, [200], toServicesPage);
   }
 
   async getServiceLocation(serviceId: string): Promise<LocationResult<ConsultaUbicacionResponse>> {

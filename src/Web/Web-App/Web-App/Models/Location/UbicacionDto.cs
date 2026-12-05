@@ -17,6 +17,15 @@ public class ServicioUbicacionDto
     public DateTime Llegada { get; set; }
 }
 
+// Una página de los servicios de hoy: Items de la página y Total de servicios del día.
+public class PaginaServiciosUbicacionDto
+{
+    public List<ServicioUbicacionDto> Items { get; set; } = [];
+    public int Total { get; set; }
+    public int Pagina { get; set; }
+    public int Tamano { get; set; }
+}
+
 public class UltimaPosicionDto
 {
     public decimal Latitud { get; set; }

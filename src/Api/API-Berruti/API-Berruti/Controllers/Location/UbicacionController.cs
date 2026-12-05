@@ -10,12 +10,13 @@ namespace API_Berruti.Controllers.Location;
 public class UbicacionController(IUbicacionService service) : ControllerBase
 {
     [HttpGet("cobrador/servicios"), Authorize(Roles = "Cobrador")]
-    public async Task<ActionResult<IReadOnlyList<ServicioUbicacionDto>>> ListarAsignados()
+    public async Task<ActionResult<PaginaServiciosUbicacionDto>> ListarAsignados([FromQuery] int pagina = 1, [FromQuery] int tamano = 10)
     {
         var publico = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrEmpty(publico)) return Unauthorized();
-        try { return Ok(await service.ListarServiciosAsignadosAsync(publico)); }
+        try { return Ok(await service.ListarServiciosAsignadosAsync(publico, pagina, tamano)); }
         catch (UnauthorizedAccessException) { return Forbid(); }
+        catch (ArgumentException e) { return BadRequest(e.Message); }
     }
 
     [HttpPost("servicios/{servicioId}/posiciones"), Authorize(Roles = "Cobrador")]
@@ -30,7 +31,11 @@ public class UbicacionController(IUbicacionService service) : ControllerBase
     }
 
     [HttpGet("servicios"), Authorize(Roles = "Pasajero")]
-    public async Task<ActionResult<IReadOnlyList<ServicioUbicacionDto>>> ListarServicios() => Ok(await service.ListarServiciosAsync());
+    public async Task<ActionResult<PaginaServiciosUbicacionDto>> ListarServicios([FromQuery] int pagina = 1, [FromQuery] int tamano = 10)
+    {
+        try { return Ok(await service.ListarServiciosAsync(pagina, tamano)); }
+        catch (ArgumentException e) { return BadRequest(e.Message); }
+    }
 
     [HttpGet("servicios/{servicioId}"), Authorize(Roles = "Pasajero")]
     public async Task<ActionResult<ConsultaUbicacionResponse>> Consultar(string servicioId)

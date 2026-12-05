@@ -6,6 +6,7 @@ import type { ServicioUbicacionDto } from '../../contracts/location';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { ILocationService } from '../../services/Location/ILocationService';
 import { formatUruguayDateTime } from '../../services/Location/locationFormat';
+import { loadAllPages } from '../../services/Location/servicePages';
 import { TicketValidationFlow } from '../../services/TicketValidation/TicketValidationFlow';
 import type { CameraPermissionInfo } from '../../services/TicketValidation/TicketValidationFlow';
 import type { ITicketValidationService } from '../../services/TicketValidation/ITicketValidationService';
@@ -15,7 +16,7 @@ import {
 import type { ChosenService } from '../../services/TicketValidation/ticketValidationFormat';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
-import { ServiceChooser } from '../Location/LocationParts';
+import { ServiceOptions } from '../Location/LocationParts';
 import { ValidationResultCard } from './ValidationResultCard';
 
 type ServicesState =
@@ -60,7 +61,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
   const loadServices = useCallback(() => {
     const id = ++loadCounter.current;
     setServices({ status: 'loading' });
-    void locations.listCollectorServices().then(result => {
+    void loadAllPages(locations.listCollectorServices).then(result => {
       if (!mounted.current || id !== loadCounter.current) return;
       if (!result.ok) setServices({ status: 'error', message: result.message });
       else setServices(result.data.length === 0 ? { status: 'empty' } : { status: 'ready', services: result.data });
@@ -146,7 +147,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
           )}
           {services.status === 'ready' && (
             <>
-              <ServiceChooser services={services.services} selectedId={state.servicioId} onSelect={id => flow.selectService(id)} />
+              <ServiceOptions services={services.services} selectedId={state.servicioId} onSelect={id => flow.selectService(id)} />
               <Text className="text-base text-ink-500">Solo se aceptan tickets y abonos de este tramo.</Text>
               <Button label="Escanear" disabled={state.servicioId === undefined}
                 onPress={() => { void withPermission(readPermission, info => flow.requestScan(info)); }} />
