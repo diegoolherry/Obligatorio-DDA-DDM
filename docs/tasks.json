@@ -1567,6 +1567,34 @@
         "El cambio de rol y el registro persistente de actor, fecha, usuario público y rol asignado se guardan juntos; repetir el rol vigente no crea otra auditoría.",
         "La interfaz confirma el cambio, informa que JWT vigentes conservan el rol hasta su expiración y permite reintentar errores; pruebas cubren autorización, validación, actor y auditoría."
       ]
+    },
+    {
+      "id": "MVP-007-04",
+      "parentId": "MVP-007",
+      "name": "Auditar operaciones administrativas de abonos",
+      "description": "Registrar actor y fecha UTC para asignaciones, renovaciones, suspensiones y reactivaciones exitosas de abonos, sin cambiar sus reglas ni credenciales.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T18:21:44-03:00",
+      "startedAt": "2026-12-04T18:21:44-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) Inicio U4 autorizado por Enzo tras revisión nativa de U2; MVP-006 y U2 siguen in_progress/sin entrega humana. Rama feature/mvp-007-04-auditoria-abonos, base ab86fc9; commit local 2613b8e; sin PR/push.\n(2) AbonoAssignment 226/226 PASS; build MySqlAbonos compila (solo compile, NU1900 por feed inaccesible); no se ejecutó MySQL.\n(3) MVP-006 y la prueba manual de Diego siguen in_progress/pendientes; revisor Diego pendiente.",
+      "dependencies": [
+        "MVP-006",
+        "MVP-007-02"
+      ],
+      "acceptanceCriteria": [
+        "Las operaciones administrativas exitosas de asignar, renovar, suspender y reactivar registran actor obtenido de la identidad validada y fecha UTC en la auditoría ya existente.",
+        "El cambio de estado y su auditoría se guardan en la misma transacción; una operación sin cambio o fallida no genera evento.",
+        "Los eventos solo incluyen identidad pública de objetivo y detalle seguro, sin QR, tokens, credenciales ni datos secretos; se mantienen las reglas vigentes de abonos."
+      ]
     }
   ]
 }
