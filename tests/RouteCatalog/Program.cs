@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Security.Claims;
 using API_Berruti.Controllers.Catalogo;
 using API_Berruti.Data.Catalogo;
 using API_Berruti.DTOs.Catalogo;
@@ -8,6 +9,7 @@ using API_Berruti.Repositories.Catalogo;
 using API_Berruti.Services.Catalogo;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Http;
 
 // Executable checks for FIN-001 (route catalog, calendars and service generation) and FIN-008 (catalog administration).
 // Run from the repository root: dotnet run --project tests/RouteCatalog/RouteCatalog.csproj --no-launch-profile
@@ -66,6 +68,9 @@ internal sealed class MemoryGeneracionRepository : IGeneracionServiciosRepositor
     public int ActualizacionesContador { get; private set; }
     public int Saves { get; private set; }
     public bool FailWithConflict { get; set; }
+    // Emula al repositorio real cuando el actor del token ya no existe: lanza antes de guardar nada.
+    public bool ActorInexistente { get; set; }
+    public List<GenerationAuditRecord> Auditorias { get; } = [];
 
     public Task<List<Tramo>> ListarTramosAsync() => Task.FromResult(Tramos.ToList());
     public Task<List<Vehiculo>> ListarVehiculosAsync() => Task.FromResult(Vehiculo.Academicos.ToList());
@@ -74,9 +79,11 @@ internal sealed class MemoryGeneracionRepository : IGeneracionServiciosRepositor
         Task.FromResult(Salidas.Where(s => s.SalidaCatalogoId != null && s.Fecha >= desde && s.Fecha <= hasta).ToList());
     public Task<List<Servicio>> ListarGeneradosAsync(DateTime desde, DateTime hasta) =>
         Task.FromResult(Servicios.Where(s => s.SalidaCatalogoId != null && s.Salida >= desde && s.Salida < hasta).ToList());
-    public Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes)
+    public Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes,
+        string? actor, DateTime fechaUtc)
     {
         if (FailWithConflict) throw new GeneracionConcurrenteException(new InvalidOperationException("duplicate"));
+        if (ActorInexistente && actor is not null) throw new API_Berruti.Repositories.Administration.ActorAdministrativoInexistenteException();
         var ids = IdsSalida.Reservar(UltimoSalida, salidasNuevas.Count);
         Saves++;
         if (salidasNuevas.Count > 0) { UltimoSalida += salidasNuevas.Count; ActualizacionesContador++; }
@@ -91,8 +98,40 @@ internal sealed class MemoryGeneracionRepository : IGeneracionServiciosRepositor
             Servicios.AddRange(salidasNuevas[i].Servicios);
         }
         Servicios.AddRange(serviciosEnSalidasExistentes);
+        var serviciosAuditados = salidasNuevas.SelectMany(plan => plan.Servicios).Concat(serviciosEnSalidasExistentes).ToList();
+        if (actor is null) return Task.CompletedTask; // reinicio local: sin auditoría
+        Auditorias.AddRange(tramosNuevos.Select(tramo => new GenerationAuditRecord(actor, fechaUtc, "crear", "tramo", tramo.Id, "Tramo generado")));
+        Auditorias.AddRange(serviciosAuditados.Select(servicio => new GenerationAuditRecord(actor, fechaUtc, "crear", "servicio", servicio.Id, "Servicio generado")));
         return Task.CompletedTask;
     }
+}
+
+internal sealed record GenerationAuditRecord(string Actor, DateTime FechaUtc, string Accion, string Recurso, string Objetivo, string Detalle);
+
+internal static class GenerationAuditTest
+{
+    public const string Actor = "admin-generacion";
+    public static readonly DateTime FechaUtc = new(2031, 5, 12, 10, 30, 0, DateTimeKind.Utc);
+
+    public static Task<ResultadoGeneracionDto> EjecutarAsync(IGeneracionServiciosService service, GenerarServiciosDto dto) =>
+        service.GenerarAsync(dto, Actor, FechaUtc);
+
+    public static GeneracionServiciosController Controller(IGeneracionServiciosService service, bool incluirActor = true)
+    {
+        var controller = new GeneracionServiciosController(service, new FixedTimeProvider(new DateTimeOffset(FechaUtc)));
+        var claims = new List<Claim> { new(ClaimTypes.Role, "Administrador") };
+        if (incluirActor) claims.Add(new Claim(ClaimTypes.NameIdentifier, Actor));
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test")) }
+        };
+        return controller;
+    }
+}
+
+internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
 }
 
 internal static class TranscriptionChecks
@@ -254,10 +293,37 @@ internal static class GenerationChecks
         var esperado = dia.Bloques.SelectMany(b => b.Salidas).Where(s => !absorbidas.ContainsKey(s.Salida.Id))
             .Sum(s => s.Salida.Horas.Count * (s.Salida.Horas.Count - 1) / 2);
 
-        var resultado = await service.GenerarAsync(Lunes);
+        var response = await GenerationAuditTest.Controller(service).Generar(Lunes);
+        var resultado = (response.Result as OkObjectResult)?.Value as ResultadoGeneracionDto
+            ?? throw new InvalidOperationException("Generation controller did not return the expected result.");
         check(resultado.ServiciosCreados == esperado && repo.Servicios.Count == esperado && esperado > 0, $"generates one service per timed stop pair ({esperado})");
         check(repo.Servicios.All(s => s.Capacidad is 28 or 42 or 46 && s.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica && s.Llegada > s.Salida && s.SalidaCatalogoId != null),
             "generated services use the route vehicle's capacity and automatic seat assignment");
+        check(repo.Auditorias.Count == repo.Tramos.Count + repo.Servicios.Count &&
+            repo.Auditorias.All(a => a.Actor == GenerationAuditTest.Actor && a.FechaUtc == GenerationAuditTest.FechaUtc && a.Accion == "crear") &&
+            repo.Auditorias.Count(a => a.Recurso == "tramo") == repo.Tramos.Count &&
+            repo.Auditorias.Count(a => a.Recurso == "servicio") == repo.Servicios.Count &&
+            repo.Auditorias.All(a => a.Recurso == "tramo"
+                ? repo.Tramos.Any(t => t.Id == a.Objetivo) && a.Detalle == "Tramo generado"
+                : repo.Servicios.Any(s => s.Id == a.Objetivo) && a.Detalle == "Servicio generado"),
+            "controller forwards its authenticated actor and UTC clock; each new resource has safe public-target audit data");
+
+        var unauthenticatedRepo = new MemoryGeneracionRepository();
+        var noActor = await GenerationAuditTest.Controller(
+            new GeneracionServiciosService(new MemoryCatalogoRepository(datos), unauthenticatedRepo), incluirActor: false).Generar(Lunes);
+        check(noActor.Result is UnauthorizedResult && unauthenticatedRepo.Saves == 0 && unauthenticatedRepo.Auditorias.Count == 0,
+            "generation without an authenticated actor is rejected before writing");
+
+        var actorInexistente = new MemoryGeneracionRepository { ActorInexistente = true };
+        var sinUsuario = await GenerationAuditTest.Controller(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), actorInexistente)).Generar(Lunes);
+        check(sinUsuario.Result is UnauthorizedResult && actorInexistente.Saves == 0 && actorInexistente.Tramos.Count == 0 && actorInexistente.Servicios.Count == 0
+            && actorInexistente.Salidas.Count == 0 && actorInexistente.Auditorias.Count == 0,
+            "generation whose token actor no longer exists answers 401 and saves nothing (no tramos, servicios, salidas or audit)");
+
+        var seed = new MemoryGeneracionRepository();
+        var seedResultado = await new GeneracionServiciosService(new MemoryCatalogoRepository(datos), seed).GenerarAsync(Lunes);
+        check(seedResultado.ServiciosCreados == esperado && seed.Servicios.Count == esperado && seed.Auditorias.Count == 0,
+            "the local reset path (null actor) generates without audit rows");
 
         var paradas = sembrado.ParadasNuevas.ToDictionary(p => p.Nombre, p => p.Id);
         var tramo = repo.Tramos.Single(t => t.OrigenId == paradas["Nueva Palmira"] && t.DestinoId == paradas["Colonia"]);
@@ -272,20 +338,25 @@ internal static class GenerationChecks
         check(repo.Tramos.GroupBy(t => (t.OrigenId, t.DestinoId)).All(g => g.Count() == 1), "each origin/destination pair gets one tramo");
 
         var antes = repo.Servicios.Count;
-        var repetido = await service.GenerarAsync(Lunes);
-        check(repetido.ServiciosCreados == 0 && repetido.ServiciosExistentes == esperado && repetido.TramosCreados == 0 && repo.Servicios.Count == antes,
+        var auditoriasAntesDeRepetir = repo.Auditorias.Count;
+        var repetido = await GenerationAuditTest.EjecutarAsync(service, Lunes);
+        check(repetido.ServiciosCreados == 0 && repetido.ServiciosExistentes == esperado && repetido.TramosCreados == 0 && repo.Servicios.Count == antes &&
+            repo.Auditorias.Count == auditoriasAntesDeRepetir && repo.Saves == 1,
             "repeating a generation creates nothing");
 
-        var mayo = await service.GenerarAsync(new GenerarServiciosDto { Desde = new DateOnly(2026, 5, 1), Hasta = new DateOnly(2026, 5, 1) });
-        check(mayo.ServiciosCreados == 0, "no-service days generate nothing");
+        var mayo = await GenerationAuditTest.EjecutarAsync(service, new GenerarServiciosDto { Desde = new DateOnly(2026, 5, 1), Hasta = new DateOnly(2026, 5, 1) });
+        check(mayo.ServiciosCreados == 0 && repo.Auditorias.Count == auditoriasAntesDeRepetir, "no-service days generate no audit events");
 
         // Existing tramos are reused, not duplicated.
         var conTramo = new MemoryGeneracionRepository();
         var existente = new Tramo { OrigenId = paradas["Nueva Palmira"], DestinoId = paradas["Colonia"] };
         conTramo.Tramos.Add(existente);
-        await new GeneracionServiciosService(new MemoryCatalogoRepository(datos), conTramo).GenerarAsync(Lunes);
+        await GenerationAuditTest.EjecutarAsync(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), conTramo), Lunes);
         check(conTramo.Tramos.Count(t => t.OrigenId == existente.OrigenId && t.DestinoId == existente.DestinoId) == 1
-            && conTramo.Servicios.Any(s => s.TramoId == existente.Id), "existing tramos are reused");
+            && conTramo.Servicios.Any(s => s.TramoId == existente.Id)
+            && conTramo.Auditorias.All(a => a.Recurso != "tramo" || a.Objetivo != existente.Id)
+            && conTramo.Auditorias.Count(a => a.Recurso == "servicio") == conTramo.Servicios.Count,
+            "existing tramos are reused without a new tramo audit");
 
         foreach (var (dto, mensaje) in new (GenerarServiciosDto, string)[]
         {
@@ -299,15 +370,16 @@ internal static class GenerationChecks
         })
         {
             var vacio = new MemoryGeneracionRepository();
-            var respuesta = await new GeneracionServiciosController(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), vacio)).Generar(dto);
+            var respuesta = await GenerationAuditTest.Controller(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), vacio)).Generar(dto);
             check(respuesta.Result is BadRequestObjectResult { Value: string texto } && texto == mensaje && vacio.Saves == 0 && vacio.Servicios.Count == 0,
                 $"rejected without saving: {mensaje}");
+            check(vacio.Auditorias.Count == 0, $"rejected generation has no audit events: {mensaje}");
         }
         check(await AcceptsRangeAsync(datos), "a range from today's date up to 31/12/2026 is accepted");
 
         var conflicto = new MemoryGeneracionRepository { FailWithConflict = true };
-        var choque = await new GeneracionServiciosController(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), conflicto)).Generar(Lunes);
-        check(choque.Result is ConflictObjectResult && conflicto.Servicios.Count == 0, "a concurrent generation returns 409 without partial data");
+        var choque = await GenerationAuditTest.Controller(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), conflicto)).Generar(Lunes);
+        check(choque.Result is ConflictObjectResult && conflicto.Servicios.Count == 0 && conflicto.Auditorias.Count == 0, "a concurrent generation returns 409 without partial data or audit events");
 
         var autorizacion = typeof(GeneracionServiciosController).GetCustomAttribute<AuthorizeAttribute>();
         check(autorizacion?.Roles == "Administrador" && typeof(GeneracionServiciosController).GetCustomAttribute<AllowAnonymousAttribute>() is null,
@@ -317,7 +389,7 @@ internal static class GenerationChecks
     private static async Task<bool> AcceptsRangeAsync(DatosCatalogo datos)
     {
         var repo = new MemoryGeneracionRepository();
-        var r = await new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo).GenerarAsync(new GenerarServiciosDto
+        var r = await GenerationAuditTest.EjecutarAsync(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo), new GenerarServiciosDto
         {
             Desde = new DateOnly(2026, 11, 23), Hasta = new DateOnly(2026, 12, 31), PoliticaAsiento = PoliticaAsiento.AsignacionAutomatica
         });

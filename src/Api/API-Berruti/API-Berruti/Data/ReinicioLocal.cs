@@ -148,6 +148,7 @@ public static class ReinicioLocal
                 using var alcanceLote = servicios.CreateScope();
                 alcanceLote.ServiceProvider.GetRequiredService<BerrutiDbContext>().Database.SetCommandTimeout(TiempoComandoSegundos);
                 var generador = alcanceLote.ServiceProvider.GetRequiredService<IGeneracionServiciosService>();
+                // El reinicio local es un seed, no una acción administrativa: sin actor no se escribe auditoría.
                 var resultado = await generador.GenerarAsync(new GenerarServiciosDto { Desde = desde, Hasta = hasta });
                 totales.Sumar(resultado);
                 Console.WriteLine($"Reinicio local: catálogo {desde:yyyy-MM-dd} a {hasta:yyyy-MM-dd}: {resultado.SalidasCreadas} salidas, {resultado.ServiciosCreados} servicios, {resultado.TarifasCreadas} tarifas.");
