@@ -23,6 +23,12 @@ const registrationSuccess = 'Cuenta creada. Ingresá con tu correo y contraseña
 const networkMessage = 'No se pudo conectar con la API o se agotó el tiempo. Revisá la conexión y reintentá.';
 const configurationMessage = 'Configurá EXPO_PUBLIC_API_URL con la raíz HTTPS de la API, sin credenciales, query ni fragmento.';
 
+/** .NET EmailAddressAttribute: no line breaks and exactly one '@' that is neither first nor last. */
+function emailLikeDotnet(value: string): boolean {
+  const at = value.indexOf('@');
+  return !/[\r\n]/.test(value) && at > 0 && at === value.lastIndexOf('@') && at !== value.length - 1;
+}
+
 /** Same rules and messages as SolicitudRegistroDto in the API; the server stays authoritative. */
 export function validateRegistration(request: SolicitudRegistroDto): string[] {
   const messages: string[] = [];
@@ -30,8 +36,8 @@ export function validateRegistration(request: SolicitudRegistroDto): string[] {
   else if (request.nombre.length > 100) messages.push(registrationMessages.nameLength);
   if (!request.correo.trim()) messages.push(requiredEmail);
   else if (request.correo.length > 254) messages.push(registrationMessages.emailLength);
-  else if (!/^[^\s@]+@[^\s@]+$/.test(request.correo)) messages.push('El correo no es válido.');
-  if (!request.contrasena) messages.push(requiredPassword);
+  else if (!emailLikeDotnet(request.correo)) messages.push('El correo no es válido.');
+  if (!request.contrasena.trim()) messages.push(requiredPassword);
   else if (request.contrasena.length < 8 || request.contrasena.length > 255) messages.push(registrationMessages.passwordLength);
   return messages;
 }

@@ -488,7 +488,14 @@ test('register: local validation uses the API rules and messages without calling
   await check({ correo: `${'a'.repeat(250)}@x.co` }, 'El correo admite hasta 254 caracteres.');
   await check({ contrasena: '1234567' }, 'La contraseña debe tener entre 8 y 255 caracteres.');
   await check({ contrasena: 'a'.repeat(256) }, 'La contraseña debe tener entre 8 y 255 caracteres.');
+  // Same as .NET [Required] / [EmailAddress]: blank password is missing; exactly one inner @ and no line breaks.
+  await check({ contrasena: ' '.repeat(8) }, 'La contraseña es obligatoria.');
+  for (const correo of ['@x.co', 'a@', 'a@b@c', 'a\n@b.co', 'a@b\r.co'])
+    await check({ correo }, 'El correo no es válido.');
   assert.equal(calls.length, 0);
+  const lenient = fixture([reply(201, { correo: 'a b@c', rol: 'pasajero' })]);
+  assert.equal((await lenient.service.register({ ...registration, correo: 'a b@c' })).outcome, 'success');
+  assert.equal(lenient.calls.length, 1);
   const configured = fixture([], '');
   assert.equal((await configured.service.register(registration)).outcome, 'configuration');
 });
