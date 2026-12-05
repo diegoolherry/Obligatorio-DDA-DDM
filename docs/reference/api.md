@@ -274,3 +274,9 @@ La clave de idempotencia es opcional en el flujo de validación: solo se guarda 
 ## Registro de operaciones administrativas de abonos (MVP-007-04)
 
 Las rutas existentes de administración que asignan, renuevan, suspenden o reactivan abonos registran esos cambios en `auditoria_administrativa`. El actor proviene del claim `ClaimTypes.NameIdentifier` de la identidad autenticada, y la fecha se obtiene del reloj UTC del servidor. El objetivo usa la identidad pública del pasajero; el detalle registra solo generación, cantidad/unidades o el nuevo estado. No se almacenan QR ni credenciales. Las solicitudes sin actor válido reciben 401; fallos y solicitudes que no cambian el estado no generan evento. Este corte registra eventos, pero no agrega una consulta de historial.
+
+## Consulta del historial de auditoría (MVP-007-06)
+
+`GET /api/administracion/auditoria` requiere el rol `Administrador` y lista los eventos ya guardados en `auditoria_administrativa`, del más reciente al más antiguo (fecha UTC e ID estable). Incluye la identidad pública del actor obtenida de su registro, fecha UTC, acción, recurso, identidad pública objetivo y detalle seguro. No filtra actores por su rol o estado actual, ni expone IDs internos, credenciales, tokens, QR o contenido crudo.
+
+La consulta cubre únicamente eventos existentes desde que se incorporó el registro administrativo. No reconstruye cambios previos ni afirma ser un historial completo de toda operación pasada. No agrega filtros ni paginación.

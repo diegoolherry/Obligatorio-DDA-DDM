@@ -71,6 +71,8 @@ builder.Services.AddScoped<IUbicacionRepository, UbicacionRepository>();
 builder.Services.AddScoped<IUbicacionService, UbicacionService>();
 builder.Services.AddScoped<IUsuariosAdministracionRepository, UsuariosAdministracionRepository>();
 builder.Services.AddScoped<IUsuariosAdministracionService, UsuariosAdministracionService>();
+builder.Services.AddScoped<IAuditoriaAdministrativaRepository, AuditoriaAdministrativaRepository>();
+builder.Services.AddScoped<IAuditoriaAdministrativaService, AuditoriaAdministrativaService>();
 builder.Services.AddScoped<IConsultasOperativasRepository, ConsultasOperativasRepository>();
 builder.Services.AddScoped<IConsultasOperativasService, ConsultasOperativasService>();
 builder.Services.AddScoped<IValidacionesAdministracionRepository, ValidacionesAdministracionRepository>();

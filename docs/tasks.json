@@ -1595,6 +1595,35 @@
         "El cambio de estado y su auditoría se guardan en la misma transacción; una operación sin cambio o fallida no genera evento.",
         "Los eventos solo incluyen identidad pública de objetivo y detalle seguro, sin QR, tokens, credenciales ni datos secretos; se mantienen las reglas vigentes de abonos."
       ]
+    },
+    {
+      "id": "MVP-007-06",
+      "parentId": "MVP-007",
+      "name": "Consultar historial de auditoría administrativa",
+      "description": "Permitir al administrador consultar eventos ya registrados de roles y operaciones de abonos, con actor y objetivo público y sin presentarlos como historial completo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T18:43:05-03:00",
+      "startedAt": "2026-12-04T18:43:05-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) Inicio U6 autorizado por Enzo sobre U2 con revisión nativa y U4 con verificación estructural local; dependencias MVP-007-02/04 siguen in_progress/sin entrega humana. Rama feature/mvp-007-06-consulta-auditoria, base 18a6b58; commit local e56439b; sin PR/push.\n(2) AdministrativeAuditHistory 7/7 PASS; Web build 0 errores/advertencias. NU1900 por feed de vulnerabilidades inaccesible.\n(3) MVP-006 y prueba manual/revisión de Diego siguen pendientes; revisor Diego pendiente.",
+      "dependencies": [
+        "MVP-007-02",
+        "MVP-007-04"
+      ],
+      "acceptanceCriteria": [
+        "Un endpoint y página Administrador listan eventos existentes con actor público, fecha UTC, acción, recurso, objetivo público y detalle seguro.",
+        "La consulta no expone IDs internos, credenciales, tokens, QR o JSON crudo, y no filtra eventos históricos por rol o estado actual del actor.",
+        "La interfaz y la documentación aclaran que la lista cubre solo eventos ya registrados y no reconstruye acciones anteriores a la auditoría."
+      ]
     }
   ]
 }
