@@ -26,7 +26,7 @@ Riesgo: item 1 (migración de `usuario`) e item 2 (autenticación) → verificac
 | T1 | S2, S3, S5, S7, S8 | API inline (parent) | done | 75f81f2 |
 | T2 | S1, S4, S6, S7, S8 | Web Blazor (worker) | done | 619f813 |
 | T3 | S1, S4, S6, S7, S8 | Mobile Expo (worker) | done | 7ea93f3 |
-| T4 | S1–S8 | Verificación independiente + docs/PR | in_progress | |
+| T4 | S1–S8 | Verificación independiente + docs/PR | done | PR #168 |
 
 ## Log
 
@@ -39,3 +39,4 @@ Riesgo: item 1 (migración de `usuario`) e item 2 (autenticación) → verificac
 - **L7** (2026-12-05, «hace el e2e en web»): Diego aplicó `AgregarNombreUsuario` en `berrutilocal` (`update-local-db.ps1 -Apply`). E2E Web con API (HTTPS 7053) y Web (HTTPS 7054) del worktree, playwright-cli: enlace «Creá una» → `/registro`; envío vacío muestra los tres obligatorios; contraseña corta muestra el error de longitud; alta válida vuelve a `/ingreso` sin correo en la URL, con correo precargado, contraseña vacía y «Cuenta creada…»; ingreso como pasajero (menú Mis compras/Mis abonos); alta repetida muestra «Ya existe una cuenta con ese correo.» con el campo marcado. HTTP directo: el intento duplicado no cambió la clave (ingreso con la otra clave 401); alta con `"rol":"administrador"` → 201 `rol: pasajero`, `Cache-Control: no-store`, e ingresa como pasajero; 400 real con el mensaje de longitud; HTTP sin TLS → 400 `httpsRequerido`. Capturas en `.local/fin023-e2e-web/`. Pendientes: recorrido Mobile y escenario `--mysql`.
 - **L8** (2026-12-05): recorrido Mobile en celular con API del worktree por túnel Cloudflare (primer intento 429, segundo OK; `registro` alcanzable por el túnel). Diego: «El resto todo bien.» (reporte del usuario; sin capturas). API y túnel cerrados. Pregunta abierta de Diego: «y el tema de las cuentas de admin y cobrador. Deberian crearse desde el panel de admin o no, porque cualquiera no podria crearse una de esas cuentas.»
 - **L9** (decisión de Diego): «si eso es tema de MVP-007 deja asi, no hacemos nada.» → las cuentas de cobrador/administrador no se crean por FIN-023; el personal se registra como pasajero y un administrador lo promueve con la asignación de roles de MVP-007 (PR #161). Sin tarea nueva.
+- **L10** (2026-12-05, «dale segui»): push de `feature/fin-023-crear-cuenta` y PR #168 con revisión de Enzo. FIN-023 sigue `in_progress` hasta la revisión cruzada; pendiente el escenario `MySqlPersistence --mysql`.
