@@ -22,6 +22,10 @@ try
     await CalendarChecks.RunAsync(json, Check);
     await GenerationChecks.RunAsync(json, Check);
     await AdversarialChecks.RunAsync(json, Check);
+    await DepartureGenerationChecks.RunAsync(json, Check);
+    await SharedDepartureChecks.RunAsync(json, Check);
+    await EstimationChecks.RunAsync(json, Check);
+    await ResetChecks.RunAsync(json, Check);
     await InactiveCatalogChecks.RunAsync(json, Check);
     await CatalogAdministrationChecks.RunAsync(json, Check);
     await CalendarAdministrationChecks.RunAsync(json, Check);
@@ -52,18 +56,40 @@ internal sealed class MemoryGeneracionRepository : IGeneracionServiciosRepositor
 {
     public List<Tramo> Tramos { get; } = [];
     public List<Servicio> Servicios { get; } = [];
+    public List<Tarifa> Tarifas { get; } = [];
+    public List<Salida> Salidas { get; } = [];
+    public List<ParadaSalida> Paradas { get; } = [];
+    public List<AsientoSalida> Asientos { get; } = [];
+    // Contador "SA-": valor actual y cuántas actualizaciones recibió (una por lote, no una por salida).
+    public int UltimoSalida { get; set; }
+    public int ActualizacionesContador { get; private set; }
     public int Saves { get; private set; }
     public bool FailWithConflict { get; set; }
 
     public Task<List<Tramo>> ListarTramosAsync() => Task.FromResult(Tramos.ToList());
+    public Task<List<Vehiculo>> ListarVehiculosAsync() => Task.FromResult(Vehiculo.Academicos.ToList());
+    public Task<List<Tarifa>> ListarTarifasAsync() => Task.FromResult(Tarifas.ToList());
+    public Task<List<Salida>> ListarSalidasGeneradasAsync(DateOnly desde, DateOnly hasta) =>
+        Task.FromResult(Salidas.Where(s => s.SalidaCatalogoId != null && s.Fecha >= desde && s.Fecha <= hasta).ToList());
     public Task<List<Servicio>> ListarGeneradosAsync(DateTime desde, DateTime hasta) =>
         Task.FromResult(Servicios.Where(s => s.SalidaCatalogoId != null && s.Salida >= desde && s.Salida < hasta).ToList());
-    public Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Servicio> serviciosNuevos)
+    public Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes)
     {
         if (FailWithConflict) throw new GeneracionConcurrenteException(new InvalidOperationException("duplicate"));
+        var ids = IdsSalida.Reservar(UltimoSalida, salidasNuevas.Count);
         Saves++;
+        if (salidasNuevas.Count > 0) { UltimoSalida += salidasNuevas.Count; ActualizacionesContador++; }
         Tramos.AddRange(tramosNuevos);
-        Servicios.AddRange(serviciosNuevos);
+        Tarifas.AddRange(tarifasNuevas);
+        for (var i = 0; i < salidasNuevas.Count; i++)
+        {
+            salidasNuevas[i].AsignarId(ids[i]);
+            Salidas.Add(salidasNuevas[i].Salida);
+            Paradas.AddRange(salidasNuevas[i].Paradas);
+            Asientos.AddRange(salidasNuevas[i].Asientos);
+            Servicios.AddRange(salidasNuevas[i].Servicios);
+        }
+        Servicios.AddRange(serviciosEnSalidasExistentes);
         return Task.CompletedTask;
     }
 }
@@ -106,7 +132,8 @@ internal static class TranscriptionChecks
         check(nota.Nota == "Finaliza en Paraguay y Jacinto Laguna", "trip footnote (2) is preserved");
 
         var bloques = archivo.Bloques!.ToDictionary(b => b.Clave);
-        check(bloques["NP-COL"].VigenteDesde == "2026-03-02" && bloques["NP-COL"].VigenteHasta == "2026-12-20", "main block validity is 02/03/26–20/12/26");
+        check(bloques["NP-COL"].VigenteDesde == "2026-03-02" && bloques["NP-COL"].VigenteHasta == "2026-12-31", "main block validity is 02/03/26–31/12/26 (extended by the team)");
+        check(bloques["NP-COL"].NotaVigencia?.Contains("no verificada") == true && bloques["CAR-MER"].NotaVigencia is null, "only the main block extension is flagged as unverified");
         check(bloques["CAR-MER"].VigenteDesde == "2026-03-02" && bloques["CAR-MER"].VigenteHasta is null, "Carmelo–Mercedes does not inherit the end date");
         check(bloques["NP-CAR"].VigenteHasta is null && bloques["NP-AGR"].VigenteHasta is null, "other blocks do not inherit the main validity");
 
@@ -161,12 +188,12 @@ internal static class CalendarChecks
         check(Trips(Block(await Day("2026-07-18"), "NP-COL"), "NP-COL").SequenceEqual(["11:05", "17:15", "19:20"]), "Saturday holiday uses the Sundays-and-holidays schedule");
 
         var despues = await Day("2026-12-21");
-        check(Block(despues, "NP-COL").Estado == EstadoDia.FueraDeVigencia && Block(despues, "NP-COL").Salidas.Count == 0, "main block stops after 20/12/26");
-        check(Block(despues, "CAR-MER").Estado == EstadoDia.Opera && Block(despues, "CAR-MER").Salidas.Count == 4, "20/12/26 applies only to the main block");
+        check(Block(despues, "NP-COL").Estado == EstadoDia.Opera && Block(despues, "NP-COL").Salidas.Count > 0, "main block keeps running after 20/12/26 (unverified extension)");
+        check(Block(despues, "CAR-MER").Estado == EstadoDia.Opera && Block(despues, "CAR-MER").Salidas.Count == 4, "Carmelo–Mercedes keeps running after 20/12/26");
         var antes = await Day("2026-03-01");
         check(Block(antes, "NP-COL").Estado == EstadoDia.FueraDeVigencia && Block(antes, "CAR-MER").Estado == EstadoDia.FueraDeVigencia, "blocks do not run before 02/03/26");
         check(Block(antes, "NP-CAR").Estado == EstadoDia.Opera, "a block without published validity is not limited by another block");
-        check(Block(await Day("2026-03-02"), "NP-COL").Estado == EstadoDia.Opera && Block(await Day("2026-12-20"), "NP-COL").Estado == EstadoDia.Opera, "validity bounds are inclusive");
+        check(Block(await Day("2026-03-02"), "NP-COL").Estado == EstadoDia.Opera && Block(await Day("2026-12-31"), "NP-COL").Estado == EstadoDia.Opera, "validity bounds are inclusive");
 
         var mayo = await Day("2026-05-01");
         check(mayo.Bloques.All(b => b.Estado == EstadoDia.SinServicio && b.Salidas.Count == 0), "1 May has no service in any block");
@@ -191,7 +218,9 @@ internal static class CalendarChecks
         check(rutas["COL-NP-P"].Paradas.Single(p => p.Nombre == "Polancos").Orden == 4 && rutas["NP-COL-P"].Paradas.Single(p => p.Nombre == "Polancos").Orden == 2,
             "each direction has its own order for the same stop");
         var polancos = rutas["NP-COL-P"].Salidas.First();
-        check(polancos.Horas.Select(h => h.Orden).SequenceEqual([1, 3, 4, 5]), "stops without a published time have no time");
+        // FIN-017 S6: Polancos no tiene hora publicada; recibe una estimada y marcada, y las publicadas siguen sin marca.
+        check(polancos.Horas.Select(h => h.Orden).SequenceEqual([1, 2, 3, 4, 5]) && polancos.Horas.Select(h => h.Estimada).SequenceEqual([false, true, false, false, false]),
+            "a stop without a published time gets an estimated, flagged time");
         check(!polancos.Horas[0].Aproximada && polancos.Horas.Skip(1).All(h => h.Aproximada), "only the departure is exact; later times are approximate");
         check(catalogo.Feriados.Count == 5 && catalogo.Excepciones.Count == 4, "catalog exposes holidays and exceptions");
 
@@ -206,7 +235,7 @@ internal static class GenerationChecks
 {
     private static readonly GenerarServiciosDto Lunes = new()
     {
-        Desde = new DateOnly(2026, 11, 9), Hasta = new DateOnly(2026, 11, 9), Capacidad = 40, PoliticaAsiento = PoliticaAsiento.SinAsiento
+        Desde = new DateOnly(2026, 11, 9), Hasta = new DateOnly(2026, 11, 9)
     };
 
     public static async Task RunAsync(string json, Action<bool, string> check)
@@ -219,21 +248,26 @@ internal static class GenerationChecks
         // Expected count: Monday trips with k published times generate k(k-1)/2 services each.
         var catalogo = new CatalogoService(new MemoryCatalogoRepository(datos));
         var dia = await catalogo.SalidasDelDiaAsync(new DateOnly(2026, 11, 9));
-        var esperado = dia.Bloques.SelectMany(b => b.Salidas).Sum(s => s.Salida.Horas.Count * (s.Salida.Horas.Count - 1) / 2);
+        // FIN-017 T11: una salida absorbida (el mismo ómnibus que otra) no genera pares propios: los genera la que la porta.
+        var absorbidas = API_Berruti.Data.Catalogo.SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
+        var esperado = dia.Bloques.SelectMany(b => b.Salidas).Where(s => !absorbidas.ContainsKey(s.Salida.Id))
+            .Sum(s => s.Salida.Horas.Count * (s.Salida.Horas.Count - 1) / 2);
 
         var resultado = await service.GenerarAsync(Lunes);
         check(resultado.ServiciosCreados == esperado && repo.Servicios.Count == esperado && esperado > 0, $"generates one service per timed stop pair ({esperado})");
-        check(repo.Servicios.All(s => s.Capacidad == 40 && s.PoliticaAsiento == PoliticaAsiento.SinAsiento && s.Llegada > s.Salida && s.SalidaCatalogoId != null),
-            "generated services use the requested capacity and policy");
+        check(repo.Servicios.All(s => s.Capacidad is 28 or 42 or 46 && s.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica && s.Llegada > s.Salida && s.SalidaCatalogoId != null),
+            "generated services use the route vehicle's capacity and automatic seat assignment");
 
         var paradas = sembrado.ParadasNuevas.ToDictionary(p => p.Nombre, p => p.Id);
         var tramo = repo.Tramos.Single(t => t.OrigenId == paradas["Nueva Palmira"] && t.DestinoId == paradas["Colonia"]);
         check(repo.Servicios.Any(s => s.TramoId == tramo.Id && s.Salida == new DateTime(2026, 11, 9, 5, 20, 0) && s.Llegada == new DateTime(2026, 11, 9, 7, 5, 0)),
             "Palmira→Colonia 05:20 arrives 07:05");
-        check(repo.Servicios.Where(s => s.Salida == new DateTime(2026, 11, 9, 5, 20, 0) && repo.Tramos.Single(t => t.Id == s.TramoId).OrigenId == paradas["Nueva Palmira"]).Count() == 3,
+        var claveCat = sembrado.Salidas.ToDictionary(s => s.Id, s => sembrado.Rutas.Single(r => r.Id == s.RutaId).Clave);
+        check(repo.Servicios.Where(s => claveCat[s.SalidaCatalogoId!] == "NP-COL" && s.Salida == new DateTime(2026, 11, 9, 5, 20, 0) && repo.Tramos.Single(t => t.Id == s.TramoId).OrigenId == paradas["Nueva Palmira"]).Count() == 3,
             "a four-stop trip yields three services from its origin");
-        check(!repo.Tramos.Any(t => t.OrigenId == paradas["Polancos"] || t.DestinoId == paradas["Polancos"]), "stops without time generate no services");
-        check(!repo.Tramos.Any(t => t.OrigenId == paradas["Ombúes"] || t.OrigenId == paradas["Agraciada"]), "blocks without arrival times generate no services");
+        check(repo.Tramos.Any(t => t.OrigenId == paradas["Polancos"]) && repo.Tramos.Any(t => t.DestinoId == paradas["Polancos"]), "Polancos (estimated time) now generates services");
+        check(repo.Tramos.Any(t => t.OrigenId == paradas["Ombúes"]) && repo.Tramos.Any(t => t.OrigenId == paradas["Agraciada"]) && repo.Tramos.Any(t => t.OrigenId == paradas["Conchillas"]),
+            "blocks with only a first-stop hour generate services from their reference durations (FIN-017 L16)");
         check(repo.Tramos.GroupBy(t => (t.OrigenId, t.DestinoId)).All(g => g.Count() == 1), "each origin/destination pair gets one tramo");
 
         var antes = repo.Servicios.Count;
@@ -241,7 +275,7 @@ internal static class GenerationChecks
         check(repetido.ServiciosCreados == 0 && repetido.ServiciosExistentes == esperado && repetido.TramosCreados == 0 && repo.Servicios.Count == antes,
             "repeating a generation creates nothing");
 
-        var mayo = await service.GenerarAsync(new GenerarServiciosDto { Desde = new DateOnly(2026, 5, 1), Hasta = new DateOnly(2026, 5, 1), Capacidad = 40, PoliticaAsiento = PoliticaAsiento.SinAsiento });
+        var mayo = await service.GenerarAsync(new GenerarServiciosDto { Desde = new DateOnly(2026, 5, 1), Hasta = new DateOnly(2026, 5, 1) });
         check(mayo.ServiciosCreados == 0, "no-service days generate nothing");
 
         // Existing tramos are reused, not duplicated.
@@ -254,12 +288,13 @@ internal static class GenerationChecks
 
         foreach (var (dto, mensaje) in new (GenerarServiciosDto, string)[]
         {
-            (new() { Desde = Lunes.Desde, Hasta = Lunes.Hasta, PoliticaAsiento = PoliticaAsiento.SinAsiento }, "La capacidad es obligatoria y debe ser al menos 1."),
-            (new() { Desde = Lunes.Desde, Hasta = Lunes.Hasta, Capacidad = 0, PoliticaAsiento = PoliticaAsiento.SinAsiento }, "La capacidad es obligatoria y debe ser al menos 1."),
-            (new() { Desde = Lunes.Desde, Hasta = Lunes.Hasta, Capacidad = 40 }, "La política de asiento es obligatoria."),
-            (new() { Desde = Lunes.Desde, Hasta = new DateOnly(2026, 11, 8), Capacidad = 40, PoliticaAsiento = PoliticaAsiento.SinAsiento }, "La fecha hasta no puede ser anterior a la fecha desde."),
-            (new() { Desde = new DateOnly(2026, 11, 1), Hasta = new DateOnly(2026, 12, 2), Capacidad = 40, PoliticaAsiento = PoliticaAsiento.SinAsiento }, "El rango no puede superar 31 días."),
-            (new() { Hasta = Lunes.Hasta, Capacidad = 40, PoliticaAsiento = PoliticaAsiento.SinAsiento }, "Las fechas desde y hasta son obligatorias.")
+            // FIN-017 T4: la capacidad la fija el vehículo y la política es siempre asiento asignado, así que ya no se piden.
+            (new() { Desde = Lunes.Desde, Hasta = Lunes.Hasta, Capacidad = 40 }, "La capacidad no se informa: la define el vehículo de cada ruta."),
+            (new() { Desde = Lunes.Desde, Hasta = Lunes.Hasta, PoliticaAsiento = PoliticaAsiento.SinAsiento }, "Los servicios generados asignan asiento automáticamente; no se admite otra política."),
+            (new() { Desde = Lunes.Desde, Hasta = new DateOnly(2026, 11, 8) }, "La fecha hasta no puede ser anterior a la fecha desde."),
+            // El tope de 31 días pasó a un año de calendario (S2: se vende hasta el 31/12/2026).
+            (new() { Desde = new DateOnly(2025, 12, 30), Hasta = new DateOnly(2026, 12, 31) }, "El rango no puede superar 366 días."),
+            (new() { Hasta = Lunes.Hasta }, "Las fechas desde y hasta son obligatorias.")
         })
         {
             var vacio = new MemoryGeneracionRepository();
@@ -267,7 +302,7 @@ internal static class GenerationChecks
             check(respuesta.Result is BadRequestObjectResult { Value: string texto } && texto == mensaje && vacio.Saves == 0 && vacio.Servicios.Count == 0,
                 $"rejected without saving: {mensaje}");
         }
-        check(await Accepts31DaysAsync(datos), "a 31-day range is accepted");
+        check(await AcceptsRangeAsync(datos), "a range from today's date up to 31/12/2026 is accepted");
 
         var conflicto = new MemoryGeneracionRepository { FailWithConflict = true };
         var choque = await new GeneracionServiciosController(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), conflicto)).Generar(Lunes);
@@ -278,12 +313,12 @@ internal static class GenerationChecks
             "only administrators generate services");
     }
 
-    private static async Task<bool> Accepts31DaysAsync(DatosCatalogo datos)
+    private static async Task<bool> AcceptsRangeAsync(DatosCatalogo datos)
     {
         var repo = new MemoryGeneracionRepository();
         var r = await new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo).GenerarAsync(new GenerarServiciosDto
         {
-            Desde = new DateOnly(2026, 11, 1), Hasta = new DateOnly(2026, 12, 1), Capacidad = 40, PoliticaAsiento = PoliticaAsiento.AsignacionAutomatica
+            Desde = new DateOnly(2026, 11, 23), Hasta = new DateOnly(2026, 12, 31), PoliticaAsiento = PoliticaAsiento.AsignacionAutomatica
         });
         return r.ServiciosCreados > 0 && repo.Saves == 1;
     }

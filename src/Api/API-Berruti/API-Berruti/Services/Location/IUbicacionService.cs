@@ -4,8 +4,10 @@ namespace API_Berruti.Services.Location;
 
 public interface IUbicacionService
 {
-    Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsignadosAsync(string identificadorPublico);
+    // Servicios asignados al cobrador de hoy (día local de Uruguay) o, si no hay, del próximo día con servicios, paginados; lanza ArgumentException si la página o el tamaño son inválidos.
+    Task<PaginaServiciosUbicacionDto> ListarServiciosAsignadosAsync(string identificadorPublico, int pagina, int tamano);
     Task<PublicacionPosicionResponse> PublicarAsync(string identificadorPublico, string servicioId, PublicarPosicionRequest solicitud);
-    Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync();
+    // Servicios de hoy (día local de Uruguay) o, si no hay, del próximo día con servicios, paginados; lanza ArgumentException si la página o el tamaño son inválidos.
+    Task<PaginaServiciosUbicacionDto> ListarServiciosAsync(int pagina, int tamano);
     Task<ConsultaUbicacionResponse> ConsultarAsync(string servicioId);
 }

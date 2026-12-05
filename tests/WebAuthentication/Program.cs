@@ -509,6 +509,38 @@ Check(adminPageDay.Contains("<label for=\"servicios-fecha\">Fecha</label>") && a
     && adminPageDay.Contains("CargandoServicios") && adminPageDay.Contains("ErrorServicios")
     && adminPageDay.Contains("FechaServicios = DateOnly.FromDateTime(salidaGuardada)"),
     "admin services section: «Fecha» input (default today), loading/empty/error states, reload on change, shows saved service's day (source check)");
+// FIN-017 S10: the passenger location list asks the API for one page of today's services.
+{
+    var pageTransport = new FakeHandler();
+    var pageServices = new ServiceCollection();
+    pageServices.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Api:BaseUrl"] = "https://api.example.invalid/" }).Build());
+    pageServices.AddLogging();
+    pageServices.AddSingleton<TimeProvider>(new TestClock());
+    pageServices.AddHttpClient("Autenticacion").ConfigurePrimaryHttpMessageHandler(() => pageTransport);
+    pageServices.AddScoped<ISesionCliente, SesionCliente>();
+    pageServices.AddScoped<Web_App.Services.Location.UbicacionPasajeroCliente>();
+    using var pageProvider = pageServices.BuildServiceProvider();
+    using var pageScope = pageProvider.CreateScope();
+    pageTransport.Reply = _ => Task.FromResult(Response(200, Success()));
+    await pageScope.ServiceProvider.GetRequiredService<ISesionCliente>().IngresarAsync(Input());
+    var pageClient = pageScope.ServiceProvider.GetRequiredService<Web_App.Services.Location.UbicacionPasajeroCliente>();
+    pageTransport.Reply = _ => Task.FromResult(Response(200, "{\"items\":[{\"id\":\"SV-1\",\"origen\":\"Radial\",\"destino\":\"Colonia\",\"salida\":\"2026-11-16T08:45:00\",\"llegada\":\"2026-11-16T10:00:00\"}],\"total\":11,\"pagina\":2,\"tamano\":10}"));
+    var (page, pageStatus, pageError) = await pageClient.ListarServiciosAsync(2, 10);
+    Check(pageError == null && pageStatus == 200 && page is { Total: 11, Pagina: 2, Tamano: 10 } && page.Items.Count == 1 && page.Items[0].Id == "SV-1"
+        && pageTransport.LastMethod == "GET" && pageTransport.LastPath == "/api/ubicacion/servicios" && pageTransport.LastQuery == "?pagina=2&tamano=10",
+        "passenger location list requests ?pagina=&tamano= and reads items and total");
+    pageTransport.Reply = _ => Task.FromResult(Response(200, "[]"));
+    var (_, _, oldShape) = await pageClient.ListarServiciosAsync(1, 10);
+    pageTransport.Reply = _ => Task.FromResult(Response(400, "\"La página debe ser 1 o mayor.\""));
+    var (rejected, rejectedStatus, rejectedError) = await pageClient.ListarServiciosAsync(1, 10);
+    Check(oldShape == "La respuesta de la API no es válida." && rejected == null && rejectedStatus == 400 && !string.IsNullOrEmpty(rejectedError),
+        "passenger location list rejects a bare array and surfaces a 400 as an error");
+}
+string locationPagePager = WebSource("Components/Pages/Pasajero/UbicacionServicio.razor");
+Check(locationPagePager.Contains("Cliente.ListarServiciosAsync(_pagina, TamanoPagina)") && locationPagePager.Contains(">Anterior</button>")
+    && locationPagePager.Contains(">Siguiente</button>") && locationPagePager.Contains("disabled=\"@(Ocupado || !HayAnterior)\"")
+    && locationPagePager.Contains("disabled=\"@(Ocupado || !HaySiguiente)\"") && locationPagePager.Contains("No hay servicios disponibles."),
+    "passenger location page pages today's services with Anterior/Siguiente (source check)");
 // FIN-008-03: MotivoApi es opt-in; Mensaje y Contenido de los llamadores existentes no cambian.
 {
     var catTransport = new FakeHandler();

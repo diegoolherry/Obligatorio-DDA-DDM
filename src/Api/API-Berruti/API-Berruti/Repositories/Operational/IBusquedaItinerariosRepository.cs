@@ -19,4 +19,8 @@ public interface IBusquedaItinerariosRepository
             foreach (var tarifa in await ListarTarifasVigentesAsync(dia)) tarifas[tarifa.Id] = tarifa;
         return tarifas.Values.ToList();
     }
+
+    // FIN-017 S6: (salida del catálogo, orden de parada) de las horas marcadas como estimadas. Por defecto no hay ninguna.
+    Task<List<(string SalidaId, int Orden)>> ListarHorasEstimadasAsync(IReadOnlyCollection<string> salidaCatalogoIds) =>
+        Task.FromResult(new List<(string SalidaId, int Orden)>());
 }

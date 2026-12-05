@@ -14,14 +14,13 @@ public class UbicacionRepository(BerrutiDbContext contexto) : IUbicacionReposito
     public Task<ServicioUbicacionDto?> BuscarServicioAsync(string servicioId) =>
         Servicios().FirstOrDefaultAsync(s => s.Id == servicioId);
 
-    public async Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync(DateTime desde, DateTime hasta) =>
-        await Servicios().Where(s => s.Salida >= desde && s.Salida < hasta).OrderBy(s => s.Salida).ToListAsync();
+    public Task<PaginaServiciosUbicacionDto> ListarServiciosAsync(DateTime desde, DateTime hasta, int pagina, int tamano) =>
+        PaginarAsync(Servicios(), desde, hasta, pagina, tamano);
 
-    public async Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsignadosAsync(string usuarioId, DateTime desde, DateTime hasta)
+    public Task<PaginaServiciosUbicacionDto> ListarServiciosAsignadosAsync(string usuarioId, DateTime desde, DateTime hasta, int pagina, int tamano)
     {
         var asignados = Asignados(usuarioId);
-        return await Servicios().Where(s => s.Salida >= desde && s.Salida < hasta && asignados.Contains(s.Id))
-            .OrderBy(s => s.Salida).ToListAsync();
+        return PaginarAsync(Servicios().Where(s => asignados.Contains(s.Id)), desde, hasta, pagina, tamano);
     }
 
     public async Task<DateTime?> BuscarProximaSalidaAsync(DateTime desde, string? usuarioId)
@@ -33,6 +32,15 @@ public class UbicacionRepository(BerrutiDbContext contexto) : IUbicacionReposito
             servicios = servicios.Where(s => asignados.Contains(s.Id));
         }
         return await servicios.OrderBy(s => s.Salida).Select(s => (DateTime?)s.Salida).FirstOrDefaultAsync();
+    }
+
+    private static async Task<PaginaServiciosUbicacionDto> PaginarAsync(IQueryable<ServicioUbicacionDto> fuente, DateTime desde, DateTime hasta, int pagina, int tamano)
+    {
+        var delRango = fuente.SalenEntre(desde, hasta);
+        var total = await delRango.CountAsync();
+        var salto = PaginacionServicios.Saltar(pagina, tamano, total);
+        var items = salto is null ? [] : await delRango.Skip(salto.Value).Take(tamano).ToListAsync();
+        return new PaginaServiciosUbicacionDto { Items = items, Total = total, Pagina = pagina, Tamano = tamano };
     }
 
     public Task<bool> EstaAsignadoAsync(string usuarioId, string servicioId) =>

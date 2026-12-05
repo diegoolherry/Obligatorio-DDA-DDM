@@ -145,6 +145,10 @@ public static class HorariosPublicados
                 }
             }
         }
+        // FIN-017 S6: completa las horas que el horario no informa; la transcripción no cambia, la estimación se calcula acá y se marca.
+        var estimacion = EstimadorHoras.Estimar(resultado.Rutas, resultado.ParadasRuta, resultado.Salidas, resultado.Horas, DuracionesReferencia.Minutos);
+        resultado.Horas.AddRange(estimacion.Horas);
+        resultado.RutasSinReferencia.AddRange(estimacion.RutasSinReferencia);
         resultado.Feriados.AddRange((archivo.Feriados ?? []).Select(f => new Feriado { Fecha = Fecha(f.Fecha), Nombre = f.Nombre }));
         resultado.Excepciones.AddRange((archivo.Excepciones ?? []).Select(e => new ExcepcionCalendario
         {
@@ -192,6 +196,108 @@ public static class VehiculosPorRuta
     }
 }
 
+// FIN-017 T11 (Diego, L34: «Es el mismo ómnibus»; L36; L38: «Sí, es el ómnibus que viene de Colonia»): salidas publicadas en dos hojas del
+// horario que son un único ómnibus. La salida absorbida (ruta + hora de salida + tipos de día) no genera una Salida propia: sus pares de
+// paradas ya los genera la salida que la porta (una Salida, un inventario de asientos, el vehículo de la ruta portadora), con las horas
+// publicadas de la portadora. El horario publicado sigue mostrando las dos.
+// `Hora` es la primera hora de la salida absorbida y es igual a la hora PUBLICADA de la portadora en su parada número `OrdenParadaPortadora`
+// (1 = su origen, como Nueva Palmira → Carmelo frente a Nueva Palmira → Colonia; 3 = Carmelo en Colonia → Nueva Palmira, donde la salida
+// de Carmelo → Nueva Palmira es la hora a la que el ómnibus de Colonia pasa por Carmelo). La parada portadora debe ser la primera de la absorbida.
+// Lista explícita y confirmada por Diego, no una heurística: otras salidas parecidas no se unifican sin su confirmación.
+// `Validar` (y las pruebas) comprueban contra la transcripción que cada entrada existe y que sus paradas son una subsecuencia de la portadora.
+public sealed record SalidaCompartida(string RutaAbsorbida, string RutaPortadora, string Hora, IReadOnlyList<DiasOperacion> Dias, int OrdenParadaPortadora = 1);
+
+public static class SalidasCompartidas
+{
+    public static IReadOnlyList<SalidaCompartida> Lista { get; } =
+    [
+        // Nueva Palmira → Carmelo es el mismo ómnibus que Nueva Palmira → Colonia a la misma hora y tipo de día (Carmelo es su segunda parada).
+        // 05:20 (L34: «Es el mismo ómnibus») y el resto (L36: «Es el mismo obmnibus q pasa y para en carmelo»).
+        // Quedan propias las salidas de 21:10 (lunes a viernes y sábados), sin salida de Nueva Palmira → Colonia a esa hora.
+        new("NP-CAR", "NP-COL", "05:20", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados]),
+        new("NP-CAR", "NP-COL", "06:55", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "09:40", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "11:05", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados, DiasOperacion.DomingosYFeriados]),
+        new("NP-CAR", "NP-COL", "12:30", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "13:30", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "16:25", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados]),
+        new("NP-CAR", "NP-COL", "17:15", [DiasOperacion.DomingosYFeriados]),
+        new("NP-CAR", "NP-COL", "18:00", [DiasOperacion.LunesAViernes]),
+        new("NP-CAR", "NP-COL", "19:20", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados, DiasOperacion.DomingosYFeriados]),
+        // Nueva Palmira → Carmelo, por Polancos 07:45 es el ómnibus de Nueva Palmira → Colonia, por Polancos 07:45.
+        new("NP-CAR-P", "NP-COL-P", "07:45", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados, DiasOperacion.DomingosYFeriados]),
+        // Carmelo → Nueva Palmira es el ómnibus de Colonia → Nueva Palmira que pasa por Carmelo a esa hora publicada y tipo de día (L38).
+        // Quedan propias CAR-NP 06:00 (lunes a viernes) y 06:55 (sábados), sin ómnibus de Colonia a esa hora en Carmelo. CAR-MER no se toca.
+        new("CAR-NP", "COL-NP", "06:55", [DiasOperacion.LunesAViernes], 3),
+        new("CAR-NP", "COL-NP", "08:50", [DiasOperacion.LunesAViernes], 3),
+        new("CAR-NP", "COL-NP", "09:20", [DiasOperacion.Sabados, DiasOperacion.DomingosYFeriados], 3),
+        new("CAR-NP", "COL-NP", "11:15", [DiasOperacion.LunesAViernes], 3),
+        new("CAR-NP", "COL-NP", "13:00", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados], 3),
+        new("CAR-NP", "COL-NP", "14:10", [DiasOperacion.LunesAViernes], 3),
+        new("CAR-NP", "COL-NP", "14:15", [DiasOperacion.DomingosYFeriados], 3),
+        new("CAR-NP", "COL-NP", "17:05", [DiasOperacion.LunesAViernes], 3),
+        new("CAR-NP", "COL-NP", "18:15", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados, DiasOperacion.DomingosYFeriados], 3),
+        new("CAR-NP", "COL-NP", "19:50", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados], 3),
+        new("CAR-NP", "COL-NP", "20:55", [DiasOperacion.DomingosYFeriados], 3),
+        new("CAR-NP", "COL-NP", "21:30", [DiasOperacion.LunesAViernes], 3),
+        // Carmelo → Nueva Palmira, por Polancos 15:25 es el ómnibus de Colonia → Nueva Palmira, por Polancos 14:00 (pasa por Carmelo a las 15:25).
+        new("CAR-NP-P", "COL-NP-P", "15:25", [DiasOperacion.LunesAViernes, DiasOperacion.Sabados], 3)
+    ];
+
+    // Salida del catálogo absorbida → salida del catálogo que la porta (mismo tipo de día), sobre el catálogo dado.
+    // La absorbida se identifica por su primera hora; la portadora, por su hora PUBLICADA (no estimada) en la parada `OrdenParadaPortadora`.
+    public static Dictionary<string, string> Resolver(IEnumerable<RutaCatalogo> rutas, IEnumerable<SalidaCatalogo> salidas, IEnumerable<HoraSalida> horas)
+    {
+        var rutasPorClave = rutas.ToDictionary(r => r.Clave);
+        var salidasLista = salidas.ToList();
+        var horasLista = horas.ToList();
+        string? Buscar(string ruta, string hora, DiasOperacion dias, int orden) =>
+            rutasPorClave.TryGetValue(ruta, out var r)
+                ? salidasLista.FirstOrDefault(s => s.RutaId == r.Id && s.Dias == dias
+                    && horasLista.Any(h => h.SalidaId == s.Id && h.Orden == orden && (orden == 1 || !h.Estimada) && h.Hora == TimeSpan.ParseExact(hora, @"hh\:mm", CultureInfo.InvariantCulture)))?.Id
+                : null;
+
+        var resultado = new Dictionary<string, string>();
+        foreach (var compartida in Lista)
+            foreach (var dias in compartida.Dias)
+            {
+                var absorbida = Buscar(compartida.RutaAbsorbida, compartida.Hora, dias, 1);
+                var portadora = Buscar(compartida.RutaPortadora, compartida.Hora, dias, compartida.OrdenParadaPortadora);
+                if (absorbida is not null && portadora is not null) resultado[absorbida] = portadora;
+            }
+        return resultado;
+    }
+
+    // Errores de la lista frente a la transcripción: una entrada que no encuentra su salida absorbida o la que la porta (con hora publicada en
+    // la parada indicada), cuya primera parada no es esa parada de la portadora, o cuyas paradas absorbidas no son una subsecuencia ordenada
+    // de las de la portadora a partir de ella, dejaría tramos sin servicio.
+    public static List<string> Validar(ArchivoHorarios archivo)
+    {
+        var errores = new List<string>();
+        var rutas = (archivo.Bloques ?? []).SelectMany(b => b.Rutas ?? []).ToDictionary(r => r.Clave);
+        foreach (var c in Lista)
+            foreach (var dias in c.Dias)
+            {
+                var nombre = $"Salida compartida {c.RutaAbsorbida} {c.Hora} {dias}";
+                RutaArchivo? absorbida = rutas.GetValueOrDefault(c.RutaAbsorbida), portadora = rutas.GetValueOrDefault(c.RutaPortadora);
+                var indice = c.OrdenParadaPortadora - 1;
+                var a = absorbida?.Salidas?.Where(s => s.Dias == dias.ToString() && s.Horas?.FirstOrDefault() == c.Hora).ToList();
+                var p = portadora?.Salidas?.Where(s => s.Dias == dias.ToString() && indice >= 0 && s.Horas is not null && indice < s.Horas.Count && s.Horas[indice] == c.Hora).ToList();
+                if (a is not { Count: 1 } || p is not { Count: 1 }) { errores.Add($"{nombre}: no se encuentra una única salida absorbida y portadora (hora publicada de la portadora en la parada {c.OrdenParadaPortadora}) en la transcripción."); continue; }
+                var paradasPortadora = portadora!.Paradas!;
+                if (paradasPortadora[indice] != absorbida!.Paradas![0])
+                {
+                    errores.Add($"{nombre}: la primera parada absorbida ({absorbida.Paradas[0]}) no es la parada {c.OrdenParadaPortadora} de {c.RutaPortadora}.");
+                    continue;
+                }
+                var resto = paradasPortadora.Skip(indice).GetEnumerator();
+                if (!absorbida.Paradas.All(x => { while (resto.MoveNext()) if (resto.Current == x) return true; return false; }))
+                    errores.Add($"{nombre}: sus paradas no son una subsecuencia de las de {c.RutaPortadora}.");
+            }
+        return errores;
+    }
+}
+
 public class CatalogoSembrado
 {
     public List<Parada> ParadasNuevas { get; init; } = [];
@@ -200,6 +306,9 @@ public class CatalogoSembrado
     public List<ParadaRuta> ParadasRuta { get; } = [];
     public List<SalidaCatalogo> Salidas { get; } = [];
     public List<HoraSalida> Horas { get; } = [];
+    // Claves de las rutas con horas sin publicar que no se pudieron estimar por falta de referencia (FIN-017 S6).
+    // Se calculan con EstimadorHoras al construir; las horas estimadas se agregan a Horas con Estimada = true.
+    public List<string> RutasSinReferencia { get; } = [];
     public List<Feriado> Feriados { get; } = [];
     public List<ExcepcionCalendario> Excepciones { get; } = [];
 }
@@ -243,6 +352,8 @@ public class BloqueArchivo
     public string? Empresa { get; set; }
     public string? VigenteDesde { get; set; }
     public string? VigenteHasta { get; set; }
+    // Marks a validity the team decided without confirmation in the published source.
+    public string? NotaVigencia { get; set; }
     public List<RutaArchivo>? Rutas { get; set; }
 }
 

@@ -114,7 +114,7 @@ internal sealed class ControlledClock(DateTime initialUtc) : TimeProvider
     public void Advance(TimeSpan duration) => Now = Now.Add(duration);
 }
 
-internal sealed class TransactionContractRepository(ControlledClock clock) : IIntentosCompraRepository
+internal sealed partial class TransactionContractRepository(ControlledClock clock) : IIntentosCompraRepository
 {
     private readonly SemaphoreSlim _transaction = new(1, 1);
     private readonly Dictionary<string, (string UserId, bool Active, string Role)> _users = new(StringComparer.Ordinal);
@@ -178,7 +178,8 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
                 var seat = _inventory[service.SalidaId].Order().Where(candidate => chosen is null || candidate == chosen).FirstOrDefault(candidate =>
                 {
                     var persistedConflict = _holds.Any(hold => hold.DepartureId == service.SalidaId && hold.Seat == candidate && hold.Expiry > clock.GetUtcNow().UtcDateTime &&
-                        Overlap(service.OrdenEmbarque.Value, service.OrdenDesembarque.Value, hold.Boarding, hold.Alighting));
+                        Overlap(service.OrdenEmbarque.Value, service.OrdenDesembarque.Value, hold.Boarding, hold.Alighting))
+                        || ConfirmedConflict(service.SalidaId, candidate, service.OrdenEmbarque.Value, service.OrdenDesembarque.Value);
                     var pendingConflict = allocated.Any(hold => hold.DepartureId == service.SalidaId && hold.Seat == candidate &&
                         Overlap(service.OrdenEmbarque.Value, service.OrdenDesembarque.Value, hold.Boarding, hold.Alighting));
                     return !persistedConflict && !pendingConflict;
@@ -195,6 +196,7 @@ internal sealed class TransactionContractRepository(ControlledClock clock) : IIn
             _counter++;
             _attempts.Add(nextId, new IniciarIntentoCompraResponseDto { IntentoId = nextId, Itinerario = itinerary, HoldVenceEn = expiry });
             _owners.Add(nextId, user);
+            RecordSelection(nextId, selected.Select(item => (item.Leg, item.Service)).ToList(), allocated);
             foreach (var allocation in allocated)
                 _holds.Add((nextId, allocation.DepartureId, allocation.Seat, allocation.Boarding, allocation.Alighting, expiry));
             return new CreacionIntento(_attempts[nextId], false);

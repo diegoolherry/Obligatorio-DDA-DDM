@@ -36,6 +36,8 @@ static class DisponibilidadAsientosChecks
         await ClaveConcurenteAsync(f, conAsiento: false, primeroEsA: false);
         await ClaveConOtraSeleccionAsync(f);
         await PlanoDeAsientosAsync(f);
+        await ServicioMalMapeadoAsync(f);
+        await RangoDeParadasDelServicioAsync(f);
     }
 
     // ---------- 1. Mismo asiento, intervalos superpuestos (a < d && c < b): una sola ganadora ----------
@@ -203,6 +205,34 @@ static class DisponibilidadAsientosChecks
         Verificar(inexistente, "an unknown service is reported as not found");
     }
 
+    // ---------- 7. Servicio cuyos órdenes no corresponden a las paradas de su tramo: se rechaza antes de escribir ----------
+    // El servicio tiene el tramo A-C pero los órdenes [1,2) (A-B): la validación de ocurrencias de parada lo rechaza antes
+    // de consumir el contador, crear el intento o retener el asiento.
+    private static async Task ServicioMalMapeadoAsync(DisponibilidadFixture f)
+    {
+        var e = await f.CrearSalidaAsync();
+        var malMapeado = await f.AgregarServicioAsync(e.SalidaId, f.T13, embarque: 1, desembarque: 2);
+        var antes = await f.LeerEstadoAsync();
+        var r = await f.IntentarAsync(f.PasajeroA, [(malMapeado, Asiento)], null);
+        Verificar(r.Error is AsientoNoDisponibleException,
+            $"a service whose orders do not map to its tramo's stops is refused with AsientoNoDisponibleException (observed {r.Descripcion})");
+        Verificar(await f.LeerEstadoAsync() == antes && await f.ContarHoldsAsync(e.SalidaId, Asiento) == 0,
+            "the refused mismapped service wrote no intent, tramo or hold and did not advance the IC- counter");
+    }
+
+    // ---------- 8. ck_servicio_rango_paradas: el esquema rechaza embarque >= desembarque ----------
+    private static async Task RangoDeParadasDelServicioAsync(DisponibilidadFixture f)
+    {
+        var e = await f.CrearSalidaAsync();
+        foreach (var (embarque, desembarque) in new[] { (3, 2), (2, 2) })
+        {
+            var rechazado = false;
+            try { await f.AgregarServicioAsync(e.SalidaId, f.T12, embarque, desembarque); }
+            catch (DbUpdateException) { rechazado = true; }
+            Verificar(rechazado, $"ck_servicio_rango_paradas rejects a service with boarding order {embarque} and alighting order {desembarque}");
+        }
+    }
+
     private static void Verificar(bool condicion, string afirmacion)
     {
         if (!condicion) throw new HarnessFailure(afirmacion);
@@ -295,6 +325,21 @@ sealed class DisponibilidadFixture
         await contexto.SaveChangesAsync();
         await transaccion.CommitAsync();
         return new EscenarioSalida(salida.Id, s12.Id, s23.Id, s13.Id, sinAsiento.Id);
+    }
+
+    // Agrega a una salida existente un servicio de asignación automática con los órdenes indicados (sin validarlos).
+    public async Task<string> AgregarServicioAsync(string salidaId, string tramoId, int embarque, int desembarque)
+    {
+        await using var contexto = Crear(Conexion);
+        var dia = DateOnly.FromDateTime(DateTime.UtcNow).ToDateTime(TimeOnly.MinValue);
+        var servicio = new Servicio
+        {
+            TramoId = tramoId, Salida = dia.AddHours(14), Llegada = dia.AddHours(15), Capacidad = 46,
+            PoliticaAsiento = PoliticaAsiento.AsignacionAutomatica, SalidaId = salidaId, OrdenEmbarque = embarque, OrdenDesembarque = desembarque
+        };
+        contexto.Servicios.Add(servicio);
+        await contexto.SaveChangesAsync();
+        return servicio.Id;
     }
 
     // Camino de producción: IntentosCompraRepository.CrearAsync con un itinerario de los servicios indicados, en ese orden.

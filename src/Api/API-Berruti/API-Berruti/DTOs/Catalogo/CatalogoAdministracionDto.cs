@@ -108,4 +108,7 @@ public class HoraEscrituraDto
 {
     public int Orden { get; set; }
     public TimeOnly? Hora { get; set; }
+    // FIN-017 S6: true si la hora no está publicada y la estimó el equipo. Se devuelve al leer y se respeta al guardar,
+    // para que reenviar una salida sin cambios no convierta una hora estimada en publicada.
+    public bool Estimada { get; set; }
 }

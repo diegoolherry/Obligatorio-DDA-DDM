@@ -8,28 +8,31 @@ namespace API_Berruti.Services.Location;
 public class UbicacionService(IUbicacionRepository repository, ParametrosUbicacion parametros, TimeProvider reloj) : IUbicacionService
 {
     private const double RadioTierraKm = 6371.0;
+    public const int TamanoMaximoPagina = 50;
 
-    public async Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsignadosAsync(string identificadorPublico)
+    public async Task<PaginaServiciosUbicacionDto> ListarServiciosAsignadosAsync(string identificadorPublico, int pagina, int tamano)
     {
+        // Primero la identidad (403) y después los parámetros (400): una identidad inválida no revela qué parámetros se aceptan.
         var usuarioId = await BuscarCobradorAsync(identificadorPublico);
-        return await ListarDelDiaAsync(usuarioId);
+        ValidarPagina(pagina, tamano);
+        return await ListarDelDiaAsync(usuarioId, pagina, tamano);
     }
 
     // MVP-006 L25: los servicios de hoy (hora de Uruguay); si no hay, los del próximo día que tenga servicios.
-    // Con usuarioId (cobrador) se consideran solo sus servicios asignados.
-    private async Task<IReadOnlyList<ServicioUbicacionDto>> ListarDelDiaAsync(string? usuarioId)
+    // Con usuarioId (cobrador) se consideran solo sus servicios asignados. FIN-017: el día elegido se devuelve paginado.
+    private async Task<PaginaServiciosUbicacionDto> ListarDelDiaAsync(string? usuarioId, int pagina, int tamano)
     {
         var hoy = TimeZoneInfo.ConvertTimeFromUtc(PoliticaSesion.AhoraUtc(reloj), parametros.ZonaHoraria).Date;
-        var lista = await ListarDiaAsync(usuarioId, hoy);
-        if (lista.Count > 0) return lista;
+        var lista = await ListarDiaAsync(usuarioId, hoy, pagina, tamano);
+        if (lista.Total > 0) return lista;
         var proxima = await repository.BuscarProximaSalidaAsync(hoy.AddDays(1), usuarioId);
-        return proxima == null ? lista : await ListarDiaAsync(usuarioId, proxima.Value.Date);
+        return proxima == null ? lista : await ListarDiaAsync(usuarioId, proxima.Value.Date, pagina, tamano);
     }
 
-    private Task<IReadOnlyList<ServicioUbicacionDto>> ListarDiaAsync(string? usuarioId, DateTime dia) =>
+    private Task<PaginaServiciosUbicacionDto> ListarDiaAsync(string? usuarioId, DateTime dia, int pagina, int tamano) =>
         usuarioId == null
-            ? repository.ListarServiciosAsync(dia, dia.AddDays(1))
-            : repository.ListarServiciosAsignadosAsync(usuarioId, dia, dia.AddDays(1));
+            ? repository.ListarServiciosAsync(dia, dia.AddDays(1), pagina, tamano)
+            : repository.ListarServiciosAsignadosAsync(usuarioId, dia, dia.AddDays(1), pagina, tamano);
 
     public async Task<PublicacionPosicionResponse> PublicarAsync(string identificadorPublico, string servicioId, PublicarPosicionRequest solicitud)
     {
@@ -66,7 +69,18 @@ public class UbicacionService(IUbicacionRepository repository, ParametrosUbicaci
         };
     }
 
-    public Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync() => ListarDelDiaAsync(null);
+    public Task<PaginaServiciosUbicacionDto> ListarServiciosAsync(int pagina, int tamano)
+    {
+        ValidarPagina(pagina, tamano);
+        return ListarDelDiaAsync(null, pagina, tamano);
+    }
+
+    private static void ValidarPagina(int pagina, int tamano)
+    {
+        if (pagina < 1) throw new ArgumentException("La página debe ser 1 o mayor.");
+        if (tamano < 1 || tamano > TamanoMaximoPagina)
+            throw new ArgumentException($"El tamaño de página debe estar entre 1 y {TamanoMaximoPagina}.");
+    }
 
     public async Task<ConsultaUbicacionResponse> ConsultarAsync(string servicioId)
     {

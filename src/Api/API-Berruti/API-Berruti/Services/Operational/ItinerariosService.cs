@@ -19,7 +19,8 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
         var tramos = (await repository.ListarTramosAsync()).ToDictionary(t => t.Id);
         var tarifas = await repository.ListarTarifasVigentesAsync(dia);
         var servicios = await repository.ListarServiciosAsync(dia, dia.AddDays(1));
-        return Combinar(paradas, tramos, tarifas, servicios, origenId!, destinoId!, dia);
+        var horasEstimadas = await ListarHorasEstimadasAsync(servicios);
+        return Combinar(paradas, tramos, tarifas, servicios, horasEstimadas, origenId!, destinoId!, dia);
     }
 
     // Itinerarios ofrecidos en cualquier día de [desde, hasta]: una consulta de servicios y una de tarifas para todo el
@@ -32,9 +33,10 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
         var tramos = (await repository.ListarTramosAsync()).ToDictionary(t => t.Id);
         var tarifas = await repository.ListarTarifasDelPeriodoAsync(primero, ultimo);
         var servicios = await repository.ListarServiciosAsync(primero, ultimo.AddDays(1));
+        var horasEstimadas = await ListarHorasEstimadasAsync(servicios);
         var itinerarios = new List<ItinerarioDto>();
         for (var dia = primero; dia <= ultimo; dia = dia.AddDays(1))
-            itinerarios.AddRange(Combinar(paradas, tramos, tarifas, servicios, origenId!, destinoId!, dia));
+            itinerarios.AddRange(Combinar(paradas, tramos, tarifas, servicios, horasEstimadas, origenId!, destinoId!, dia));
         return itinerarios;
     }
 
@@ -50,9 +52,13 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
         return paradas;
     }
 
+    // FIN-017 S6: una sola consulta por búsqueda con las salidas del catálogo de los servicios encontrados.
+    private async Task<HashSet<(string SalidaId, int Orden)>> ListarHorasEstimadasAsync(IEnumerable<Servicio> servicios) =>
+        (await repository.ListarHorasEstimadasAsync(servicios.Select(s => s.SalidaCatalogoId).OfType<string>().Distinct().ToList())).ToHashSet();
+
     // Los servicios y las tarifas pueden abarcar más de un día: la regla de cada día se aplica aquí, no en la consulta.
     private static List<ItinerarioDto> Combinar(Dictionary<string, Parada> paradas, Dictionary<string, Tramo> tramos,
-        IEnumerable<Tarifa> tarifasCandidatas, IEnumerable<Servicio> servicios, string origenId, string destinoId, DateTime dia)
+        IEnumerable<Tarifa> tarifasCandidatas, IEnumerable<Servicio> servicios, HashSet<(string SalidaId, int Orden)> horasEstimadas, string origenId, string destinoId, DateTime dia)
     {
         var hasta = dia.AddDays(1);
         var tarifas = tarifasCandidatas
@@ -70,7 +76,7 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
         {
             if (primero.Tramo.DestinoId == destinoId)
             {
-                itinerarios.Add(Armar(paradas, [primero], null));
+                itinerarios.Add(Armar(paradas, horasEstimadas, [primero], null));
                 continue;
             }
             foreach (var segundo in tramosOfrecibles.Where(x => x.Tramo.OrigenId == primero.Tramo.DestinoId && x.Tramo.DestinoId == destinoId))
@@ -78,7 +84,7 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
                 var espera = segundo.Servicio.Salida - primero.Servicio.Llegada;
                 if (espera.TotalMinutes < TransbordoMinimoMinutos || espera.TotalMinutes > TransbordoMaximoMinutos) continue;
                 var transbordo = new TransbordoDto { Parada = Parada(paradas, primero.Tramo.DestinoId), Minutos = (int)espera.TotalMinutes };
-                itinerarios.Add(Armar(paradas, [primero, segundo], transbordo));
+                itinerarios.Add(Armar(paradas, horasEstimadas, [primero, segundo], transbordo));
             }
         }
 
@@ -88,7 +94,7 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
             .ToList();
     }
 
-    private static ItinerarioDto Armar(Dictionary<string, Parada> paradas,
+    private static ItinerarioDto Armar(Dictionary<string, Parada> paradas, HashSet<(string SalidaId, int Orden)> horasEstimadas,
         IReadOnlyList<(Servicio Servicio, Tramo Tramo, Tarifa Tarifa)> tramos, TransbordoDto? transbordo)
     {
         var detalle = tramos.Select((x, indice) => new TramoItinerarioDto
@@ -101,6 +107,9 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
             Salida = x.Servicio.Salida,
             Llegada = x.Servicio.Llegada,
             Importe = x.Tarifa.Importe,
+            PrecioEstimado = x.Tarifa.Estimada,
+            SalidaEstimada = Estimada(horasEstimadas, x.Servicio, x.Servicio.OrdenEmbarque),
+            LlegadaEstimada = Estimada(horasEstimadas, x.Servicio, x.Servicio.OrdenDesembarque),
             PoliticaAsiento = x.Servicio.PoliticaAsiento
         }).ToList();
         return new ItinerarioDto
@@ -108,10 +117,17 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
             Salida = detalle[0].Salida,
             Llegada = detalle[^1].Llegada,
             PrecioTotal = detalle.Sum(t => t.Importe),
+            PrecioEstimado = detalle.Any(t => t.PrecioEstimado),
+            SalidaEstimada = detalle[0].SalidaEstimada,
+            LlegadaEstimada = detalle[^1].LlegadaEstimada,
             Transbordo = transbordo,
             Tramos = detalle
         };
     }
+
+    // La hora de un servicio generado es la HoraSalida de su salida del catálogo en el orden de la parada; sin esos datos, no es estimada.
+    private static bool Estimada(HashSet<(string SalidaId, int Orden)> horasEstimadas, Servicio servicio, int? orden) =>
+        servicio.SalidaCatalogoId is not null && orden is not null && horasEstimadas.Contains((servicio.SalidaCatalogoId, orden.Value));
 
     private static ParadaDto Parada(Dictionary<string, Parada> paradas, string id) =>
         paradas.TryGetValue(id, out var parada) ? new ParadaDto { Id = parada.Id, Nombre = parada.Nombre } : new ParadaDto { Id = id };

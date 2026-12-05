@@ -137,6 +137,10 @@ Rutas de Blazor: `/admin/abonos` (lista, renovar, suspender y reactivar), `/admi
 4. Salir e ingresar como `pasajero.demo@example.test` → «Mis abonos»: una tarjeta por abono con vigencia, saldo y estado; «Mostrar QR de este abono» solo en abonos activos; en los demás se ve el motivo. En el detalle, «Actualizar saldo» vuelve a pedir los datos a la API.
 5. Fallos: detener la API y pulsar «Actualizar» o «Confirmar asignación»: se muestra el error con «Reintentar» y, en las escrituras, «No sabemos si los abonos se crearon» sin ningún cambio de saldo.
 
+### Venta por intervalo sobre salidas generadas (FIN-017 T7 / FIN-003)
+
+- **Sin base de datos:** `dotnet run --project tests/PurchaseHolds/PurchaseHolds.csproj --no-launch-profile` incorpora `IntervalSalesChecks`. Genera con el generador real una salida de Nueva Palmira–Colonia (4 paradas, 6 servicios por par) y compra con `ItinerariosService` e `IntentosCompraService` reales. **Código real:** predicados `OcupacionAsientosCompra`/`IntervalsOverlap` (comparados contra la regla de tramos compartidos para todos los pares de 1 a 6), índices únicos del modelo EF, `PoliticaConfirmacionCompra` y `EmisionCompra`. **Fake:** `TransactionContractRepository` (reimplementa bajo un semáforo la lógica de `IntentosCompraRepository`/`ConfirmacionesCompraRepository`); no ejecuta `SELECT ... FOR UPDATE`. Cada check se rotula `REAL`, `FAKE` o `STATIC SOURCE`. Las pruebas de concurrencia del fake solo prueban la serialización por salida; la carrera real contra MySQL la cubre `tests/MySqlPurchase` (FIN-003), que no se ejecutó en este puerto.
+
 ## Comprobaciones SQL posteriores de solo lectura
 
 Ejecuta estas consultas únicamente con autorización de lectura al fixture y reemplaza `<IC>` y `<PG>` por identificadores observados. No selecciones ni copies `qr_opaco`; informa solo cantidades/identificadores de ticket. La suite ya se ejecutó; estas consultas son una comprobación posterior opcional, no autorizan cambios ni una nueva corrida. Las cantidades de una DB con datos retenidos no son un nuevo resultado limpio de suite.

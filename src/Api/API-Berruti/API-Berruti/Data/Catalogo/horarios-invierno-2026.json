@@ -32,7 +32,8 @@
       "nombre": "Línea Nueva Palmira / Colonia",
       "empresa": "Berrutti & Cía. Ltda.",
       "vigenteDesde": "2026-03-02",
-      "vigenteHasta": "2026-12-20",
+      "vigenteHasta": "2026-12-31",
+      "notaVigencia": "La fuente publica vigencia hasta el 20/12/2026; se extiende al 31/12/2026. Extensión no verificada en la fuente.",
       "rutas": [
         {
           "clave": "NP-COL",

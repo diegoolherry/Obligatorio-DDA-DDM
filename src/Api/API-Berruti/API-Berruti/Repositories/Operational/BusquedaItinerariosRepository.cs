@@ -15,4 +15,7 @@ public class BusquedaItinerariosRepository(BerrutiDbContext contexto) : IBusqued
         contexto.Tarifas.AsNoTracking().Where(t => t.VigenteDesde <= dia && t.VigenteHasta >= dia).ToListAsync();
     public Task<List<Tarifa>> ListarTarifasDelPeriodoAsync(DateTime desde, DateTime hasta) =>
         contexto.Tarifas.AsNoTracking().Where(t => t.VigenteDesde <= hasta && t.VigenteHasta >= desde).ToListAsync();
+    public async Task<List<(string SalidaId, int Orden)>> ListarHorasEstimadasAsync(IReadOnlyCollection<string> salidaCatalogoIds) =>
+        (await contexto.HorasSalida.AsNoTracking().Where(h => h.Estimada && salidaCatalogoIds.Contains(h.SalidaId)).ToListAsync())
+        .Select(h => (h.SalidaId, h.Orden)).ToList();
 }

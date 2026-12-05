@@ -625,6 +625,7 @@ static List<System.ComponentModel.DataAnnotations.ValidationResult> ValidateDto(
     System.ComponentModel.DataAnnotations.Validator.TryValidateObject(dto, new System.ComponentModel.DataAnnotations.ValidationContext(dto), results, validateAllProperties: true);
     return results;
 }
+await IntervalSalesChecks.RunAsync(File.ReadAllText("src/Api/API-Berruti/API-Berruti/Data/Catalogo/horarios-invierno-2026.json"), Check);
 
 var failed = checks.Where(check => !check.Passed).ToList();
 foreach (var check in checks)

@@ -14,6 +14,8 @@ type FlowState = 'idle' | 'creatingAttempt' | 'loadingQuote' | 'consent' | 'star
   | 'unknown' | 'syncing' | 'rejected' | 'refundPending' | 'refunded' | 'confirmed' | 'expired'
   | 'uncertainCreate' | 'error';
 
+// The API sends local wall-clock times; read HH:mm from the text to avoid time-zone shifts.
+const hour = (value: string) => /T(\d{2}):(\d{2})/.exec(value)?.slice(1, 3).join(':') ?? '--:--';
 const money = (value: number) => new Intl.NumberFormat('es-UY', { style: 'currency', currency: 'UYU' }).format(value);
 const safeCheckoutUrl = (value: string | null | undefined): string | undefined => {
   try {
@@ -153,10 +155,10 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           <Text className="text-base font-semibold text-ink-900">Cotización vigente</Text>
           {currentQuote.tramos.slice().sort((a, b) => a.orden - b.orden).map(leg => (
             <Text key={`${leg.orden}-${leg.servicioId}`} className="text-base text-ink-900">
-              Tramo {leg.orden}: {leg.origen.nombre} a {leg.destino.nombre} · {money(leg.importe)} · {leg.politicaAsiento === 'sinAsiento' ? 'sin asiento' : 'asiento automático'}
+              Tramo {leg.orden}: {leg.origen.nombre} a {leg.destino.nombre} · {money(leg.importe)}{leg.precioEstimado ? ' (Precio estimado)' : ''} · sale {hour(leg.salida)}{leg.salidaEstimada ? ' (Hora estimada)' : ''} · llega {hour(leg.llegada)}{leg.llegadaEstimada ? ' (Hora estimada)' : ''} · {leg.politicaAsiento === 'sinAsiento' ? 'sin asiento' : 'asiento automático'}
             </Text>
           ))}
-          <Text className="text-lg font-bold text-ink-900">Total: {money(currentQuote.precioTotal)}</Text>
+          <Text className="text-lg font-bold text-ink-900">Total: {money(currentQuote.precioTotal)}{currentQuote.precioEstimado ? ' (Precio estimado)' : ''}</Text>
           {quote?.cambioPrecio && <Banner kind="warning">El precio cambió desde la reserva. Revise el valor vigente antes de continuar.</Banner>}
           {expired ? <Banner kind="error">El hold original venció. No se puede extender.</Banner>
             : state === 'rejected'

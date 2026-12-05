@@ -1,16 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
-import type { ConsultaUbicacionResponse, ServicioUbicacionDto } from '../../contracts/location';
+import { ActivityIndicator, Text, View } from 'react-native';
+import type { ConsultaUbicacionResponse } from '../../contracts/location';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { ILocationService } from '../../services/Location/ILocationService';
 import { formatAge, formatUruguayDateTime, localHour } from '../../services/Location/locationFormat';
-import { Action, Notice, ServiceChooser, parts } from './LocationParts';
-
-type ServicesState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | { status: 'empty' }
-  | { status: 'ready'; services: ServicioUbicacionDto[] };
+import { useServicePages } from '../../hooks/useServicePages';
+import { Action, MoreServices, Notice, ServiceChooser, parts } from './LocationParts';
 
 type DetailState =
   | { status: 'idle' }
@@ -25,11 +20,9 @@ export function ServiceLocation({ session, service }: {
   const authenticated = session.getState().authenticated;
   const isPassenger = session.getRol() === 'pasajero';
   const allowed = authenticated && isPassenger;
-  const [services, setServices] = useState<ServicesState>({ status: 'loading' });
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const [detail, setDetail] = useState<DetailState>({ status: 'idle' });
   const mounted = useRef(true);
-  const listCounter = useRef(0);
   const detailCounter = useRef(0);
 
   useEffect(() => {
@@ -37,15 +30,8 @@ export function ServiceLocation({ session, service }: {
     return () => { mounted.current = false; };
   }, []);
 
-  const loadServices = useCallback(() => {
-    const id = ++listCounter.current;
-    setServices({ status: 'loading' });
-    void service.listPassengerServices().then(result => {
-      if (!mounted.current || id !== listCounter.current) return;
-      if (!result.ok) setServices({ status: 'error', message: result.message });
-      else setServices(result.data.length === 0 ? { status: 'empty' } : { status: 'ready', services: result.data });
-    });
-  }, [service]);
+  const listPage = useCallback((page: number, size: number) => service.listPassengerServices(page, size), [service]);
+  const { services, more, reload, loadMore } = useServicePages(listPage, allowed);
 
   const loadDetail = useCallback((serviceId: string) => {
     const id = ++detailCounter.current;
@@ -59,9 +45,8 @@ export function ServiceLocation({ session, service }: {
 
   useEffect(() => {
     if (!allowed) return undefined;
-    loadServices();
-    return () => { listCounter.current++; detailCounter.current++; };
-  }, [allowed, loadServices]);
+    return () => { detailCounter.current++; };
+  }, [allowed]);
 
   function select(serviceId: string) {
     setSelectedId(serviceId);
@@ -81,57 +66,67 @@ export function ServiceLocation({ session, service }: {
   }
 
   return (
-    <ScrollView contentContainerClassName={parts.container}>
-      <Text className={parts.title} accessibilityRole="header">Ubicación del servicio</Text>
-      <Text className={parts.muted}>Ubicación aproximada: puede no coincidir con la posición exacta del ómnibus.</Text>
+    <ServiceChooser
+      services={services.status === 'ready' ? services.pages.services : []}
+      selectedId={selectedId}
+      onSelect={select}
+      onEndReached={loadMore}
+      header={(
+        <View className={parts.header}>
+          <Text className={parts.title} accessibilityRole="header">Ubicación del servicio</Text>
+          <Text className={parts.muted}>Ubicación aproximada: puede no coincidir con la posición exacta del ómnibus.</Text>
 
-      <View className={parts.section}>
-        <Text className={parts.subtitle} accessibilityRole="header">Servicios</Text>
-        {services.status === 'loading' && (
-          <View className={parts.row} accessibilityLiveRegion="polite">
-            <ActivityIndicator accessibilityLabel="Cargando servicios" color="#141414" />
-            <Text className={parts.text}>Cargando servicios…</Text>
+          <View className={parts.section}>
+            <Text className={parts.subtitle} accessibilityRole="header">Servicios</Text>
+            {services.status === 'loading' && (
+              <View className={parts.row} accessibilityLiveRegion="polite">
+                <ActivityIndicator accessibilityLabel="Cargando servicios" color="#141414" />
+                <Text className={parts.text}>Cargando servicios…</Text>
+              </View>
+            )}
+            {services.status === 'error' && (
+              <>
+                <Notice kind="error">{services.message}</Notice>
+                <Action label="Reintentar" secondary onPress={reload} />
+              </>
+            )}
+            {services.status === 'empty' && (
+              <>
+                <Notice kind="info">No hay servicios para mostrar.</Notice>
+                <Action label="Actualizar lista" secondary onPress={reload} />
+              </>
+            )}
           </View>
-        )}
-        {services.status === 'error' && (
-          <>
-            <Notice kind="error">{services.message}</Notice>
-            <Action label="Reintentar" secondary onPress={loadServices} />
-          </>
-        )}
-        {services.status === 'empty' && (
-          <>
-            <Notice kind="info">No hay servicios para mostrar.</Notice>
-            <Action label="Actualizar lista" secondary onPress={loadServices} />
-          </>
-        )}
-        {services.status === 'ready' && (
-          <ServiceChooser services={services.services} selectedId={selectedId} onSelect={select} />
-        )}
-        {services.status === 'ready' && !selectedId && <Text className={parts.muted}>Elegí un servicio para ver dónde está.</Text>}
-      </View>
+        </View>
+      )}
+      footer={(
+        <View className={parts.footer}>
+          <MoreServices more={more} onRetry={loadMore} />
+          {services.status === 'ready' && !selectedId && <Text className={parts.muted}>Elegí un servicio para ver dónde está.</Text>}
 
-      {selectedId && (
-        <View className={parts.section}>
-          {detail.status === 'loading' && (
-            <View className={parts.row} accessibilityLiveRegion="polite">
-              <ActivityIndicator accessibilityLabel="Consultando ubicación" color="#141414" />
-              <Text className={parts.text}>Consultando ubicación…</Text>
+          {selectedId && (
+            <View className={parts.section}>
+              {detail.status === 'loading' && (
+                <View className={parts.row} accessibilityLiveRegion="polite">
+                  <ActivityIndicator accessibilityLabel="Consultando ubicación" color="#141414" />
+                  <Text className={parts.text}>Consultando ubicación…</Text>
+                </View>
+              )}
+              {detail.status === 'error' && (
+                <>
+                  <Notice kind="error">{detail.message}</Notice>
+                  <Action label="Reintentar" secondary onPress={() => loadDetail(selectedId)} />
+                </>
+              )}
+              {detail.status === 'ready' && <Detail data={detail.data} />}
+              {detail.status !== 'loading' && detail.status !== 'idle' && (
+                <Action label="Actualizar ubicación" secondary onPress={() => loadDetail(selectedId)} />
+              )}
             </View>
-          )}
-          {detail.status === 'error' && (
-            <>
-              <Notice kind="error">{detail.message}</Notice>
-              <Action label="Reintentar" secondary onPress={() => loadDetail(selectedId)} />
-            </>
-          )}
-          {detail.status === 'ready' && <Detail data={detail.data} />}
-          {detail.status !== 'loading' && detail.status !== 'idle' && (
-            <Action label="Actualizar ubicación" secondary onPress={() => loadDetail(selectedId)} />
           )}
         </View>
       )}
-    </ScrollView>
+    />
   );
 }
 

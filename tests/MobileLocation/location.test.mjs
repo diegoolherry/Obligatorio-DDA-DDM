@@ -10,6 +10,7 @@ async function load(relative) {
 const { source: serviceSource, module: { LocationService, roundCoordinate } } = await load('services/Location/LocationService.ts');
 const { module: format } = await load('services/Location/locationFormat.ts');
 const { module: { AuthenticationService } } = await load('services/Authentication/AuthenticationService.ts');
+const { module: pages } = await load('services/Location/servicePages.ts');
 
 const service = { id: '1', origen: 'Montevideo', destino: 'Colonia', salida: '2026-11-11T01:00:00', llegada: '2026-11-11T03:00:00' };
 const publication = {
@@ -36,16 +37,60 @@ function fixture(...results) {
 }
 const answer = (status, body) => ({ outcome: 'response', status, ...(body === undefined ? {} : { body }) });
 
-test('lists collector and passenger services with the exact routes', async () => {
-  const { location, requests } = fixture(answer(200, [service]), answer(200, []), answer(200, [service]));
-  assert.deepEqual(await location.listCollectorServices(), { ok: true, data: [service] });
-  assert.deepEqual(await location.listCollectorServices(), { ok: true, data: [] });
-  assert.deepEqual(await location.listPassengerServices(), { ok: true, data: [service] });
+const page = (items, total = items.length, pagina = 1, tamano = 20) => ({ items, total, pagina, tamano });
+
+test('lists one page of collector and passenger services with the exact routes', async () => {
+  const { location, requests } = fixture(answer(200, page([service], 21)), answer(200, page([], 0)), answer(200, page([service], 1, 2, 5)));
+  assert.deepEqual(await location.listCollectorServices(1, 20), { ok: true, data: page([service], 21) });
+  assert.deepEqual(await location.listCollectorServices(1, 20), { ok: true, data: page([], 0) });
+  assert.deepEqual(await location.listPassengerServices(2, 5), { ok: true, data: page([service], 1, 2, 5) });
   assert.deepEqual(requests, [
-    { method: 'GET', path: '/api/ubicacion/cobrador/servicios' },
-    { method: 'GET', path: '/api/ubicacion/cobrador/servicios' },
-    { method: 'GET', path: '/api/ubicacion/servicios' },
+    { method: 'GET', path: '/api/ubicacion/cobrador/servicios', query: { pagina: 1, tamano: 20 } },
+    { method: 'GET', path: '/api/ubicacion/cobrador/servicios', query: { pagina: 1, tamano: 20 } },
+    { method: 'GET', path: '/api/ubicacion/servicios', query: { pagina: 2, tamano: 5 } },
   ]);
+});
+
+test('invalid page or size fail locally without a request', async () => {
+  for (const [pagina, tamano] of [[0, 20], [1.5, 20], [1, 0], [1, 51]]) {
+    const { location, requests } = fixture();
+    assert.equal((await location.listPassengerServices(pagina, tamano)).failure, 'invalid');
+    assert.equal((await location.listCollectorServices(pagina, tamano)).failure, 'invalid');
+    assert.equal(requests.length, 0);
+  }
+});
+
+test('pages append in order without repeating a service and stop at the total', () => {
+  const second = { ...service, id: '2' };
+  const third = { ...service, id: '3' };
+  let state = pages.firstPage(page([service, second], 3, 1, 2));
+  assert.deepEqual(state, { services: [service, second], total: 3, nextPage: 2 });
+  assert.equal(pages.hasMore(state), true);
+  // The list moved: page 2 repeats '2' and brings '3'.
+  state = pages.appendPage(state, page([second, third], 3, 2, 2));
+  assert.deepEqual(state.services.map(s => s.id), ['1', '2', '3']);
+  assert.equal(state.nextPage, 3);
+  assert.equal(pages.hasMore(state), false);
+  // An empty page ends the list even if the total said there were more.
+  const shrunk = pages.appendPage({ services: [service], total: 5, nextPage: 2 }, page([], 5, 2, 2));
+  assert.equal(pages.hasMore(shrunk), false);
+  assert.equal(pages.servicePageSize, 20);
+});
+
+test('loadAllPages reads every page, stops at the total, at an empty page and at a failure', async () => {
+  const second = { ...service, id: '2' };
+  const third = { ...service, id: '3' };
+  const asked = [];
+  const serve = (...replies) => async (pagina, tamano) => { asked.push([pagina, tamano]); return replies.shift(); };
+  const ok = data => ({ ok: true, data });
+  assert.deepEqual(await pages.loadAllPages(serve(ok(page([service, second], 3, 1, 50)), ok(page([third], 3, 2, 50)))),
+    { ok: true, data: [service, second, third] });
+  assert.deepEqual(asked, [[1, 50], [2, 50]]);
+  // The list shrank: an empty page ends the loop instead of asking forever.
+  assert.deepEqual(await pages.loadAllPages(serve(ok(page([service], 5, 1, 50)), ok(page([], 5, 2, 50)))), { ok: true, data: [service] });
+  const failure = { ok: false, failure: 'network', message: 'sin conexión' };
+  assert.deepEqual(await pages.loadAllPages(serve(ok(page([service], 3, 1, 50)), failure)), failure);
+  assert.deepEqual(await pages.loadAllPages(serve(ok(page([], 0, 1, 50)))), { ok: true, data: [] });
 });
 
 test('publishes the position with the exact route and body, rounded to 6 decimals', async () => {
@@ -121,12 +166,13 @@ test('maps every HTTP and transport outcome to a typed failure with a Spanish me
 });
 
 test('responses with a wrong shape or status are never success', async () => {
-  for (const body of [null, {}, [], [{ id: 1 }], [{ ...service, salida: undefined }], 'x']) {
-    const result = await fixture(answer(200, body)).location.listCollectorServices();
-    // An empty array is a valid empty list; everything else is an invalid response.
-    if (Array.isArray(body) && body.length === 0) assert.equal(result.ok, true);
-    else assert.equal(result.failure, 'invalidResponse');
+  const wrongPages = [null, {}, [], [service], 'x', { ...page([]), total: -1 }, { ...page([]), pagina: undefined },
+    { ...page([]), items: [{ id: 1 }] }, page([{ ...service, salida: undefined }]), { ...page([]), tamano: 1.5 }];
+  for (const body of wrongPages) {
+    assert.equal((await fixture(answer(200, body)).location.listCollectorServices(1, 20)).failure, 'invalidResponse', JSON.stringify(body));
   }
+  // An empty page is a valid empty list.
+  assert.equal((await fixture(answer(200, page([], 0))).location.listCollectorServices(1, 20)).ok, true);
   assert.equal((await fixture(answer(200, publication)).location.publishPosition('1', 1, 1)).failure, 'invalidResponse'); // must be 201
   assert.equal((await fixture(answer(201, { ...publication, periodicidadSegundos: 0 })).location.publishPosition('1', 1, 1)).failure, 'invalidResponse');
   assert.equal((await fixture(answer(200, { ...query, estadoDemora: 'otro' })).location.getServiceLocation('1')).failure, 'invalidResponse');
@@ -138,20 +184,20 @@ test('end to end with the real session: Bearer is attached by the session and 40
   const calls = [];
   const replies = [
     new Response(JSON.stringify({ identificadorUsuario: 'B'.repeat(43), rol: 'cobrador', token, venceEnUtc: '2099-01-01T00:00:00.000000Z' }), { status: 200 }),
-    new Response(JSON.stringify([service]), { status: 200 }),
+    new Response(JSON.stringify(page([service])), { status: 200 }),
     new Response(null, { status: 403 }),
     new Response(null, { status: 401 }),
   ];
   const session = new AuthenticationService('https://api.example.invalid', async (url, options) => { calls.push([url, options]); return replies.shift(); });
   await session.login({ correo: 'ficticio@example.invalid', contrasena: 'x' });
   const location = new LocationService(session);
-  assert.equal((await location.listCollectorServices()).ok, true);
+  assert.equal((await location.listCollectorServices(1, 20)).ok, true);
   assert.equal((await location.publishPosition('1', 1, 1)).failure, 'forbidden');
   assert.equal(session.getState().authenticated, true);
-  assert.equal((await location.listCollectorServices()).failure, 'unauthenticated');
+  assert.equal((await location.listCollectorServices(1, 20)).failure, 'unauthenticated');
   assert.equal(session.getState().authenticated, false);
   assert.equal(calls[1][1].headers.Authorization, `Bearer ${token}`);
-  assert.equal(calls[1][0], 'https://api.example.invalid/api/ubicacion/cobrador/servicios');
+  assert.equal(calls[1][0], 'https://api.example.invalid/api/ubicacion/cobrador/servicios?pagina=1&tamano=20');
 });
 
 test('service module is pure: no React Native, storage, logging or token handling', () => {
@@ -215,6 +261,17 @@ test('sharing keeps running across tabs and stops without a collector session (s
   assert.match(layout, /name="compartir"[^>]*lazy: false/, 'the sharing screen mounts with the app and stays mounted');
   assert.doesNotMatch(route, /FocusedOnly/, 'the sharing screen must not unmount when changing tabs');
   assert.match(sharing, /if \(!allowed\) setSharing\(false\);/, 'sharing stops when there is no collector session');
+});
+
+test('both location screens list today\'s services in a FlatList that asks for the next page (source check)', async () => {
+  const parts = await mobileFile('src/components/Location/LocationParts.tsx');
+  assert.match(parts, /<FlatList[\s\S]*onEndReached=\{onEndReached\}/, 'ServiceChooser is a FlatList that reports the end of the list');
+  for (const name of ['ServiceLocation', 'LocationSharing']) {
+    const screen = await mobileFile(`src/components/Location/${name}.tsx`);
+    assert.match(screen, /useServicePages\(/, `${name} pages through today's services`);
+    assert.match(screen, /onEndReached=\{loadMore\}/, `${name} loads the next page at the end of the list`);
+    assert.doesNotMatch(screen, /<ScrollView/, `${name} does not nest the FlatList in a ScrollView`);
+  }
 });
 
 test('Ingreso and Ubicacion del servicio remount when their tab is focused again (source check)', async () => {

@@ -132,10 +132,100 @@ await Prueba("S1 más de 6 decimales: 400 lógico (la columna guarda 6)", () =>
 await Prueba("S6 el cobrador lista solo sus servicios asignados; sin usuario es 403 lógico", async () =>
 {
     var (_, _, service) = Crear();
-    var propios = await service.ListarServiciosAsignadosAsync(Cobrador);
-    var ajenos = await service.ListarServiciosAsignadosAsync(OtroCobrador);
-    return propios.Select(s => s.Id).OrderBy(x => x).SequenceEqual(new[] { ServicioId, ServicioSinDestino }.OrderBy(x => x))
-        && ajenos.Count == 0 && await Lanza<UnauthorizedAccessException>(() => service.ListarServiciosAsignadosAsync("publico-inexistente"));
+    var propios = await service.ListarServiciosAsignadosAsync(Cobrador, 1, 10);
+    var ajenos = await service.ListarServiciosAsignadosAsync(OtroCobrador, 1, 10);
+    return propios.Items.Select(s => s.Id).OrderBy(x => x).SequenceEqual(new[] { ServicioId, ServicioSinDestino }.OrderBy(x => x))
+        && ajenos.Items.Count == 0 && ajenos.Total == 0
+        && await Lanza<UnauthorizedAccessException>(() => service.ListarServiciosAsignadosAsync("publico-inexistente", 1, 10));
+});
+
+// FIN-017 S9/S10: listados solo del día local de Uruguay, ordenados por salida y paginados.
+ServicioUbicacionDto Servicio(string id, DateTime salida) =>
+    new() { Id = id, Origen = "Origen", Destino = "Destino", Salida = salida, Llegada = salida.AddHours(1) };
+void SembrarBordesDelDia(RepositorioMemoria repo)
+{
+    repo.Servicios.Add(Servicio("SV-AYER", new DateTime(2026, 11, 10, 23, 59, 0)));
+    repo.Servicios.Add(Servicio("SV-HOY-ULTIMO", new DateTime(2026, 11, 11, 23, 59, 0)));
+    repo.Servicios.Add(Servicio("SV-HOY-PRIMERO", new DateTime(2026, 11, 11, 0, 0, 0)));
+    repo.Servicios.Add(Servicio("SV-MANANA", new DateTime(2026, 11, 12, 0, 0, 0)));
+}
+await Prueba("S10 el pasajero lista solo los servicios del día local de Uruguay (bordes 00:00 y 23:59)", async () =>
+{
+    // 2026-11-12 02:30 UTC = 2026-11-11 23:30 en Uruguay: "hoy" es el 11, no el 12 de UTC.
+    var (repo, _, _) = Crear();
+    SembrarBordesDelDia(repo);
+    var service = new UbicacionService(repo, Parametros(), new RelojFijo(new DateTimeOffset(2026, 11, 12, 2, 30, 0, TimeSpan.Zero)));
+    var pagina = await service.ListarServiciosAsync(1, 50);
+    var ids = pagina.Items.Select(s => s.Id).OrderBy(x => x).ToArray();
+    return ids.SequenceEqual(new[] { "SV-HOY-PRIMERO", "SV-HOY-ULTIMO", ServicioId, ServicioSinDestino }.OrderBy(x => x)) && pagina.Total == 4;
+});
+await Prueba("S10 el listado del pasajero se ordena por hora de salida", async () =>
+{
+    var (repo, _, service) = Crear();
+    SembrarBordesDelDia(repo);
+    var pagina = await service.ListarServiciosAsync(1, 50);
+    return pagina.Items.Select(s => s.Id).SequenceEqual(new[] { "SV-HOY-PRIMERO", ServicioSinDestino, ServicioId, "SV-HOY-ULTIMO" });
+});
+await Prueba("S10 paginación: página llena, última página parcial y página posterior vacía con el mismo total", async () =>
+{
+    var (repo, _, service) = Crear();
+    SembrarBordesDelDia(repo);
+    var p1 = await service.ListarServiciosAsync(1, 3);
+    var p2 = await service.ListarServiciosAsync(2, 3);
+    var p3 = await service.ListarServiciosAsync(3, 3);
+    return p1.Items.Select(s => s.Id).SequenceEqual(new[] { "SV-HOY-PRIMERO", ServicioSinDestino, ServicioId })
+        && p2.Items.Select(s => s.Id).SequenceEqual(new[] { "SV-HOY-ULTIMO" }) && p3.Items.Count == 0
+        && p1.Total == 4 && p2.Total == 4 && p3.Total == 4
+        && p1.Pagina == 1 && p2.Pagina == 2 && p3.Pagina == 3 && p1.Tamano == 3;
+});
+await Prueba("S9 el cobrador lista sus servicios asignados de hoy, ordenados y paginados", async () =>
+{
+    var (repo, _, service) = Crear();
+    SembrarBordesDelDia(repo);
+    repo.Asignaciones.Add(("US-2", "SV-MANANA"));
+    repo.Asignaciones.Add(("US-2", "SV-HOY-ULTIMO"));
+    // SV-HOY-PRIMERO es de hoy pero no está asignado a US-2.
+    var p1 = await service.ListarServiciosAsignadosAsync(Cobrador, 1, 2);
+    var p2 = await service.ListarServiciosAsignadosAsync(Cobrador, 2, 2);
+    return p1.Items.Select(s => s.Id).SequenceEqual(new[] { ServicioSinDestino, ServicioId })
+        && p2.Items.Select(s => s.Id).SequenceEqual(new[] { "SV-HOY-ULTIMO" }) && p1.Total == 3 && p2.Total == 3;
+});
+await Prueba("S9/S10 página o tamaño inválidos son 400 lógico; el tamaño 50 se acepta", async () =>
+{
+    var (_, _, service) = Crear();
+    var invalidos = new[] { (0, 10), (-1, 10), (1, 0), (1, 51) };
+    foreach (var (pagina, tamano) in invalidos)
+    {
+        if (!await Lanza<ArgumentException>(() => service.ListarServiciosAsync(pagina, tamano))) return false;
+        if (!await Lanza<ArgumentException>(() => service.ListarServiciosAsignadosAsync(Cobrador, pagina, tamano))) return false;
+    }
+    return (await service.ListarServiciosAsync(1, 50)).Tamano == 50;
+});
+
+await Prueba("S10 una página enorme (int.MaxValue) no desborda el salto: items vacío con el mismo total, para pasajero y cobrador", async () =>
+{
+    var (repo, _, service) = Crear();
+    SembrarBordesDelDia(repo);
+    repo.Asignaciones.Add(("US-2", "SV-HOY-ULTIMO"));
+    var totalCobrador = (await service.ListarServiciosAsignadosAsync(Cobrador, 1, 50)).Total;
+    if (totalCobrador != 3) return false;
+    foreach (var tamano in new[] { 10, 50 })
+    {
+        var pasajero = await service.ListarServiciosAsync(int.MaxValue, tamano);
+        var cobrador = await service.ListarServiciosAsignadosAsync(Cobrador, int.MaxValue, tamano);
+        if (pasajero.Items.Count != 0 || pasajero.Total != 4 || pasajero.Pagina != int.MaxValue || pasajero.Tamano != tamano) return false;
+        if (cobrador.Items.Count != 0 || cobrador.Total != totalCobrador || cobrador.Pagina != int.MaxValue) return false;
+    }
+    return true;
+});
+await Prueba("S9 el cobrador se resuelve antes de validar la paginación: identidad inválida con página inválida es 403, no 400; el pasajero sigue validando primero", async () =>
+{
+    var (_, _, service) = Crear();
+    if (!await Lanza<UnauthorizedAccessException>(() => service.ListarServiciosAsignadosAsync("publico-inexistente", 0, 10))) return false;
+    if (!await Lanza<UnauthorizedAccessException>(() => service.ListarServiciosAsignadosAsync("publico-inexistente", 1, 51))) return false;
+    if (!await Lanza<ArgumentException>(() => service.ListarServiciosAsignadosAsync(Cobrador, 0, 10))) return false;
+    var http = (await Controlador(service, "publico-inexistente").ListarAsignados(0, 10)).Result!;
+    return Estado(http) == 403 && await Lanza<ArgumentException>(() => service.ListarServiciosAsync(0, 10));
 });
 
 // S3/S4: consulta del pasajero.
@@ -253,34 +343,34 @@ static ServicioUbicacionDto Srv(string id, DateTime salida) => new()
     repo.Servicios.AddRange(extra);
     return (repo, reloj, service);
 }
-static string Ids(IEnumerable<ServicioUbicacionDto> l) => string.Join(",", l.Select(s => s.Id));
+static string Ids(PaginaServiciosUbicacionDto p) => string.Join(",", p.Items.Select(s => s.Id));
 await Prueba("L25 lista del pasajero: solo los servicios de hoy, ordenados por salida; no ayer ni mañana", async () =>
 {
     var (_, _, service) = CrearL25(Srv("AYER", new DateTime(2026, 11, 10, 9, 0, 0)), Srv("HOY-TARDE", new DateTime(2026, 11, 11, 23, 30, 0)),
         Srv("MANANA", new DateTime(2026, 11, 12, 6, 0, 0)));
-    return Ids(await service.ListarServiciosAsync()) == "SV-SIN-DESTINO,SV-COLONIA,HOY-TARDE";
+    return Ids(await service.ListarServiciosAsync(1, 50)) == "SV-SIN-DESTINO,SV-COLONIA,HOY-TARDE";
 });
 await Prueba("L25 lista del pasajero: sin servicios hoy, devuelve solo los del próximo día con servicios", async () =>
 {
     var (repo, _, service) = CrearL25(Srv("AYER", new DateTime(2026, 11, 10, 9, 0, 0)), Srv("D13-B", new DateTime(2026, 11, 13, 18, 0, 0)),
         Srv("D13-A", new DateTime(2026, 11, 13, 7, 0, 0)), Srv("D15", new DateTime(2026, 11, 15, 7, 0, 0)));
     repo.Servicios.RemoveAll(s => s.Id is ServicioId or ServicioSinDestino);
-    return Ids(await service.ListarServiciosAsync()) == "D13-A,D13-B";
+    return Ids(await service.ListarServiciosAsync(1, 50)) == "D13-A,D13-B";
 });
 await Prueba("L25 lista del pasajero: nada hoy ni después (solo pasado o vacío) devuelve vacío", async () =>
 {
     var (repo, _, service) = CrearL25(Srv("AYER", new DateTime(2026, 11, 10, 9, 0, 0)));
     repo.Servicios.RemoveAll(s => s.Id is ServicioId or ServicioSinDestino);
-    var soloPasado = await service.ListarServiciosAsync();
+    var soloPasado = await service.ListarServiciosAsync(1, 50);
     repo.Servicios.Clear();
-    return soloPasado.Count == 0 && (await service.ListarServiciosAsync()).Count == 0;
+    return soloPasado.Total == 0 && soloPasado.Items.Count == 0 && (await service.ListarServiciosAsync(1, 50)).Total == 0;
 });
 await Prueba("L25 lista del cobrador: hoy y solo asignados; no ajenos ni de otros días", async () =>
 {
     var (repo, _, service) = CrearL25(Srv("HOY-AJENO", new DateTime(2026, 11, 11, 7, 0, 0)), Srv("MANANA-PROPIO", new DateTime(2026, 11, 12, 7, 0, 0)));
     repo.Asignaciones.Add(("US-2", "MANANA-PROPIO"));
-    return Ids(await service.ListarServiciosAsignadosAsync(Cobrador)) == "SV-SIN-DESTINO,SV-COLONIA"
-        && (await service.ListarServiciosAsignadosAsync(OtroCobrador)).Count == 0;
+    return Ids(await service.ListarServiciosAsignadosAsync(Cobrador, 1, 50)) == "SV-SIN-DESTINO,SV-COLONIA"
+        && (await service.ListarServiciosAsignadosAsync(OtroCobrador, 1, 50)).Total == 0;
 });
 await Prueba("L25 lista del cobrador: sin asignados hoy, el próximo día con servicios asignados (ignora días con servicios ajenos)", async () =>
 {
@@ -289,32 +379,65 @@ await Prueba("L25 lista del cobrador: sin asignados hoy, el próximo día con se
     repo.Servicios.RemoveAll(s => s.Id is ServicioId or ServicioSinDestino);
     repo.Asignaciones.Clear();
     foreach (var id in new[] { "D14-A", "D14-B", "D16" }) repo.Asignaciones.Add(("US-2", id));
-    var asignados = await service.ListarServiciosAsignadosAsync(Cobrador);
-    return Ids(asignados) == "D14-A,D14-B" && (await service.ListarServiciosAsignadosAsync(OtroCobrador)).Count == 0;
+    var asignados = await service.ListarServiciosAsignadosAsync(Cobrador, 1, 50);
+    return Ids(asignados) == "D14-A,D14-B" && (await service.ListarServiciosAsignadosAsync(OtroCobrador, 1, 50)).Total == 0;
 });
 await Prueba("L25 lista del cobrador: nada asignado hoy ni después devuelve vacío", async () =>
 {
     var (repo, _, service) = CrearL25(Srv("AYER", new DateTime(2026, 11, 10, 9, 0, 0)));
     repo.Asignaciones.Clear();
     repo.Asignaciones.Add(("US-2", "AYER"));
-    return (await service.ListarServiciosAsignadosAsync(Cobrador)).Count == 0;
+    return (await service.ListarServiciosAsignadosAsync(Cobrador, 1, 50)).Total == 0;
 });
 await Prueba("L25 medianoche de Uruguay: 23:59:59 sigue siendo hoy y 00:00:00 ya es el día siguiente (no la medianoche UTC)", async () =>
 {
     var (_, reloj, service) = CrearL25(Srv("D12", new DateTime(2026, 11, 12, 0, 0, 0)));
     reloj.Avanzar(TimeSpan.FromHours(11.5)); // 11/11 23:30Z = 20:30 en Uruguay
-    var antesUtc = Ids(await service.ListarServiciosAsync());
+    var antesUtc = Ids(await service.ListarServiciosAsync(1, 50));
     reloj.Avanzar(TimeSpan.FromHours(3) + TimeSpan.FromMinutes(29) + TimeSpan.FromSeconds(59)); // 12/11 02:59:59Z = 11/11 23:59:59 UY
-    var ultimoSegundo = Ids(await service.ListarServiciosAsync());
+    var ultimoSegundo = Ids(await service.ListarServiciosAsync(1, 50));
     reloj.Avanzar(TimeSpan.FromSeconds(1)); // 12/11 03:00:00Z = 12/11 00:00:00 UY
-    var nuevoDia = Ids(await service.ListarServiciosAsync());
+    var nuevoDia = Ids(await service.ListarServiciosAsync(1, 50));
     return antesUtc == "SV-SIN-DESTINO,SV-COLONIA" && ultimoSegundo == "SV-SIN-DESTINO,SV-COLONIA" && nuevoDia == "D12";
 });
 await Prueba("L25 UTC ya en el día siguiente pero Uruguay no: sigue mostrando hoy de Uruguay", async () =>
 {
     var (_, reloj, service) = CrearL25(Srv("D12", new DateTime(2026, 11, 12, 8, 0, 0)));
     reloj.Avanzar(TimeSpan.FromHours(14)); // 12/11 02:00Z = 11/11 23:00 UY
-    return Ids(await service.ListarServiciosAsync()) == "SV-SIN-DESTINO,SV-COLONIA";
+    return Ids(await service.ListarServiciosAsync(1, 50)) == "SV-SIN-DESTINO,SV-COLONIA";
+});
+
+await Prueba("L25 + FIN-017: el respaldo al próximo día con servicios también se pagina (total del día elegido)", async () =>
+{
+    var (repo, _, service) = CrearL25(Srv("D13-C", new DateTime(2026, 11, 13, 9, 0, 0)), Srv("D13-B", new DateTime(2026, 11, 13, 8, 0, 0)),
+        Srv("D13-A", new DateTime(2026, 11, 13, 7, 0, 0)), Srv("D15", new DateTime(2026, 11, 15, 7, 0, 0)));
+    repo.Servicios.RemoveAll(s => s.Id is ServicioId or ServicioSinDestino);
+    repo.Asignaciones.Clear();
+    foreach (var id in new[] { "D13-A", "D13-B", "D13-C", "D15" }) repo.Asignaciones.Add(("US-2", id));
+    var p1 = await service.ListarServiciosAsync(1, 2);
+    var p2 = await service.ListarServiciosAsync(2, 2);
+    var c1 = await service.ListarServiciosAsignadosAsync(Cobrador, 1, 2);
+    var c2 = await service.ListarServiciosAsignadosAsync(Cobrador, 2, 2);
+    return Ids(p1) == "D13-A,D13-B" && Ids(p2) == "D13-C" && p1.Total == 3 && p2.Total == 3
+        && Ids(c1) == "D13-A,D13-B" && Ids(c2) == "D13-C" && c1.Total == 3 && c2.Total == 3;
+});
+await Prueba("L25 + FIN-017: hoy con servicios, una página posterior a la última no salta al próximo día", async () =>
+{
+    var (_, _, service) = CrearL25(Srv("MANANA", new DateTime(2026, 11, 12, 6, 0, 0)));
+    var vacia = await service.ListarServiciosAsync(5, 10);
+    return vacia.Items.Count == 0 && vacia.Total == 2;
+});
+
+await Prueba("S11 appsettings.json tiene coordenadas de destino para todas las paradas del catálogo (aproximadas, en Uruguay)", () =>
+{
+    var raiz = Directory.GetCurrentDirectory();
+    var p = ParametrosUbicacion.Desde(new ConfigurationBuilder().AddJsonFile(Path.Combine(raiz, "src/Api/API-Berruti/API-Berruti/appsettings.json")).Build());
+    var catalogo = API_Berruti.Data.Catalogo.HorariosPublicados.Leer(File.ReadAllText(Path.Combine(raiz, "src/Api/API-Berruti/API-Berruti/Data/Catalogo/horarios-invierno-2026.json")));
+    var paradas = (catalogo.Bloques ?? []).SelectMany(b => b.Rutas ?? []).SelectMany(r => r.Paradas ?? []).ToHashSet(StringComparer.Ordinal);
+    var enUruguay = p.Destinos.Values.All(c => c.Latitud is > -35.0 and < -30.0 && c.Longitud is > -59.0 and < -53.0);
+    var existentes = p.Destinos["Colonia"] == new Coordenada(-34.4626, -57.84) && p.Destinos["Radial de Conchillas"] == new Coordenada(-34.2370, -58.0310);
+    return Task.FromResult(paradas.Count == 10 && paradas.All(p.Destinos.ContainsKey) && p.Destinos.Keys.All(paradas.Contains)
+        && p.Destinos.Values.Distinct().Count() == p.Destinos.Count && enUruguay && existentes);
 });
 
 // RN-12: roles exigidos por endpoint y traducción HTTP del controlador.
@@ -343,6 +466,20 @@ await Prueba("HTTP publicación: 201 aceptada, 403 no asignado, 404 servicio, 40
     var anonimo = (await Controlador(service, null).Publicar(ServicioId, Pos(-34.3m, -57.9m))).Result!;
     return Estado(ok) == 201 && Estado(noAsignado) == 403 && Estado(inexistente) == 404 && Estado(incompleta) == 400
         && anonimo is UnauthorizedResult && repo.Posiciones.Count == 1;
+});
+await Prueba("HTTP listados: 200 con página, 400 por página/tamaño inválidos, 401 sin identidad y 403 sin usuario", async () =>
+{
+    var (_, _, service) = Crear();
+    var asignados = (await Controlador(service, Cobrador).ListarAsignados(1, 10)).Result!;
+    var pasajero = (await Controlador(service, Cobrador).ListarServicios(1, 10)).Result!;
+    var paginaInvalida = (await Controlador(service, Cobrador).ListarAsignados(0, 10)).Result!;
+    var tamanoInvalido = (await Controlador(service, Cobrador).ListarServicios(1, 51)).Result!;
+    var anonimo = (await Controlador(service, null).ListarAsignados(1, 10)).Result!;
+    var sinUsuario = (await Controlador(service, "publico-inexistente").ListarAsignados(1, 10)).Result!;
+    return Estado(asignados) == 200 && (asignados as ObjectResult)?.Value is PaginaServiciosUbicacionDto { Total: 2 }
+        && Estado(pasajero) == 200 && (pasajero as ObjectResult)?.Value is PaginaServiciosUbicacionDto { Total: 2, Pagina: 1, Tamano: 10 }
+        && Estado(paginaInvalida) == 400 && Estado(tamanoInvalido) == 400
+        && anonimo is UnauthorizedResult && Estado(sinUsuario) == 403;
 });
 await Prueba("HTTP consulta: 200 existente y 404 inexistente", async () =>
 {
@@ -373,14 +510,25 @@ sealed class RepositorioMemoria : IUbicacionRepository
 
     public Task<string?> BuscarUsuarioIdPorPublicoAsync(string identificadorPublico) => Task.FromResult(Usuarios.GetValueOrDefault(identificadorPublico));
     public Task<ServicioUbicacionDto?> BuscarServicioAsync(string servicioId) => Task.FromResult(Servicios.FirstOrDefault(s => s.Id == servicioId));
-    public Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsync(DateTime desde, DateTime hasta) =>
-        Task.FromResult<IReadOnlyList<ServicioUbicacionDto>>(Servicios.Where(s => s.Salida >= desde && s.Salida < hasta).OrderBy(s => s.Salida).ToArray());
-    public Task<IReadOnlyList<ServicioUbicacionDto>> ListarServiciosAsignadosAsync(string usuarioId, DateTime desde, DateTime hasta) =>
-        Task.FromResult<IReadOnlyList<ServicioUbicacionDto>>(Servicios.Where(s => s.Salida >= desde && s.Salida < hasta && Asignaciones.Contains((usuarioId, s.Id)))
-            .OrderBy(s => s.Salida).ToArray());
+    public Task<PaginaServiciosUbicacionDto> ListarServiciosAsync(DateTime desde, DateTime hasta, int pagina, int tamano) =>
+        Task.FromResult(Paginar(Servicios.AsQueryable(), desde, hasta, pagina, tamano));
+    public Task<PaginaServiciosUbicacionDto> ListarServiciosAsignadosAsync(string usuarioId, DateTime desde, DateTime hasta, int pagina, int tamano) =>
+        Task.FromResult(Paginar(Servicios.Where(s => Asignaciones.Contains((usuarioId, s.Id))).AsQueryable(), desde, hasta, pagina, tamano));
     public Task<DateTime?> BuscarProximaSalidaAsync(DateTime desde, string? usuarioId) =>
         Task.FromResult(Servicios.Where(s => s.Salida >= desde && (usuarioId == null || Asignaciones.Contains((usuarioId, s.Id))))
             .Select(s => (DateTime?)s.Salida).Min());
+    private static PaginaServiciosUbicacionDto Paginar(IQueryable<ServicioUbicacionDto> fuente, DateTime desde, DateTime hasta, int pagina, int tamano)
+    {
+        // Usa el mismo filtro y orden que el repositorio EF.
+        var delRango = fuente.SalenEntre(desde, hasta);
+        var total = delRango.Count();
+        var salto = PaginacionServicios.Saltar(pagina, tamano, total);
+        return new PaginaServiciosUbicacionDto
+        {
+            Items = salto is null ? new List<ServicioUbicacionDto>() : delRango.Skip(salto.Value).Take(tamano).ToList(),
+            Total = total, Pagina = pagina, Tamano = tamano
+        };
+    }
     public Task<bool> EstaAsignadoAsync(string usuarioId, string servicioId) => Task.FromResult(Asignaciones.Contains((usuarioId, servicioId)));
     public Task<PosicionRecibida?> BuscarUltimaPosicionAsync(string servicioId) =>
         Task.FromResult(Posiciones.Where(p => p.ServicioId == servicioId).OrderByDescending(p => p.RecibidaUtc).FirstOrDefault());

@@ -56,6 +56,18 @@ function validIdentity(value: unknown): value is Record<string, unknown> {
     && typeof value.rol === 'string'
     && ['pasajero', 'cobrador', 'administrador'].includes(value.rol);
 }
+/** '' without query, '?a=1&b=2' for letter keys and non-negative integers, undefined if anything else. */
+function queryString(query: Record<string, number> | undefined): string | undefined {
+  if (query === undefined) return '';
+  if (query === null || typeof query !== 'object' || Array.isArray(query)) return undefined;
+  const pairs: string[] = [];
+  for (const [key, value] of Object.entries(query)) {
+    if (!/^[A-Za-z]+$/.test(key) || typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return undefined;
+    pairs.push(`${key}=${value}`);
+  }
+  return pairs.length === 0 ? '' : `?${pairs.join('&')}`;
+}
+
 const maxJwtLength = 4096;
 /** Compact JWT shape only: three non-empty base64url segments. The payload is never decoded or trusted here. */
 function jwtShape(value: unknown): value is string {
@@ -193,7 +205,8 @@ export class AuthenticationService implements IAuthenticationService {
   /** Authenticated request; the Bearer token is attached here and never returned. */
   async authorizedRequest(request: AuthorizedRequest): Promise<AuthorizedResult> {
     if (!this.root) return { outcome: 'configuration' };
-    if (!/^\/api\/[A-Za-z0-9_/-]+$/.test(request.path) || request.path.includes('..')
+    const query = queryString(request.query);
+    if (!/^\/api\/[A-Za-z0-9_/-]+$/.test(request.path) || request.path.includes('..') || query === undefined
       || (request.method !== 'GET' && request.method !== 'POST')) return { outcome: 'invalidRequest' };
     this.getState(); // applies expiry
     const token = this.token;
@@ -214,7 +227,7 @@ export class AuthenticationService implements IAuthenticationService {
         timer = setTimeout(() => controller.abort(), this.timeoutMs);
       });
       const exchange = async (): Promise<AuthorizedResult> => {
-        const response = await this.transport(`${this.root}${request.path}`, {
+        const response = await this.transport(`${this.root}${request.path}${query}`, {
           method: request.method, headers,
           ...(request.body !== undefined ? { body: JSON.stringify(request.body) } : {}),
           credentials: 'omit', redirect: 'error', signal: controller.signal,

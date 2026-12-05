@@ -1236,13 +1236,13 @@
         "Mobile",
         "Docs"
       ],
-      "status": "pending",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-11-23T17:18:00-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
+      "startedAt": "2026-12-04T13:45:19-03:00",
+      "completedAt": "2026-12-05T19:58:20-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-001",
         "FIN-002",
@@ -1254,10 +1254,10 @@
         "Los pares de una misma salida comparten el inventario de asientos de su vehículo; un asiento vendido en un intervalo no se vende en otro superpuesto y sí en uno adyacente.",
         "Las tarifas estimadas (proporcionales al tiempo de viaje desde las tarifas demo) y las horas intermedias estimadas quedan marcadas en datos, búsqueda y documentación; la extensión del bloque Palmira–Colonia al 31/12/2026 queda marcada como no verificada.",
         "El reinicio local genera todo el catálogo y conserva el flujo Ombúes→Radial→Colonia todos los días; el cobrador demo puede compartir en cualquier servicio de hoy.",
-        "Ubicación del servicio lista solo los servicios de hoy, paginados en Blazor y con FlatList en Mobile, y cada parada del catálogo tiene coordenadas para la llegada aproximada.",
+        "Ubicación del servicio lista los servicios de hoy (si hoy no hay, los del próximo día con servicios, según la decisión de Diego en MVP-006 L25), paginados en Blazor y con FlatList en Mobile, y cada parada del catálogo tiene coordenadas para la llegada aproximada.",
         "Las pruebas de RouteCatalog, generación, compra por intervalo y las de tests/Mobile* pasan; el recorrido manual del camino feliz queda descrito en el PR."
       ],
-      "evidence": ""
+      "evidence": "PRs #152, #153, #154 y #167 mergeados en main (6d703b6, a21c28a, 97a478c, eafc7a3); seguimiento: odd/tasks/fin-017-venta-catalogo.md.\nSobre main combinado: RouteCatalog 363/363, PurchaseHolds 205/205, PaymentContracts 378/0, WebPurchase 219/219, Geolocation 46/46, Mobile 146/146; MySqlPurchase --prepare 12 PASS y --run todo PASS (Diego); reinicio local y recorrido manual OK (comentarios en #152 y #167); FlatList no probada en dispositivo.\nRevisor: Enzo; aprobación de la revisión cruzada confirmada por Diego el 2026-12-05 (no registrada en GitHub)."
     },
     {
       "id": "FIN-018",
