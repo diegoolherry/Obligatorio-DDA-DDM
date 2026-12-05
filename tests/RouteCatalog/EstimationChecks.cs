@@ -92,6 +92,16 @@ internal static class EstimationChecks
         var vistaRutas = vista.Bloques.SelectMany(b => b.Rutas).ToDictionary(r => r.Clave);
         check(vistaRutas["NP-CAR"].Salidas[0].Horas is [{ Estimada: false }, { Estimada: true }] && vistaRutas["NP-COL"].Salidas[0].Horas.All(h => !h.Estimada),
             "the catalog view flags estimated hours and only those");
+        // S7: la extensión 21/12–31/12 del bloque Palmira–Colonia se rotula como no verificada en la vista pública.
+        var vistaBloques = vista.Bloques.ToDictionary(b => b.Clave);
+        check(vistaBloques["NP-COL"].NotaVigencia?.Contains("no verificada") == true && vistaBloques.Where(b => b.Key != "NP-COL").All(b => b.Value.NotaVigencia is null),
+            "the public catalog flags only the Palmira–Colonia extension to 31/12 as unverified (notaVigencia)");
+        var bloqueEditado = datos.Bloques.Single(b => b.Clave == "NP-COL");
+        var hastaOriginal = bloqueEditado.VigenteHasta;
+        bloqueEditado.VigenteHasta = new DateTime(2026, 12, 20);
+        var editada = await new CatalogoService(new MemoryCatalogoRepository(datos)).ObtenerAsync();
+        bloqueEditado.VigenteHasta = hastaOriginal;
+        check(editada.Bloques.Single(b => b.Clave == "NP-COL").NotaVigencia is null, "the note disappears when an administrator changes the block validity so it no longer matches the extension");
 
         await EstimatorUnitChecksAsync(check);
 

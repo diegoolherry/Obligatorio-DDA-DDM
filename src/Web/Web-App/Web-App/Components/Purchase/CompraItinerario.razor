@@ -31,9 +31,9 @@
             <h3 class="h6">Cotización vigente</h3>
             @foreach (var tramo in _cotizacion.CotizacionActual.Tramos.OrderBy(t => t.Orden))
             {
-                <p>Tramo @tramo.Orden: @tramo.Origen.Nombre a @tramo.Destino.Nombre · @Precio(tramo.Importe) · asiento @Politica(tramo.PoliticaAsiento)</p>
+                <p>Tramo @tramo.Orden: @tramo.Origen.Nombre a @tramo.Destino.Nombre · @Precio(tramo.Importe)@(tramo.PrecioEstimado ? " (Precio estimado)" : "") · sale @tramo.Salida.ToString("HH:mm")@(tramo.SalidaEstimada ? " (Hora estimada)" : "") · llega @tramo.Llegada.ToString("HH:mm")@(tramo.LlegadaEstimada ? " (Hora estimada)" : "") · asiento @Politica(tramo.PoliticaAsiento)</p>
             }
-            <p>Total actual: <strong>@Precio(_cotizacion.CotizacionActual.PrecioTotal)</strong></p>
+            <p>Total actual: <strong>@Precio(_cotizacion.CotizacionActual.PrecioTotal)</strong>@(_cotizacion.CotizacionActual.PrecioEstimado ? " (Precio estimado)" : "")</p>
             @if (_cotizacion.CambioPrecio)
             {
                 <p role="status">El precio cambió desde la reserva. Revisá el valor vigente antes de continuar.</p>

@@ -17,18 +17,22 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
 const isDateString = (value: unknown): value is string => nonEmpty(value) && Number.isFinite(Date.parse(value));
 const isPlace = (value: unknown): boolean => isRecord(value) && nonEmpty(value.nombre);
+// FIN-017: las marcas de estimación son opcionales (intentos anteriores no las tienen) pero, si llegan, deben ser booleanas.
+const isOptionalFlag = (value: unknown): boolean => value === undefined || typeof value === 'boolean';
+const hasEstimateFlags = (value: Record<string, unknown>): boolean =>
+  isOptionalFlag(value.precioEstimado) && isOptionalFlag(value.salidaEstimada) && isOptionalFlag(value.llegadaEstimada);
 const isLeg = (value: unknown): value is TramoItinerarioDto => isRecord(value)
   && Number.isInteger(value.orden) && Number(value.orden) > 0
   && nonEmpty(value.servicioId) && nonEmpty(value.tramoId)
   && isPlace(value.origen) && isPlace(value.destino)
   && isDateString(value.salida) && isDateString(value.llegada)
-  && typeof value.importe === 'number' && Number.isFinite(value.importe)
+  && typeof value.importe === 'number' && Number.isFinite(value.importe) && hasEstimateFlags(value)
   && (value.politicaAsiento === 'sinAsiento' || value.politicaAsiento === 'asignacionAutomatica');
 const isTransfer = (value: unknown): boolean => isRecord(value) && isPlace(value.parada)
   && Number.isInteger(value.minutos);
 const isItinerary = (value: unknown): value is ItinerarioDto => isRecord(value)
   && isDateString(value.salida) && isDateString(value.llegada)
-  && typeof value.precioTotal === 'number' && Number.isFinite(value.precioTotal)
+  && typeof value.precioTotal === 'number' && Number.isFinite(value.precioTotal) && hasEstimateFlags(value)
   && Array.isArray(value.tramos) && value.tramos.length > 0 && value.tramos.every(isLeg)
   && new Set(value.tramos.map(tramo => tramo.orden)).size === value.tramos.length
   && (value.transbordo === null || isTransfer(value.transbordo));

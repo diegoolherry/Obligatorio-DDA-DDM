@@ -175,6 +175,7 @@ sealed class Checks
 
         await CheckPendingAttemptAsync(attempt, validPago);
         CheckRazorAttributes();
+        CheckEstimateLabels();
     }
 
     private async Task CheckPendingAttemptAsync(string attempt, string validPago)
@@ -226,6 +227,34 @@ sealed class Checks
         }
         var offline = await new CompraCliente(new FakeSession(new RespuestaApiAdministracion(false, null, null, "sin red"))).ObtenerIntentoPendienteAsync();
         Equal(TipoResultadoCompra.Error, offline.Tipo, "network failure is a typed error");
+    }
+
+    // FIN-017 S5/S6/S7: los clientes web leen las marcas del contrato y las rotulan con texto, no solo con color.
+    private void CheckEstimateLabels()
+    {
+        var json = """{"salida":"2026-11-30T08:00:00","llegada":"2026-11-30T09:00:00","precioTotal":150,"precioEstimado":true,"salidaEstimada":false,"llegadaEstimada":true,"transbordo":null,"tramos":[{"orden":1,"servicioId":"SV-01","tramoId":"TR-01","importe":150,"precioEstimado":true,"salidaEstimada":false,"llegadaEstimada":true}]}""";
+        var parsed = System.Text.Json.JsonSerializer.Deserialize<ItinerarioDto>(json, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        True(parsed.PrecioEstimado && !parsed.SalidaEstimada && parsed.LlegadaEstimada && parsed.Tramos[0].PrecioEstimado && parsed.Tramos[0].LlegadaEstimada && !parsed.Tramos[0].SalidaEstimada,
+            "the web itinerary model reads precioEstimado, salidaEstimada and llegadaEstimada");
+        var tarifa = System.Text.Json.JsonSerializer.Deserialize<TarifaDto>("""{"id":"T1","tramoId":"TR-01","importe":150,"vigenteDesde":"2026-11-23T00:00:00","vigenteHasta":"2026-12-31T00:00:00","estimada":true}""",
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))!;
+        True(tarifa.Estimada, "the web tarifa model reads estimada");
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "src", "Web", "Web-App", "Web-App", "Components"))) root = root.Parent;
+        var components = Path.Combine(root!.FullName, "src", "Web", "Web-App", "Web-App", "Components");
+        string Source(params string[] parts) => File.ReadAllText(Path.Combine([components, .. parts]));
+        var search = Source("Pages", "BuscarItinerario.razor");
+        True(search.Contains("Precio estimado") && search.Contains("Hora estimada") && search.Contains("PrecioEstimado") && search.Contains("SalidaEstimada") && search.Contains("LlegadaEstimada"),
+            "itinerary search labels estimated prices and hours with text");
+        var purchase = Source("Purchase", "CompraItinerario.razor");
+        True(purchase.Contains("Precio estimado") && purchase.Contains("Hora estimada") && purchase.Contains("PrecioEstimado"),
+            "the purchase quote labels estimated prices and hours with text");
+        var schedule = Source("Pages", "Horarios.razor");
+        True(schedule.Contains("hora estimada") && schedule.Contains("Estimada") && schedule.Contains("NotaVigencia"),
+            "the schedule page labels estimated hours and shows the unverified validity note");
+        var admin = Source("Pages", "Admin", "AdministracionOperativa.razor");
+        True(admin.Contains("tarifa.Estimada") && admin.Contains("Precio estimado") && admin.Contains("deja de figurar como estimada"),
+            "the admin tarifa list flags estimated tarifas and warns that saving confirms them");
     }
 
     private void CheckRazorAttributes()
