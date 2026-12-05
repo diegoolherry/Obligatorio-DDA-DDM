@@ -29,10 +29,12 @@ Later boundaries must be checked against actual diffs; do not split layers or om
   Branch: `feature/mvp-007-01-consulta-usuarios`; base: first boundary. Forecast: at most 400 total lines.
 - [ ] U2 / MVP-007-02: assign an existing role with persistent actor/date audit; no dynamic roles/permissions.
   Route: delegated direct; mutation, atomic audit persistence and tests. Depends on U1 delivery.
-- [ ] U3 / MVP-007-03: administrative payment/validation queries with explicit historical coverage and UI states.
+- [ ] U3 / MVP-007-03: read-only administrative query of existing TEST payments with safe purchaser, amount, state and date fields.
+  Branch: `feature/mvp-007-03-consultas-operativas`; base: `4c513761eb3c6e30e1a971fdf6062ad355861cc9`. Validation results are explicitly deferred to U5.
   Route: delegated direct; API/Web query behavior and focused tests.
 - [ ] U4 / MVP-007-04: audit existing administrative abono operations and expose the audit history.
   Route: delegated direct; minimal instrumentation only, no MVP-006 rule changes. Depends on audit persistence.
+- [ ] U5 / MVP-007-05: read-only query of previously recorded validation results, using only records with persisted `idValidacion`; show known actor/date without claiming full historical coverage.
 
 ## Acceptance and verification
 Each slice includes its behavior, tests and contract documentation. Run deterministic focused tests RED → GREEN where applicable.
@@ -41,11 +43,12 @@ Run only affected builds/tests. Manual UI checks, real MySQL checks and Diego's 
 Do not run MVP-006's manual camera check. Preserve its task/document unchanged.
 
 ## Progress and next step
-U1 is implemented as a read-only API/Blazor directory; the MVP-007 parent and child remain in progress until delivery and cross-review are complete.
+U1 is implemented as a read-only API/Blazor directory. U3 adds a read-only API/Blazor query of existing TEST payments; validation results are deferred to U5 / MVP-007-05. The MVP-007 parent and children remain in progress until delivery and cross-review are complete.
 
 - Verification: writer focused checks 9/9; independent focused checks 9/9; AuthenticationSessions 78/78; Web build 0 warnings and 0 errors.
 - Scope limits: `NU1900` vulnerability-feed lookup was unavailable. The synthetic authorization-policy middleware covers 401/403/200, not real JWT/controller HTTP. Real MySQL, manual browser checks, and Diego's review remain pending. No task is marked done.
 
 Evidence: local implementation commit `ca408b3`; parent spot-check 9/9 and whitespace check passed. Complete slice: 376 added/deleted lines before this evidence update.
 Assessment: native mode on; committed slice assessed medium / under_budget (377 lines); no native review started or approval claimed.
-Next: manual browser/MySQL verification and Diego cross-review. No push, PR, merge, or receipt exists. U2 depends on U1 delivery; U3 can proceed independently.
+U3 verification: writer focused harness 4/4 PASS; independent focused check 4/4 PASS; initial RED was a compile failure from missing payment projection types, then the completed harness passed. Web build passed with 0 warnings/errors; NU1900 vulnerability-feed lookup unavailable. No actual JWT/controller HTTP, MySQL, or manual UI verification performed.
+Next: manual browser/MySQL verification and Diego cross-review. U3 local implementation commit: `5425cec`; complete slice: 390 changed lines. No push, PR, merge, or receipt exists for U3. U2 depends on U1 delivery; U3 depends only on MVP-004; U5 owns validation queries.
