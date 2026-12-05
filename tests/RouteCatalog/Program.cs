@@ -23,6 +23,7 @@ try
     await GenerationChecks.RunAsync(json, Check);
     await AdversarialChecks.RunAsync(json, Check);
     await DepartureGenerationChecks.RunAsync(json, Check);
+    await SharedDepartureChecks.RunAsync(json, Check);
     await EstimationChecks.RunAsync(json, Check);
     await ResetChecks.RunAsync(json, Check);
     await InactiveCatalogChecks.RunAsync(json, Check);
@@ -247,7 +248,10 @@ internal static class GenerationChecks
         // Expected count: Monday trips with k published times generate k(k-1)/2 services each.
         var catalogo = new CatalogoService(new MemoryCatalogoRepository(datos));
         var dia = await catalogo.SalidasDelDiaAsync(new DateOnly(2026, 11, 9));
-        var esperado = dia.Bloques.SelectMany(b => b.Salidas).Sum(s => s.Salida.Horas.Count * (s.Salida.Horas.Count - 1) / 2);
+        // FIN-017 T11: una salida absorbida (el mismo ómnibus que otra) no genera pares propios: los genera la que la porta.
+        var absorbidas = API_Berruti.Data.Catalogo.SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
+        var esperado = dia.Bloques.SelectMany(b => b.Salidas).Where(s => !absorbidas.ContainsKey(s.Salida.Id))
+            .Sum(s => s.Salida.Horas.Count * (s.Salida.Horas.Count - 1) / 2);
 
         var resultado = await service.GenerarAsync(Lunes);
         check(resultado.ServiciosCreados == esperado && repo.Servicios.Count == esperado && esperado > 0, $"generates one service per timed stop pair ({esperado})");

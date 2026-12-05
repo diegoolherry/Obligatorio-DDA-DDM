@@ -1,4 +1,5 @@
 using API_Berruti.Controllers.Catalogo;
+using API_Berruti.Data.Catalogo;
 using API_Berruti.DTOs.Catalogo;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Catalogo;
@@ -21,7 +22,10 @@ internal static class DepartureGenerationChecks
 
         var repo = new MemoryGeneracionRepository();
         var service = new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repo);
-        var esperadas = (await new CatalogoService(new MemoryCatalogoRepository(datos)).SalidasDelDiaAsync(Lunes)).Bloques.Sum(b => b.Salidas.Count);
+        // FIN-017 T11: las salidas del catálogo que son el mismo ómnibus que otra (SalidasCompartidas) no generan una Salida propia.
+        var absorbidas = SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
+        var esperadas = (await new CatalogoService(new MemoryCatalogoRepository(datos)).SalidasDelDiaAsync(Lunes)).Bloques
+            .Sum(b => b.Salidas.Count(s => !absorbidas.ContainsKey(s.Salida.Id)));
         var resultado = await service.GenerarAsync(Rango(Lunes, Lunes));
 
         // Una Salida por salida del catálogo y día.
