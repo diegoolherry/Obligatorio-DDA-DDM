@@ -110,6 +110,14 @@ namespace API_Berruti.Data.Migrations
                         .HasAnnotation("MySQL:Charset", "ascii")
                         .HasAnnotation("MySQL:Collation", "ascii_bin");
 
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("nombre")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
                     b.HasKey("Identificador");
 
                     b.HasIndex("Correo")

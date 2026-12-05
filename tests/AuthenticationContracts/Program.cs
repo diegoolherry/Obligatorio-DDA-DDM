@@ -103,6 +103,55 @@ foreach (var surface in surfaces)
             !valid && errors.Count == 1 && errors[0].ErrorMessage == item.Error,
             $"{surface.Assembly}: validation case {Array.IndexOf(cases, item) + 1}");
     }
+    // FIN-023: sign-up contract owned by each application.
+    var regRequest = assembly.GetType(surface.Namespace + ".SolicitudRegistroDto");
+    var regResponse = assembly.GetType(surface.Namespace + ".RespuestaRegistroDto");
+    Check(regRequest != null && regRequest.Assembly == assembly, $"{surface.Assembly}: owns SolicitudRegistroDto");
+    if (regRequest != null)
+    {
+        var regJson = "{\"nombre\":\"Ana Prueba\",\"correo\":\"nueva@example.invalid\",\"contrasena\":\"ficticia-1\"}";
+        var regInstance = JsonSerializer.Deserialize(regJson, regRequest, options)!;
+        Check(JsonSerializer.Serialize(regInstance, regRequest, options) == regJson, $"{surface.Assembly}: exact JSON roundtrip for SolicitudRegistroDto");
+        Check(regRequest.GetProperties().Select(p => p.Name).OrderBy(n => n).SequenceEqual(new[] { "Contrasena", "Correo", "Nombre" }),
+            $"{surface.Assembly}: sign-up request has no role field");
+        var regCases = new (string? Name, string? Email, string? Password, string[] Errors)[]
+        {
+            ("Ana", "nueva@example.invalid", "12345678", Array.Empty<string>()),
+            (null, "nueva@example.invalid", "12345678", new[] { "El nombre es obligatorio." }),
+            ("   ", "nueva@example.invalid", "12345678", new[] { "El nombre es obligatorio." }),
+            (new string('n', 101), "nueva@example.invalid", "12345678", new[] { "El nombre admite hasta 100 caracteres." }),
+            (new string('n', 100), "nueva@example.invalid", "12345678", Array.Empty<string>()),
+            ("Ana", null, "12345678", new[] { "El correo es obligatorio." }),
+            ("Ana", "no-es-correo", "12345678", new[] { "El correo no es válido." }),
+            ("Ana", new string('a', 250) + "@x.co", "12345678", new[] { "El correo admite hasta 254 caracteres." }),
+            ("Ana", "nueva@example.invalid", null, new[] { "La contraseña es obligatoria." }),
+            ("Ana", "nueva@example.invalid", "1234567", new[] { "La contraseña debe tener entre 8 y 255 caracteres." }),
+            ("Ana", "nueva@example.invalid", new string('p', 255), Array.Empty<string>()),
+            ("Ana", "nueva@example.invalid", new string('p', 256), new[] { "La contraseña debe tener entre 8 y 255 caracteres." })
+        };
+        for (int i = 0; i < regCases.Length; i++)
+        {
+            var c = regCases[i];
+            var inst = Activator.CreateInstance(regRequest)!;
+            regRequest.GetProperty("Nombre")!.SetValue(inst, c.Name);
+            regRequest.GetProperty("Correo")!.SetValue(inst, c.Email);
+            regRequest.GetProperty("Contrasena")!.SetValue(inst, c.Password);
+            var errs = new List<ValidationResult>();
+            var ok = Validator.TryValidateObject(inst, new ValidationContext(inst), errs, true);
+            Check(ok == (c.Errors.Length == 0) && errs.Select(e => e.ErrorMessage!).OrderBy(e => e).SequenceEqual(c.Errors.OrderBy(e => e)),
+                $"{surface.Assembly}: sign-up validation case {i + 1}");
+        }
+    }
+    if (surface.Assembly == "Web-App")
+    {
+        Check(regResponse != null && regResponse.Assembly == assembly, "Web-App: owns RespuestaRegistroDto");
+        if (regResponse != null)
+        {
+            var responseJson = "{\"correo\":\"nueva@example.invalid\",\"rol\":\"pasajero\"}";
+            var parsed = JsonSerializer.Deserialize(responseJson, regResponse, options)!;
+            Check(JsonSerializer.Serialize(parsed, regResponse, options) == responseJson, "Web-App: exact JSON roundtrip for RespuestaRegistroDto");
+        }
+    }
     var blank = Activator.CreateInstance(request)!;
     var blankErrors = new List<ValidationResult>();
     Check(!Validator.TryValidateObject(blank, new ValidationContext(blank), blankErrors, true) &&

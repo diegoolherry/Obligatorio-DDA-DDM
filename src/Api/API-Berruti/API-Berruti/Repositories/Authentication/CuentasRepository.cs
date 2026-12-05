@@ -42,8 +42,12 @@ public class CuentasRepository : ICuentasRepository
         }
     }
 
-    public async Task<Usuario> CrearUsuarioAsync(string correo, string contrasena, string rolId)
+    public Task<Rol?> BuscarRolAsync(RolIngreso nombre) =>
+        _contexto.Roles.AsNoTracking().SingleOrDefaultAsync(r => r.Nombre == nombre.ToString());
+
+    public async Task<Usuario> CrearUsuarioAsync(string nombre, string correo, string contrasena, string rolId)
     {
+        if (nombre == null || nombre.Length > 100) throw new ArgumentException("El nombre admite hasta 100 caracteres.", nameof(nombre));
         if (string.IsNullOrWhiteSpace(correo) || correo.Length > 254 || !new EmailAddressAttribute().IsValid(correo))
             throw new ArgumentException("El correo no es válido.", nameof(correo));
         if (string.IsNullOrWhiteSpace(contrasena) || contrasena.Length > 255)
@@ -52,7 +56,7 @@ public class CuentasRepository : ICuentasRepository
         if (_contexto.ChangeTracker.HasChanges())
             throw new InvalidOperationException("El contexto debe estar libre de cambios pendientes.");
         await using var transaccion = await _contexto.Database.BeginTransactionAsync();
-        var usuario = new Usuario { Correo = correo,
+        var usuario = new Usuario { Nombre = nombre, Correo = correo,
             IdentificadorPublico = API_Berruti.Security.Authentication.PoliticaSesion.NuevoToken() };
         // Único punto de escritura de la contraseña: se recibe en texto plano y solo se guarda el hash con sal.
         usuario.Contrasena = _hasher.HashPassword(usuario, contrasena);

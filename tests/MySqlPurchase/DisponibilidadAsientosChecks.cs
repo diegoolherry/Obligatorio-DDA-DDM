@@ -283,8 +283,8 @@ sealed class DisponibilidadFixture
 
         var cuentas = new CuentasRepository(contexto, new ContadoresRepository(contexto, new Correlativo()), new PasswordHasher<Usuario>());
         var rol = await contexto.Roles.FirstOrDefaultAsync(r => r.Nombre == nameof(RolIngreso.Pasajero)) ?? await cuentas.CrearRolAsync(RolIngreso.Pasajero);
-        var a = await cuentas.CrearUsuarioAsync($"pasajero.disp.a.{sufijo}@example.test", contrasena, rol.Identificador);
-        var b = await cuentas.CrearUsuarioAsync($"pasajero.disp.b.{sufijo}@example.test", contrasena, rol.Identificador);
+        var a = await cuentas.CrearUsuarioAsync("Prueba", $"pasajero.disp.a.{sufijo}@example.test", contrasena, rol.Identificador);
+        var b = await cuentas.CrearUsuarioAsync("Prueba", $"pasajero.disp.b.{sufijo}@example.test", contrasena, rol.Identificador);
         return new DisponibilidadFixture
         {
             Conexion = conexion, PasajeroA = a.IdentificadorPublico, PasajeroB = b.IdentificadorPublico, PasajeroAId = a.Identificador,

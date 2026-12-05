@@ -6,6 +6,7 @@ import type { BannerKind } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { StatusBadge } from '../ui/StatusBadge';
 import { TextField } from '../ui/TextField';
+import { PassengerRegistration } from './PassengerRegistration';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { AuthenticationOutcome, AuthenticationResult } from '../../contracts/session';
 
@@ -28,6 +29,7 @@ function kindFor(outcome: AuthenticationOutcome): BannerKind {
   }
 }
 
+const registeredMessage = 'Cuenta creada. Ingresá con tu correo y contraseña.';
 const rejectedTitle = 'No pudimos iniciar tu sesión';
 const rejectedMessage = 'Correo o contraseña incorrectos. Revisalos e intentá de nuevo.';
 const passwordError = 'Escribí tu contraseña de nuevo.';
@@ -46,6 +48,7 @@ export function PassengerLogin({ service, onSessionChanged }: {
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState('');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
+  const [registering, setRegistering] = useState(false);
   const mounted = useRef(false);
   const submitting = useRef(false);
   const focusPassword = useRef(false);
@@ -138,17 +141,30 @@ export function PassengerLogin({ service, onSessionChanged }: {
     return <Banner kind={kind}>{message}</Banner>;
   }
 
+  function finishRegistration(registeredCorreo: string) {
+    // Registration never opens a session: go back to the login with the email prefilled.
+    setCorreo(registeredCorreo);
+    setContrasena('');
+    setRegistering(false);
+    setFeedback({ source: 'login', outcome: 'success', kind: 'success', message: registeredMessage });
+  }
+
   const signedIn = session.authenticated || session.logoutPending;
   const rejected = feedback !== null && feedback.source === 'login' && feedback.outcome === 'rejected';
 
   return (
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerClassName="flex-grow gap-4 p-6" keyboardShouldPersistTaps="handled">
-        <View className="gap-1">
+        {!(registering && !signedIn) && <View className="gap-1">
           <Text className="text-3xl font-bold text-ink-900" accessibilityRole="header">{signedIn ? 'Tu sesión' : 'Ingresá a tu cuenta'}</Text>
           {!signedIn && <Text className="text-base text-ink-500">Usá el correo con el que te registraste.</Text>}
-        </View>
-        {!signedIn ? (
+        </View>}
+        {!signedIn && registering ? (
+          <PassengerRegistration
+            service={service} initialCorreo={correo}
+            onRegistered={finishRegistration} onCancel={() => setRegistering(false)}
+          />
+        ) : !signedIn ? (
           <View className="gap-2">
             {renderFeedback()}
             <TextField
@@ -167,6 +183,8 @@ export function PassengerLogin({ service, onSessionChanged }: {
               returnKeyType="go" onSubmitEditing={login}
             />
             <Button label={busy ? 'Ingresando…' : 'Ingresar'} loading={busy} onPress={login} />
+            <Text className="mt-2 text-base text-ink-500">¿No tenés cuenta?</Text>
+            <Button label="Crear cuenta" variant="secondary" disabled={busy} onPress={() => { setFeedback(null); setRegistering(true); }} />
           </View>
         ) : (
           <View className="gap-4">

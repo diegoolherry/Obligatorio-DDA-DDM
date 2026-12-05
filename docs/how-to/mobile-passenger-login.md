@@ -6,6 +6,10 @@ Anónimo → enviar correo/contraseña ficticios → ocupado → sesión confirm
 
 Sesión → cerrar sesión → ocupado → anónimo tras la salida confirmada (`204`), o cierre no confirmado y reintento seguro. Mientras el cierre esté pendiente no se permiten operaciones protegidas. Con JWT sin estado (FIN-005) la salida no revoca el token en el servidor: sigue válido hasta su vencimiento (7 días, riesgo aceptado, ver [contratos](../reference/auth-contracts.md#decisiones-de-fin-005-jwt-y-hash-de-contraseñas)). El cliente valida solo la forma del JWT, lo guarda únicamente en memoria y nunca lo decodifica. Una respuesta tardía no restaura una sesión descartada.
 
+## Crear cuenta (FIN-023)
+
+La pestaña «Ingreso» ofrece «¿No tenés cuenta? Crear cuenta» (sin pestaña nueva). El formulario pide nombre, correo y contraseña (8 a 255 caracteres), valida en el cliente con los mismos mensajes de la API y llama a `AuthenticationService.register()` → `POST /api/autenticacion/registro` (anónimo, sin Bearer). `201` no trae token ni abre sesión: la app vuelve al ingreso con el correo cargado y el aviso «Cuenta creada. Ingresá con tu correo y contraseña.». `409` se muestra en el campo correo; red/servidor permiten reintentar. La contraseña se borra tras cada envío y el correo no viaja en ninguna URL.
+
 ## Configuración y límites
 
 `src/context/AppServicesContext.tsx` consume `process.env.EXPO_PUBLIC_API_URL` y la pasa al servicio por instancia; el layout raíz de Expo Router (`src/app/_layout.tsx`) comparte esos servicios con todas las pestañas. Es una URL pública HTTPS de la raíz de API, no un secreto; no incluir usuario/contraseña, query ni fragmento. Configuración ausente o inválida muestra un error local accionable sin enviar solicitudes. No se escriben `.env`, configuración Expo ni almacenamiento persistente. No se normalizan credenciales ni se inventa política de contraseña.

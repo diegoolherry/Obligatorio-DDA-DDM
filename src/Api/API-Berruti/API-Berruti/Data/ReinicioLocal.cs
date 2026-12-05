@@ -25,11 +25,11 @@ public static class ReinicioLocal
     // de una vez y guarda miles de asientos por lote: solo sus propios DbContext usan este límite mayor; la aplicación no cambia.
     private const int TiempoComandoSegundos = 120;
 
-    private static readonly (string Correo, RolIngreso Rol)[] CuentasDemo =
+    private static readonly (string Nombre, string Correo, RolIngreso Rol)[] CuentasDemo =
     {
-        ("pasajero.demo@example.test", RolIngreso.Pasajero),
-        ("cobrador.demo@example.test", RolIngreso.Cobrador),
-        ("admin.demo@example.test", RolIngreso.Administrador),
+        ("Pasajero Demo", "pasajero.demo@example.test", RolIngreso.Pasajero),
+        ("Cobrador Demo", "cobrador.demo@example.test", RolIngreso.Cobrador),
+        ("Administrador Demo", "admin.demo@example.test", RolIngreso.Administrador),
     };
 
     public static async Task<int> EjecutarAsync(IServiceProvider servicios, IConfiguration configuracion, IHostEnvironment entorno)
@@ -73,10 +73,10 @@ public static class ReinicioLocal
         var cuentas = alcance.ServiceProvider.GetRequiredService<ICuentasRepository>();
         var cobradores = new List<string>();
         string? pasajeroDemoId = null;
-        foreach (var (correo, rolIngreso) in CuentasDemo)
+        foreach (var (nombre, correo, rolIngreso) in CuentasDemo)
         {
             var rol = await cuentas.CrearRolAsync(rolIngreso);
-            var usuario = await cuentas.CrearUsuarioAsync(correo, contrasena!, rol.Identificador);
+            var usuario = await cuentas.CrearUsuarioAsync(nombre, correo, contrasena!, rol.Identificador);
             if (rolIngreso == RolIngreso.Cobrador) cobradores.Add(usuario.Identificador);
             if (rolIngreso == RolIngreso.Pasajero) pasajeroDemoId = usuario.Identificador;
             Console.WriteLine($"Reinicio local: cuenta {correo} ({rolIngreso}).");

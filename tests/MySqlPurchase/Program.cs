@@ -268,7 +268,7 @@ static async Task PrepararFixtureAsync()
     var contadores = new ContadoresRepository(contexto, new Correlativo());
     var cuentas = new CuentasRepository(contexto, contadores, new PasswordHasher<Usuario>());
     var rol = await cuentas.CrearRolAsync(RolIngreso.Pasajero);
-    var pasajero = await cuentas.CrearUsuarioAsync("pasajero.purchase@example.test", password, rol.Identificador);
+    var pasajero = await cuentas.CrearUsuarioAsync("Prueba", "pasajero.purchase@example.test", password, rol.Identificador);
     var escenario = EscenarioOperativoDemo.Construir(DateTime.Today.AddDays(1));
     contexto.Paradas.AddRange(escenario.Paradas);
     contexto.Tramos.AddRange(escenario.Tramos);

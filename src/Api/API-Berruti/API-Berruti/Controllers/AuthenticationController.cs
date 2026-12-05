@@ -28,6 +28,17 @@ public class AuthenticationController : ControllerBase
             Mensaje = "No se pudo ingresar con las credenciales proporcionadas." });
     }
 
+    // FIN-023: alta pública de pasajero. No abre sesión: el cliente vuelve al ingreso.
+    [AllowAnonymous]
+    [HttpPost("registro")]
+    public async Task<ActionResult<RespuestaRegistroDto>> Registrar(SolicitudRegistroDto solicitud)
+    {
+        var respuesta = await _autenticacion.RegistrarAsync(solicitud);
+        if (respuesta != null) return StatusCode(StatusCodes.Status201Created, respuesta);
+        return Conflict(new RespuestaErrorIngresoDto { Codigo = "correoRegistrado",
+            Mensaje = "Ya existe una cuenta con ese correo." });
+    }
+
     // JWT sin estado: el servidor no guarda ni revoca nada. El cliente descarta el token, que sigue
     // siendo válido hasta su vencimiento (`exp`) si alguien lo conserva.
     [Authorize]
