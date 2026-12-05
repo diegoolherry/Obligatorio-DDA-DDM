@@ -8,12 +8,16 @@
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Models\Operational\*.cs" Link="Production\Models\Operational\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Services\Operational\*.cs" Link="Production\Services\Operational\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\I*.cs" Link="Production\Repositories\Operational\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\CreacionIntento.cs" Link="Production\Repositories\Operational\CreacionIntento.cs" />
+    <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\SolicitudReserva.cs" Link="Production\Repositories\Operational\SolicitudReserva.cs" />
     <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\IntentosCompraRepository.cs" />
     <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\IntentosPendientesRepository.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\CreacionIntento.cs" Link="Production\Repositories\Operational\CreacionIntento.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\SolicitudReserva.cs" Link="Production\Repositories\Operational\SolicitudReserva.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Services\Location\ParametrosUbicacion.cs" Link="Production\Services\Location\ParametrosUbicacion.cs" />
+    <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Services\Operational\AbonosService.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Data\EscenarioOperativoDemo.cs" Link="Production\Data\EscenarioOperativoDemo.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Services\Vehiculos\*.cs" Link="Production\Services\Vehiculos\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Services\Location\ParametrosUbicacion.cs" Link="Production\Services\Location\ParametrosUbicacion.cs" />
   </ItemGroup>
 </Project>

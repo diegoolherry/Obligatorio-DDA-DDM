@@ -34,42 +34,49 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
         if (membresia?.RolId == rol.Identificador)
             return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, false);
 
-        await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
-        // Regla: el sistema no puede quedar sin administradores. Se comprueba dentro de la transacción y antes de escribir;
-        // al lanzar, la transacción se descarta (rollback) sin tocar usuario_rol ni auditoría.
-        // La carrera entre dos cambios simultáneos queda pendiente (PR #164).
-        if (membresia is not null && rol.Nombre != nameof(RolIngreso.Administrador))
+        try
         {
-            var rolAdministradorId = await db.Roles.AsNoTracking()
-                .Where(r => r.Nombre == nameof(RolIngreso.Administrador))
-                .Select(r => r.Identificador)
-                .SingleOrDefaultAsync(cancellationToken);
-            if (membresia.RolId == rolAdministradorId)
+            await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
+            // Regla: el sistema no puede quedar sin administradores. Se comprueba dentro de la transacción y antes de escribir;
+            // al lanzar, la transacción se descarta (rollback) sin tocar usuario_rol ni auditoría.
+            if (membresia is not null && rol.Nombre != nameof(RolIngreso.Administrador))
             {
-                var otros = await db.UsuariosRoles.AsNoTracking()
-                    .CountAsync(m => m.RolId == rolAdministradorId && m.UsuarioId != objetivo.Identificador, cancellationToken);
-                if (otros == 0) throw new UltimoAdministradorException();
+                var rolAdministradorId = await db.Roles.AsNoTracking()
+                    .Where(r => r.Nombre == nameof(RolIngreso.Administrador))
+                    .Select(r => r.Identificador)
+                    .SingleOrDefaultAsync(cancellationToken);
+                if (membresia.RolId == rolAdministradorId)
+                {
+                    var otros = await db.UsuariosRoles.AsNoTracking()
+                        .CountAsync(m => m.RolId == rolAdministradorId && m.UsuarioId != objetivo.Identificador, cancellationToken);
+                    if (otros == 0) throw new UltimoAdministradorException();
+                }
             }
-        }
 
-        if (membresia is not null)
-        {
-            db.UsuariosRoles.Remove(membresia);
+            if (membresia is not null)
+            {
+                db.UsuariosRoles.Remove(membresia);
+                await db.SaveChangesAsync(cancellationToken);
+            }
+
+            db.UsuariosRoles.Add(new UsuarioRol { UsuarioId = objetivo.Identificador, RolId = rol.Identificador });
+            db.AuditoriasAdministrativas.Add(new AuditoriaAdministrativa
+            {
+                ActorUsuarioId = actorId,
+                FechaUtc = DateTime.SpecifyKind(ahoraUtc, DateTimeKind.Utc),
+                Accion = "asignar_rol",
+                Recurso = "usuario",
+                IdentificadorPublicoObjetivo = objetivo.IdentificadorPublico,
+                DetalleSeguro = rol.Nombre
+            });
             await db.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+            return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, true);
         }
-
-        db.UsuariosRoles.Add(new UsuarioRol { UsuarioId = objetivo.Identificador, RolId = rol.Identificador });
-        db.AuditoriasAdministrativas.Add(new AuditoriaAdministrativa
+        catch (DbUpdateException error) when (AsignacionRolConcurrenteException.EsConflictoEsperado(error))
         {
-            ActorUsuarioId = actorId,
-            FechaUtc = DateTime.SpecifyKind(ahoraUtc, DateTimeKind.Utc),
-            Accion = "asignar_rol",
-            Recurso = "usuario",
-            IdentificadorPublicoObjetivo = objetivo.IdentificadorPublico,
-            DetalleSeguro = rol.Nombre
-        });
-        await db.SaveChangesAsync(cancellationToken);
-        await transaccion.CommitAsync(cancellationToken);
-        return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, true);
+            db.ChangeTracker.Clear();
+            throw new AsignacionRolConcurrenteException(error);
+        }
     }
 }
