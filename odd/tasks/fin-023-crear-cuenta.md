@@ -1,0 +1,35 @@
+# FIN-023 — Crear cuenta de pasajero en Web y Mobile
+
+Rama `feature/fin-023-crear-cuenta`, worktree `.worktrees/fin023`. Backlog: `docs/tasks.json` FIN-023 (Diego, revisa Enzo).
+Riesgo: item 1 (migración de `usuario`) e item 2 (autenticación) → verificación independiente obligatoria.
+
+## Specs
+
+- **S1** (criterio 1): «Desde Web y Mobile, una persona crea una cuenta con nombre, correo y contraseña, y después puede iniciar sesión como pasajero.»
+- **S2** (criterio 2): «La API valida los datos con DTO propios, rechaza un correo ya registrado con un error claro sin crear otra cuenta, guarda la contraseña solo como hash con IPasswordHasher y asigna siempre el rol pasajero, ignorando cualquier rol enviado por el cliente.»
+- **S3** (criterio 3): «Pruebas automatizadas cubren el correo duplicado, la contraseña guardada como hash y que el cliente no puede elegir el rol.»
+- **S4** (criterio 4): «Los formularios muestran validación visible, carga y error; el recorrido manual del camino feliz en Web y Mobile queda descrito en el PR.»
+- **S5** (decisión L2): el nombre se guarda en una columna `nombre` de `usuario` (migración EF + script SQL en `scripts/database/`; filas existentes quedan con `''`; el seed da nombre a las cuentas demo).
+- **S6** (decisión L2): después de crear la cuenta, el cliente vuelve al ingreso con el correo cargado; el alta no emite token ni abre sesión.
+- **S7** (decisión L2): contraseña mínimo 8 caracteres, máximo 255.
+- **S8** (contrato API derivado de S1–S7):
+  - `POST /api/autenticacion/registro`, anónimo, body `{ "nombre", "correo", "contrasena" }` (cualquier otro campo, p. ej. `rol`, se ignora).
+  - Validación DTO (`SolicitudRegistroDto`): nombre obligatorio, 1–100 caracteres; correo obligatorio, válido, ≤ 254; contraseña obligatoria, 8–255. 400 con los mensajes en español del DTO.
+  - Éxito: `201` con `{ "correo": "<correo>", "rol": "pasajero" }`; sin token.
+  - Correo ya registrado (comparación exacta, igual que el ingreso; índice único `uq_usuario_correo` también cubre la carrera): `409` con `{ "codigo": "correoRegistrado", "mensaje": "Ya existe una cuenta con ese correo." }` y sin crear usuario ni membresía.
+  - Rol: siempre `Pasajero` buscado en la tabla `rol`; nunca se lee de la solicitud.
+
+## Tasks
+
+| ID | Specs | Ruta | Estado | Commit |
+|---|---|---|---|---|
+| T1 | S2, S3, S5, S7, S8 | API inline (parent) | pending | |
+| T2 | S1, S4, S6, S7, S8 | Web Blazor (worker) | pending | |
+| T3 | S1, S4, S6, S7, S8 | Mobile Expo (worker) | pending | |
+| T4 | S1–S8 | Verificación independiente + docs/PR | pending | |
+
+## Log
+
+- **L1** (pedido original, 2026-12-05): «cambiate a main, decidimos q tarea hacer y creamos en .worktree y su rama.» → eligió FIN-023; luego «dale nomas». Descripción de la tarea en el backlog: «agrega una tarea q sea añadir la parte de crear cuenta».
+- **L2** (decisiones de Diego, 2026-12-05): nombre en «Columna `nombre` en `usuario`»; tras crear «Vuelve al login con el correo cargado»; contraseña «Mínimo 8 caracteres, máximo 255»; responsable «Diego (revisa Enzo)».
+- **L3** (exploración): Web `Login.razor` en `/ingreso` con `SesionCliente` (cliente `Autenticacion`); Mobile pestañas expo-router, el alta va como modo dentro de la pestaña `ingreso` para no tocar `visibleTabs`; pruebas son harness de consola (`tests/AuthenticationSessions`, `tests/WebAuthentication`) y `node --test` (`tests/MobileAuthentication`).

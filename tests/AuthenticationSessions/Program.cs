@@ -117,7 +117,7 @@ Prueba("S3 sin estado: no quedan tipos de sesión de servidor ni handler opaco",
     return new[] { "API_Berruti.Models.Authentication.Sesion", "API_Berruti.Repositories.Authentication.ISesionesRepository",
         "API_Berruti.Repositories.Authentication.SesionesRepository", "API_Berruti.Security.Authentication.SesionBearerHandler" }
         .All(nombre => assembly.GetType(nombre) == null) &&
-        typeof(IAutenticacionService).GetMethods().Select(m => m.Name).SequenceEqual(new[] { "IngresarAsync" });
+        typeof(IAutenticacionService).GetMethods().Select(m => m.Name).SequenceEqual(new[] { "IngresarAsync", "RegistrarAsync" });
 });
 Prueba("SA identifier uses the shared unpadded counter range and rejects exhaustion", () =>
 {
@@ -658,6 +658,104 @@ Prueba("FIN-012 al abrir una conexión (sync y async) se fija la espera de bloqu
             "Server=localhost;Database=berrutiauthtests;User ID=berruti_test;Password=ficticia", "AuthenticationTests")
             .DefaultCommandTimeout > 3;
 });
+// FIN-023: alta de cuenta de pasajero. Controlador y servicio reales con un doble de cuentas en memoria.
+var opcionesJson = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+opcionesJson.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter(JsonNamingPolicy.CamelCase, false));
+(CuentasRegistro Cuentas, API_Berruti.Controllers.AuthenticationController Controlador) Alta(CuentasRegistro? doble = null)
+{
+    var repositorio = doble ?? new CuentasRegistro();
+    return (repositorio, new API_Berruti.Controllers.AuthenticationController(
+        new AutenticacionService(repositorio, hasher, new EmisorJwt(configuracion), reloj)));
+}
+SolicitudRegistroDto Registro(string json) => JsonSerializer.Deserialize<SolicitudRegistroDto>(json, opcionesJson)!;
+const string AltaValida = "{\"nombre\":\"  Ana Pérez  \",\"correo\":\"nueva@example.invalid\",\"contrasena\":\"clave-segura\"}";
+const string CuerpoCorreoRegistrado = "{\"codigo\":\"correoRegistrado\",\"mensaje\":\"Ya existe una cuenta con ese correo.\"}";
+(int? Estado, string Cuerpo) Ejecutar(API_Berruti.Controllers.AuthenticationController controlador, SolicitudRegistroDto solicitud)
+{
+    var resultado = controlador.Registrar(solicitud).GetAwaiter().GetResult();
+    var objeto = (ObjectResult)resultado.Result!;
+    return (objeto.StatusCode, JsonSerializer.Serialize(objeto.Value, objeto.Value!.GetType(), opcionesJson));
+}
+Prueba("FIN-023 registro: 201 {correo, rol: pasajero}, sin token, con nombre recortado y rol Pasajero", () =>
+{
+    var (repositorio, controlador) = Alta();
+    var respuesta = Ejecutar(controlador, Registro(AltaValida));
+    var creada = repositorio.Creadas.Single();
+    return respuesta == (201, "{\"correo\":\"nueva@example.invalid\",\"rol\":\"pasajero\"}") &&
+        creada == ("Ana Pérez", "nueva@example.invalid", "clave-segura", "RO-1");
+});
+Prueba("FIN-023 registro: correo ya registrado devuelve 409 claro y no crea otra cuenta", () =>
+{
+    var (repositorio, controlador) = Alta();
+    repositorio.Existentes.Add("nueva@example.invalid");
+    return Ejecutar(controlador, Registro(AltaValida)) == (409, CuerpoCorreoRegistrado) &&
+        repositorio.Creadas.Count == 0 && repositorio.Intentos == 0;
+});
+Prueba("FIN-023 registro: si otra alta gana la carrera (índice único), responde 409 sin una segunda cuenta", () =>
+{
+    var (repositorio, controlador) = Alta(new CuentasRegistro { PerderCarrera = true });
+    return Ejecutar(controlador, Registro(AltaValida)) == (409, CuerpoCorreoRegistrado) &&
+        repositorio.Creadas.Count == 0 && repositorio.Intentos == 1;
+});
+Prueba("FIN-023 registro: un fallo de base que no es el correo duplicado no se disfraza de 409", () =>
+{
+    var (_, controlador) = Alta(new CuentasRegistro { FallarSinDuplicado = true });
+    try { Ejecutar(controlador, Registro(AltaValida)); return false; }
+    catch (Microsoft.EntityFrameworkCore.DbUpdateException) { return true; }
+});
+foreach (var rolPedido in new[] { "administrador", "cobrador", "Administrador" })
+Prueba($"FIN-023 registro: el cliente no elige el rol (envía rol {rolPedido}) y se asigna Pasajero", () =>
+{
+    var (repositorio, controlador) = Alta();
+    var solicitud = Registro(AltaValida.TrimEnd('}') + $",\"rol\":\"{rolPedido}\",\"roles\":[\"{rolPedido}\"],\"rolId\":\"RO-3\"}}");
+    return Ejecutar(controlador, solicitud).Cuerpo.Contains("\"rol\":\"pasajero\"") &&
+        repositorio.Creadas.Single().RolId == "RO-1" &&
+        typeof(SolicitudRegistroDto).GetProperties().Select(p => p.Name).Order()
+            .SequenceEqual(new[] { "Contrasena", "Correo", "Nombre" });
+});
+Prueba("FIN-023 registro: la respuesta nunca incluye la contraseña, hash, identificadores internos ni token", () =>
+{
+    var (repositorio, controlador) = Alta();
+    var cuerpo = Ejecutar(controlador, Registro(AltaValida)).Cuerpo;
+    return !cuerpo.Contains("clave-segura") && !cuerpo.Contains("US-") && !cuerpo.Contains("token") &&
+        !cuerpo.Contains(repositorio.UltimoHash ?? "sin-hash");
+});
+Prueba("FIN-023 registro: sin rol Pasajero en la base falla cerrado sin crear cuentas", () =>
+{
+    var (repositorio, controlador) = Alta(new CuentasRegistro { SinRolPasajero = true });
+    try { Ejecutar(controlador, Registro(AltaValida)); return false; }
+    catch (InvalidOperationException) { return repositorio.Intentos == 0; }
+});
+Prueba("FIN-023 registro: ruta POST registro anónima y con el contrato 201/409", () =>
+{
+    var metodo = typeof(API_Berruti.Controllers.AuthenticationController).GetMethod("Registrar")!;
+    return metodo.GetCustomAttributes(typeof(AllowAnonymousAttribute), true).Length == 1 &&
+        metodo.GetCustomAttributes(typeof(HttpPostAttribute), true).Cast<HttpPostAttribute>().Single().Template == "registro";
+});
+string[] ErroresRegistro(string nombre, string correo, string contrasena)
+{
+    var resultados = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+    var solicitud = new SolicitudRegistroDto { Nombre = nombre, Correo = correo, Contrasena = contrasena };
+    System.ComponentModel.DataAnnotations.Validator.TryValidateObject(solicitud,
+        new System.ComponentModel.DataAnnotations.ValidationContext(solicitud), resultados, true);
+    return resultados.Select(r => r.ErrorMessage!).ToArray();
+}
+foreach (var (caso, nombreCaso, correoCaso, claveCaso, esperado) in new[]
+{
+    ("válido con contraseña de 8", "Ana", "a@example.invalid", "12345678", ""),
+    ("válido con contraseña de 255 y nombre de 100", new string('n', 100), "a@example.invalid", new string('c', 255), ""),
+    ("nombre vacío", "", "a@example.invalid", "12345678", "El nombre es obligatorio."),
+    ("nombre solo espacios", "   ", "a@example.invalid", "12345678", "El nombre es obligatorio."),
+    ("nombre de 101", new string('n', 101), "a@example.invalid", "12345678", "El nombre admite hasta 100 caracteres."),
+    ("correo vacío", "Ana", "", "12345678", "El correo es obligatorio."),
+    ("correo inválido", "Ana", "no-es-correo", "12345678", "El correo no es válido."),
+    ("correo de 255", "Ana", new string('c', 243) + "@example.com", "12345678", "El correo admite hasta 254 caracteres."),
+    ("contraseña vacía", "Ana", "a@example.invalid", "", "La contraseña es obligatoria."),
+    ("contraseña de 7", "Ana", "a@example.invalid", "1234567", "La contraseña debe tener entre 8 y 255 caracteres."),
+    ("contraseña de 256", "Ana", "a@example.invalid", new string('c', 256), "La contraseña debe tener entre 8 y 255 caracteres."),
+})
+Prueba($"FIN-023 validación DTO: {caso}", () =>
+    ErroresRegistro(nombreCaso, correoCaso, claveCaso).SequenceEqual(esperado == "" ? Array.Empty<string>() : new[] { esperado }));
 Console.WriteLine($"{pruebas - fallos}/{pruebas} comprobaciones unitarias PASS. No demuestra HTTP público ni MySQL.");
 return fallos == 0 ? 0 : 1;
 
@@ -683,7 +781,40 @@ class CuentasFicticias : ICuentasRepository
     public Task<Usuario?> BuscarPorIdAsync(string id) => Task.FromResult<Usuario?>(id == Usuario.Identificador ? Usuario : null);
     public Task<string[]> ConsultarRolesAsync(string id) => Task.FromResult(Roles);
     public Task<Rol> CrearRolAsync(RolIngreso nombre) => throw new NotSupportedException();
-    public Task<Usuario> CrearUsuarioAsync(string correo, string contrasena, string rolId) => throw new NotSupportedException();
+    public Task<Rol?> BuscarRolAsync(RolIngreso nombre) => throw new NotSupportedException();
+    public Task<Usuario> CrearUsuarioAsync(string nombre, string correo, string contrasena, string rolId) => throw new NotSupportedException();
+}
+
+// Doble del repositorio para el alta: registra lo pedido sin hashear (el hash lo hace el repositorio real; ver MySqlPersistence).
+class CuentasRegistro : ICuentasRepository
+{
+    public List<string> Existentes { get; } = new();
+    public List<(string Nombre, string Correo, string Contrasena, string RolId)> Creadas { get; } = new();
+    public int Intentos { get; private set; }
+    public bool PerderCarrera { get; init; }
+    public bool FallarSinDuplicado { get; init; }
+    public bool SinRolPasajero { get; init; }
+    public string? UltimoHash { get; private set; }
+    private static readonly Dictionary<RolIngreso, string> Ids = new()
+        { [RolIngreso.Pasajero] = "RO-1", [RolIngreso.Cobrador] = "RO-2", [RolIngreso.Administrador] = "RO-3" };
+    public Task<Usuario?> BuscarPorCorreoAsync(string correo) =>
+        Task.FromResult<Usuario?>(Existentes.Contains(correo) ? new Usuario { Correo = correo } : null);
+    public Task<Usuario?> BuscarPorIdAsync(string id) => throw new NotSupportedException();
+    public Task<string[]> ConsultarRolesAsync(string id) => throw new NotSupportedException();
+    public Task<Rol> CrearRolAsync(RolIngreso nombre) => throw new NotSupportedException();
+    public Task<Rol?> BuscarRolAsync(RolIngreso nombre) => Task.FromResult<Rol?>(
+        SinRolPasajero && nombre == RolIngreso.Pasajero ? null : new Rol { Identificador = Ids[nombre], Nombre = nombre.ToString() });
+    public Task<Usuario> CrearUsuarioAsync(string nombre, string correo, string contrasena, string rolId)
+    {
+        Intentos++;
+        if (PerderCarrera) { Existentes.Add(correo); throw new Microsoft.EntityFrameworkCore.DbUpdateException("duplicado"); }
+        if (FallarSinDuplicado) throw new Microsoft.EntityFrameworkCore.DbUpdateException("otro fallo");
+        Creadas.Add((nombre, correo, contrasena, rolId));
+        var usuario = new Usuario { Identificador = "US-9", Nombre = nombre, Correo = correo };
+        UltimoHash = usuario.Contrasena = new PasswordHasher<Usuario>().HashPassword(usuario, contrasena);
+        Existentes.Add(correo);
+        return Task.FromResult(usuario);
+    }
 }
 
 class HasherFijo(PasswordVerificationResult resultado) : IPasswordHasher<Usuario>
@@ -696,6 +827,7 @@ class ServicioEspia : IAutenticacionService
 {
     public int Llamadas { get; private set; }
     public Task<RespuestaIngresoDto?> IngresarAsync(SolicitudIngresoDto solicitud) { Llamadas++; return Task.FromResult<RespuestaIngresoDto?>(null); }
+    public Task<RespuestaRegistroDto?> RegistrarAsync(SolicitudRegistroDto solicitud) { Llamadas++; return Task.FromResult<RespuestaRegistroDto?>(null); }
 }
 
 class RelojMutable(DateTime ahora) : TimeProvider

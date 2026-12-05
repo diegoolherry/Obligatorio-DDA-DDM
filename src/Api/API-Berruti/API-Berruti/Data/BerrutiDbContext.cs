@@ -58,6 +58,7 @@ public class BerrutiDbContext : DbContext
         usuario.Property(u => u.Identificador).HasColumnName("usuario_id").HasMaxLength(8).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
         usuario.Property(u => u.IdentificadorPublico).HasColumnName("identificador_publico").HasMaxLength(43).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
         usuario.HasIndex(u => u.IdentificadorPublico).IsUnique().HasDatabaseName("uq_usuario_publico");
+        usuario.Property(u => u.Nombre).HasColumnName("nombre").HasMaxLength(100).ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation(Utf8).IsRequired();
         usuario.Property(u => u.Correo).HasColumnName("correo").HasMaxLength(254).ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation(Utf8).IsRequired();
         usuario.HasIndex(u => u.Correo).IsUnique().HasDatabaseName("uq_usuario_correo");
         usuario.Property(u => u.Contrasena).HasColumnName("contrasena").HasMaxLength(255).ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation(Utf8).IsRequired();

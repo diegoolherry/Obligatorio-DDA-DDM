@@ -7,6 +7,7 @@ using API_Berruti.Services.Identifiers;
 using API_Berruti.Models.Authentication;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using MySql.Data.MySqlClient;
 
 ICorrelativo correlativo = new Correlativo();
@@ -175,7 +176,7 @@ try
         {
             var correoFrontera = $"t1-{marcaFrontera}-{numero}@example.invalid";
             var rolUsuario = numero == 49999 ? rol49999 : rol50000;
-            var usuarioFrontera = await repositorio.CrearUsuarioAsync(correoFrontera, "ficticia-local", rolUsuario.Identificador);
+            var usuarioFrontera = await repositorio.CrearUsuarioAsync("Prueba", correoFrontera, "ficticia-local", rolUsuario.Identificador);
             Comprobar(usuarioFrontera.Identificador == $"US-{numero}", $"US-{numero} por alta pública");
             var leido = await repositorio.BuscarPorCorreoAsync(correoFrontera);
             Comprobar(leido != null && leido.Contrasena != "ficticia-local" &&
@@ -192,7 +193,7 @@ try
         antesRechazo = await Instantanea();
         try
         {
-            await repositorio.CrearUsuarioAsync($"t1-{marcaFrontera}-agotado@example.invalid", "ficticia-local", rol50000.Identificador);
+            await repositorio.CrearUsuarioAsync("Prueba", $"t1-{marcaFrontera}-agotado@example.invalid", "ficticia-local", rol50000.Identificador);
             Comprobar(false, "US- rechaza agotamiento exacto");
         }
         catch (InvalidOperationException error) when (error.Message == "Se agotó el rango de identificadores de la entidad.")
@@ -212,7 +213,7 @@ try
     var previo = await Estado();
     var marca = Guid.NewGuid().ToString("N");
     var correo = $"t1-{marca}@example.invalid";
-    var usuario = await repositorio.CrearUsuarioAsync(correo, "ficticia-local", rol.Identificador);
+    var usuario = await repositorio.CrearUsuarioAsync("Prueba", correo, "ficticia-local", rol.Identificador);
     Comprobar(usuario.Identificador == correlativo.Siguiente("US-", previo.Ultimo), "alta correlativa pública");
     Comprobar((await Estado()).Rol == previo.Rol, "contador usuario no incrementa rol");
     Comprobar((await repositorio.BuscarPorCorreoAsync(correo))?.Identificador == usuario.Identificador &&
@@ -225,22 +226,22 @@ try
         "contraseña persistida solo como hash que verifica");
     Comprobar(!await contexto.Usuarios.AnyAsync(u => u.Contrasena == "ficticia-local"), "ninguna fila guarda la contraseña legible");
     previo = await Estado();
-    try { await repositorio.CrearUsuarioAsync(correo, "ficticia-local", rol.Identificador); Comprobar(false, "unicidad rechaza duplicado"); }
+    try { await repositorio.CrearUsuarioAsync("Prueba", correo, "ficticia-local", rol.Identificador); Comprobar(false, "unicidad rechaza duplicado"); }
     catch (DbUpdateException) { Comprobar(true, "unicidad rechaza duplicado"); }
     Comprobar(await Estado() == previo, "fallo SQL revierte contador, cuenta y membresía");
     var rolesExistentes = await contexto.Roles.Select(r => r.Identificador).ToArrayAsync();
     var rolAusente = Enumerable.Range(1, 50000).Select(n => $"RO-{n}").First(id => !rolesExistentes.Contains(id));
-    try { await repositorio.CrearUsuarioAsync($"t1-{marca}-fk@example.invalid", "ficticia-local", rolAusente); Comprobar(false, "FK rechaza membresía inexistente"); }
+    try { await repositorio.CrearUsuarioAsync("Prueba", $"t1-{marca}-fk@example.invalid", "ficticia-local", rolAusente); Comprobar(false, "FK rechaza membresía inexistente"); }
     catch (DbUpdateException) { Comprobar(true, "FK rechaza membresía inexistente"); }
     Comprobar(await Estado() == previo, "fallo de membresía revierte también usuario insertado y contador");
-    try { await repositorio.CrearUsuarioAsync("no-es-correo", "x", rol.Identificador); Comprobar(false, "entrada inválida"); }
+    try { await repositorio.CrearUsuarioAsync("Prueba", "no-es-correo", "x", rol.Identificador); Comprobar(false, "entrada inválida"); }
     catch (ArgumentException) { Comprobar(true, "entrada inválida"); }
     Comprobar(await Estado() == previo, "entrada inválida no modifica estado");
 
     // Borra exclusivamente la fixture recién creada, nunca tablas ni contadores.
     await contexto.UsuariosRoles.Where(m => m.UsuarioId == usuario.Identificador).ExecuteDeleteAsync();
     await contexto.Usuarios.Where(u => u.Identificador == usuario.Identificador).ExecuteDeleteAsync();
-    var siguiente = await repositorio.CrearUsuarioAsync($"t1-{marca}-nuevo@example.invalid", "ficticia-local", rol.Identificador);
+    var siguiente = await repositorio.CrearUsuarioAsync("Prueba", $"t1-{marca}-nuevo@example.invalid", "ficticia-local", rol.Identificador);
     Comprobar(siguiente.Identificador == correlativo.Siguiente("US-", previo.Ultimo), "no reutiliza identidad borrada");
     // FIN-018: un segundo rol para el mismo usuario lo rechaza el índice único y no cambia la membresía almacenada.
     var otroRol = await contexto.Roles.AsNoTracking().SingleOrDefaultAsync(r => r.Nombre == "Cobrador")
@@ -263,7 +264,7 @@ try
     {
         await using var paralelo = Contexto();
         await salida.Task;
-        return await Cuentas(paralelo).CrearUsuarioAsync($"t1-{marca}-{i}@example.invalid", "ficticia-local", rol.Identificador);
+        return await Cuentas(paralelo).CrearUsuarioAsync("Prueba", $"t1-{marca}-{i}@example.invalid", "ficticia-local", rol.Identificador);
     }).ToArray();
     salida.SetResult();
     var creados = await Task.WhenAll(altas);
@@ -272,6 +273,30 @@ try
     var despues = await Estado();
     Comprobar(despues.Ultimo == previo.Ultimo + 4 && despues.Usuarios == previo.Usuarios + 4 &&
         despues.Membresias == previo.Membresias + 4 && despues.Rol == previo.Rol, "concurrencia persiste cuentas, membresías y contador independiente");
+
+    // FIN-023: alta pública por el servicio real sobre MySQL; el rol enviado no existe en el DTO.
+    var jwt = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    {
+        ["Jwt:Key"] = new string('k', 32), ["Jwt:Issuer"] = "pruebas-mysql", ["Jwt:Audience"] = "pruebas-mysql"
+    }).Build();
+    var autenticacion = new API_Berruti.Services.Authentication.AutenticacionService(repositorio, hasher,
+        new API_Berruti.Security.Authentication.EmisorJwt(jwt), TimeProvider.System);
+    var correoAlta = $"t1-{marca}-alta@example.invalid";
+    previo = await Estado();
+    var alta = await autenticacion.RegistrarAsync(new SolicitudRegistroDto { Nombre = " Ana Alta ", Correo = correoAlta, Contrasena = "clave-alta-1" });
+    var filaAlta = await contexto.Usuarios.AsNoTracking().SingleAsync(u => u.Correo == correoAlta);
+    Comprobar(alta?.Rol == RolIngreso.Pasajero && filaAlta.Nombre == "Ana Alta" &&
+        (await repositorio.ConsultarRolesAsync(filaAlta.Identificador)).SequenceEqual(new[] { "Pasajero" }),
+        "FIN-023 alta persiste nombre recortado y rol Pasajero");
+    Comprobar(filaAlta.Contrasena != "clave-alta-1" && !filaAlta.Contrasena.Contains("clave-alta-1") &&
+        hasher.VerifyHashedPassword(filaAlta, filaAlta.Contrasena, "clave-alta-1") == PasswordVerificationResult.Success,
+        "FIN-023 alta guarda la contraseña solo como hash que verifica");
+    var ingresoAlta = await autenticacion.IngresarAsync(new SolicitudIngresoDto { Correo = correoAlta, Contrasena = "clave-alta-1" });
+    Comprobar(ingresoAlta?.Rol == RolIngreso.Pasajero, "FIN-023 la cuenta creada ingresa como pasajero");
+    var trasAlta = await Estado();
+    Comprobar(await autenticacion.RegistrarAsync(new SolicitudRegistroDto { Nombre = "Otra", Correo = correoAlta, Contrasena = "otra-clave-2" }) == null &&
+        await Estado() == trasAlta && trasAlta.Usuarios == previo.Usuarios + 1,
+        "FIN-023 correo duplicado no crea otra cuenta ni consume contador");
     Console.WriteLine("Escenario normal ejecutado; no ejecuta frontera MySQL. Fixture consumida, sin reinicio ni limpieza global.");
     return fallos == 0 ? 0 : 1;
 }
