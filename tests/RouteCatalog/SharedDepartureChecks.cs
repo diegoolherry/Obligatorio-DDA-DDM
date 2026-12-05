@@ -1,5 +1,6 @@
 using API_Berruti.Data.Catalogo;
 using API_Berruti.DTOs.Catalogo;
+using API_Berruti.Models.Catalogo;
 using API_Berruti.Models.Operational;
 using API_Berruti.Services.Catalogo;
 
@@ -118,10 +119,78 @@ internal static class SharedDepartureChecks
 
         // La lista explícita se resuelve contra el catálogo y se valida contra la transcripción.
         var resueltas = SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
-        check(resueltas.Count == 19 && resueltas.All(r => rutaDe[r.Key].EndsWith("-P") == rutaDe[r.Value].EndsWith("-P") && rutaDe[r.Value].StartsWith("NP-COL")),
-            "the shared list resolves to 19 catalog departures (16 NP-CAR + 3 NP-CAR-P), each carried by its NP-COL route");
-        // La lista no depende de una transcripción a mano: cada salida de NP-CAR está absorbida si y solo si NP-COL sale a la misma hora y tipo de día.
+        check(resueltas.Count == 38 && resueltas.All(r => rutaDe[r.Key].EndsWith("-P") == rutaDe[r.Value].EndsWith("-P")
+                && (rutaDe[r.Key].StartsWith("NP-CAR") ? rutaDe[r.Value].StartsWith("NP-COL") : rutaDe[r.Key].StartsWith("CAR-NP") && rutaDe[r.Value].StartsWith("COL-NP"))),
+            "the shared list resolves to 38 catalog departures (16 NP-CAR + 3 NP-CAR-P + 17 CAR-NP + 2 CAR-NP-P), each carried by the Colonia route of its direction");
         var primeraHora = datos.Horas.Where(h => h.Orden == 1).ToDictionary(h => h.SalidaId, h => h.Hora);
+        // Sentido inverso (Diego, L38: «Sí, es el ómnibus que viene de Colonia»): Carmelo → Nueva Palmira sale a la hora PUBLICADA en Carmelo
+        // de una salida de Colonia → Nueva Palmira del mismo tipo de día. La salida absorbida no tiene Salida propia; sus pares los genera la
+        // portadora con las horas publicadas de esta (la salida de Carmelo es la hora de Carmelo de la portadora, no su hora de origen).
+        var paradaIdsPorNombre = sembrado.ParadasNuevas.ToDictionary(p => p.Nombre, p => p.Id);
+        var ordenCarmelo = (string rutaClave) => datos.ParadasRuta.Single(p => p.RutaId == datos.Rutas.Single(r => r.Clave == rutaClave).Id && p.ParadaId == paradaIdsPorNombre["Carmelo"]).Orden;
+        var publicadaEn = (string salidaId, int orden) => datos.Horas.Where(h => h.SalidaId == salidaId && h.Orden == orden && !h.Estimada).Select(h => (TimeSpan?)h.Hora).SingleOrDefault();
+        var derivadas = new Dictionary<string, string>();
+        foreach (var (absorbida, portadora) in new[] { ("CAR-NP", "COL-NP"), ("CAR-NP-P", "COL-NP-P") })
+        {
+            var rutaAbs = datos.Rutas.Single(r => r.Clave == absorbida).Id;
+            var rutaPor = datos.Rutas.Single(r => r.Clave == portadora).Id;
+            var orden = ordenCarmelo(portadora);
+            foreach (var sal in datos.Salidas.Where(x => x.RutaId == rutaAbs))
+            {
+                var hora = primeraHora[sal.Id];
+                var coincide = datos.Salidas.Where(c => c.RutaId == rutaPor && c.Dias == sal.Dias && publicadaEn(c.Id, orden) == hora).ToList();
+                if (coincide.Count == 1) derivadas[sal.Id] = coincide[0].Id;
+            }
+        }
+        check(derivadas.Count == 19 && derivadas.Keys.Count(k => rutaDe[k] == "CAR-NP") == 17 && derivadas.Keys.Count(k => rutaDe[k] == "CAR-NP-P") == 2
+            && derivadas.All(d => resueltas.TryGetValue(d.Key, out var v) && v == d.Value)
+            && resueltas.Keys.Where(k => rutaDe[k].StartsWith("CAR-NP")).All(derivadas.ContainsKey),
+            "every CAR-NP / CAR-NP-P departure whose first hour equals a published Carmelo hour of a same-day-type Colonia departure (17 + 2) is shared with it, and only those");
+        var carNp = datos.Salidas.Where(x => rutaDe[x.Id] == "CAR-NP").ToList();
+        check(carNp.Count == 19 && carNp.Where(x => !derivadas.ContainsKey(x.Id)).Select(x => (x.Dias, primeraHora[x.Id])).OrderBy(x => x.Dias)
+                .SequenceEqual([(DiasOperacion.LunesAViernes, new TimeSpan(6, 0, 0)), (DiasOperacion.Sabados, new TimeSpan(6, 55, 0))]),
+            "CAR-NP 06:00 (LunesAViernes) and 06:55 (Sabados) have no Colonia bus and stay their own Salida");
+        check(datos.Salidas.Where(x => rutaDe[x.Id] == "CAR-MER").All(x => !resueltas.ContainsKey(x.Id) && !resueltas.ContainsValue(x.Id)), "CAR-MER is untouched by the shared list");
+
+        // Carmelo → Nueva Palmira 06:55 (lunes a viernes) es el ómnibus COL-NP de las 05:30: una oferta, 46 asientos, con la llegada publicada de la portadora.
+        var h0655 = new TimeSpan(6, 55, 0);
+        var inv = Desde(repoLunes, "Carmelo", "Nueva Palmira", h0655, lunes).Where(x => rutaDe[x.SalidaCatalogoId!] != "CAR-MER").ToList();
+        check(inv.Count == 1 && rutaDe[inv[0].SalidaCatalogoId!] == "COL-NP" && inv[0].Capacidad == 46 && Asientos(repoLunes, inv[0].SalidaId!) == 46
+            && inv[0].Llegada == lunes.ToDateTime(TimeOnly.MinValue) + new TimeSpan(7, 30, 0),
+            "Monday Carmelo → Nueva Palmira 06:55: offered once, from the COL-NP 05:30 bus, 46 seats, arriving at its published 07:30");
+        check(SalidasQueParten(repoLunes, "Colonia", new TimeSpan(5, 30, 0), lunes) == 1 && repoLunes.Servicios.Count(x => x.SalidaId == inv[0].SalidaId
+                && tramos[x.TramoId].OrigenId == paradaIds["Carmelo"] && tramos[x.TramoId].DestinoId == paradaIds["Nueva Palmira"]) == 1,
+            "the COL-NP 05:30 Salida carries the Carmelo → Nueva Palmira pair exactly once");
+        // 13:00: CAR-NP 13:00 y COL-NP 11:25 (Carmelo 13:00); CAR-MER 13:00 sigue siendo su propia salida.
+        var h1300 = new TimeSpan(13, 0, 0);
+        var oferta1300 = Desde(repoLunes, "Carmelo", "Nueva Palmira", h1300, lunes).Select(x => rutaDe[x.SalidaCatalogoId!]).OrderBy(x => x).ToList();
+        check(oferta1300.SequenceEqual(["CAR-MER", "COL-NP"]), "Monday Carmelo → Nueva Palmira 13:00: the COL-NP bus and the untouched CAR-MER Salida (no CAR-NP Salida)");
+        // Si el ómnibus portador (COL-NP 05:30) no opera, la absorbida CAR-NP 06:55 se genera por su cuenta (28 asientos, sus propias horas).
+        var portadora0530 = datos.Salidas.Single(x => rutaDe[x.Id] == "COL-NP" && x.Dias == DiasOperacion.LunesAViernes && primeraHora[x.Id] == new TimeSpan(5, 30, 0));
+        portadora0530.Activo = false;
+        var repoSinPortadora = await Generar(lunes);
+        portadora0530.Activo = true;
+        var tramosSinPortadora = repoSinPortadora.Tramos.ToDictionary(t => t.Id);
+        var respaldo = repoSinPortadora.Servicios.Where(x => tramosSinPortadora[x.TramoId].OrigenId == paradaIds["Carmelo"] && tramosSinPortadora[x.TramoId].DestinoId == paradaIds["Nueva Palmira"]
+            && x.Salida == lunes.ToDateTime(TimeOnly.MinValue) + h0655 && rutaDe[x.SalidaCatalogoId!] != "CAR-MER").ToList();
+        check(respaldo.Count == 1 && rutaDe[respaldo[0].SalidaCatalogoId!] == "CAR-NP" && respaldo[0].Capacidad == 28,
+            "when its COL-NP carrier does not operate, CAR-NP 06:55 is generated as its own 28-seat Salida");
+        // CAR-NP 06:00 propia: 28 asientos.
+        var propia0600 = Desde(repoLunes, "Carmelo", "Nueva Palmira", new TimeSpan(6, 0, 0), lunes).Where(x => rutaDe[x.SalidaCatalogoId!] == "CAR-NP").ToList();
+        check(propia0600.Count == 1 && propia0600[0].Capacidad == 28, "Monday CAR-NP 06:00 stays its own 28-seat Salida");
+        // CAR-NP-P 15:25 (lunes y sábado): el ómnibus COL-NP-P de las 14:00, con las horas de Polancos y Nueva Palmira de la portadora.
+        var h1525 = new TimeSpan(15, 25, 0);
+        foreach (var (repo, d, nombre) in new[] { (repoLunes, lunes, "Monday"), (repoSabado, sabado, "Saturday") })
+        {
+            check(SalidasQueParten(repo, "Carmelo", h1525, d) == 1, $"{nombre}: exactly one Salida leaves Carmelo at 15:25");
+            foreach (var destino in new[] { "Polancos", "Nueva Palmira" })
+            {
+                var of = Desde(repo, "Carmelo", destino, h1525, d);
+                check(of.Count == 1 && rutaDe[of[0].SalidaCatalogoId!] == "COL-NP-P" && of[0].Capacidad == 46, $"{nombre} Carmelo → {destino} 15:25: offered once, from COL-NP-P, 46 seats");
+            }
+        }
+
+        // La lista no depende de una transcripción a mano: cada salida de NP-CAR está absorbida si y solo si NP-COL sale a la misma hora y tipo de día.
         var ncCol = datos.Rutas.Single(r => r.Clave == "NP-COL").Id;
         var ncCar = datos.Rutas.Single(r => r.Clave == "NP-CAR").Id;
         var npCar = datos.Salidas.Where(s => s.RutaId == ncCar).ToList();
@@ -132,5 +201,12 @@ internal static class SharedDepartureChecks
         var alterado = HorariosPublicados.Leer(json);
         alterado.Bloques!.SelectMany(b => b.Rutas!).Single(r => r.Clave == "NP-COL").Paradas!.Remove("Carmelo");
         check(SalidasCompartidas.Validar(alterado).Any(e => e.Contains("subsecuencia")), "a carrier missing an absorbed stop is reported");
+        // Sentido inverso: la hora de la absorbida debe ser la hora publicada de la portadora en Carmelo, y Carmelo debe ser la primera parada absorbida.
+        var horaCambiada = HorariosPublicados.Leer(json);
+        horaCambiada.Bloques!.SelectMany(b => b.Rutas!).Single(r => r.Clave == "COL-NP").Salidas!.Single(x => x.Dias == "LunesAViernes" && x.Horas![0] == "05:30").Horas![2] = "06:56";
+        check(SalidasCompartidas.Validar(horaCambiada).Any(e => e.Contains("CAR-NP 06:55 LunesAViernes") && e.Contains("no se encuentra")), "a carrier whose published Carmelo hour no longer equals the carried hour is reported");
+        var sinCarmelo = HorariosPublicados.Leer(json);
+        sinCarmelo.Bloques!.SelectMany(b => b.Rutas!).Single(r => r.Clave == "CAR-NP").Paradas![0] = "Polancos";
+        check(SalidasCompartidas.Validar(sinCarmelo).Any(e => e.Contains("no es la parada 3")), "a carried departure that does not start at the carrier stop is reported");
     }
 }
