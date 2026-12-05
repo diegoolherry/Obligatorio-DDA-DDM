@@ -19,7 +19,7 @@ internal static class ServiciosFechaChecks
             ("s-medianoche", Day), ("s-temprano", Day.AddHours(6)), ("s-ultimo-minuto", Day.AddDays(1).AddTicks(-1))
         })
             repository.Services.Add(new Servicio { Id = id, TramoId = "tramo-test", Salida = salida, Llegada = salida.AddHours(1), Capacidad = 30 });
-        var controller = new ServiciosController(new ServiciosService(repository));
+        var controller = new ServiciosController(new ServiciosService(repository), TimeProvider.System);
 
         var withDate = await controller.Listar("2031-05-12");
         var ids = (withDate.Result as OkObjectResult)?.Value is IReadOnlyList<ServicioDto> list ? list.Select(s => s.Id).ToArray() : null;
