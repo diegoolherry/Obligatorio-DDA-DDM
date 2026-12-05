@@ -17,3 +17,16 @@ export interface RespuestaErrorIngresoDto {
   codigo: string;
   mensaje: string;
 }
+
+/** Public passenger sign-up; the API ignores any other field and always assigns the passenger rol. */
+export interface SolicitudRegistroDto {
+  nombre: string;
+  correo: string;
+  contrasena: string;
+}
+
+/** 201 response: no token and no session. */
+export interface RespuestaRegistroDto {
+  correo: string;
+  rol: 'pasajero';
+}

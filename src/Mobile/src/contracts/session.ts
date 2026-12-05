@@ -1,5 +1,5 @@
 export type AuthenticationOutcome = 'success' | 'validation' | 'rejected' | 'unauthenticated'
-  | 'denied' | 'configuration' | 'server' | 'network' | 'invalidResponse' | 'busy' | 'cancelled';
+  | 'denied' | 'conflict' | 'configuration' | 'server' | 'network' | 'invalidResponse' | 'busy' | 'cancelled';
 
 export interface AuthenticationResult {
   outcome: AuthenticationOutcome;

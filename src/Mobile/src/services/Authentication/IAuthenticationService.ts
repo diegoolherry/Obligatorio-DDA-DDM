@@ -1,4 +1,4 @@
-import type { SolicitudIngresoDto } from '../../contracts/authentication';
+import type { SolicitudIngresoDto, SolicitudRegistroDto } from '../../contracts/authentication';
 import type { RolIngreso } from '../../contracts/authentication';
 import type {
   AuthenticationResult, AuthorizedRequest, AuthorizedResult, SessionState,
@@ -9,6 +9,8 @@ export interface IAuthenticationService {
   /** Single rol of the confirmed session; it is not secret. Undefined without a session. */
   getRol(): RolIngreso | undefined;
   login(request: SolicitudIngresoDto): Promise<AuthenticationResult>;
+  /** Anonymous sign-up; never stores, replaces or clears a session. */
+  register(request: SolicitudRegistroDto): Promise<AuthenticationResult>;
   logout(): Promise<AuthenticationResult>;
   checkPassenger(): Promise<AuthenticationResult>;
   checkCollector(): Promise<AuthenticationResult>;
