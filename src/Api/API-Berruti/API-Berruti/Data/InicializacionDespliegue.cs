@@ -28,7 +28,14 @@ public static class InicializacionDespliegue
         }
 
         using var alcance = servicios.CreateScope();
-        var contexto = alcance.ServiceProvider.GetRequiredService<BerrutiDbContext>();
+        BerrutiDbContext contexto;
+        try { contexto = alcance.ServiceProvider.GetRequiredService<BerrutiDbContext>(); }
+        catch (InvalidOperationException)
+        {
+            // ValidarConexion rechaza la cadena; no se muestra porque contiene la contraseña.
+            Console.Error.WriteLine("Inicialización del despliegue: ConnectionStrings__Berruti falta o es inválida (usuario root, sin usuario o sin contraseña).");
+            return 2;
+        }
         contexto.Database.SetCommandTimeout(TiempoComandoSegundos);
         await contexto.Database.MigrateAsync();
         Console.WriteLine("Inicialización del despliegue: migraciones aplicadas.");
