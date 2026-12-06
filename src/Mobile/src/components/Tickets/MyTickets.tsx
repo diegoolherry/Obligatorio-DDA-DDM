@@ -91,7 +91,7 @@ export function MyTickets({ session, service, cache, sessionEpoch, onSearchTrip 
       </View>
 
       {state.status === 'ready' && state.cachedAt !== undefined && (
-        <Banner kind="warning" title="Copia sin conexión">
+        <Banner kind="warning" title="Copia sin conexión" actionLabel="Reintentar" onAction={load}>
           {`Última actualización: ${new Date(state.cachedAt).toLocaleString('es-UY')}. Puede no estar al día; el QR no confirma su validez.`}
         </Banner>
       )}

@@ -8,6 +8,7 @@ async function load(relative) {
   return { source, module: await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString('base64')}`) };
 }
 const { source: serviceSource, module: { TicketsService } } = await load('services/Tickets/TicketsService.ts');
+const myTicketsSource = await readFile(new URL('../../src/Mobile/src/components/Tickets/MyTickets.tsx', import.meta.url), 'utf8');
 const { module: format } = await load('services/Tickets/ticketFormat.ts');
 const { module: { AuthenticationService } } = await load('services/Authentication/AuthenticationService.ts');
 
@@ -42,6 +43,10 @@ test('empty groups are a success, not an error', async () => {
   const result = await fixture(answer(200, { vigentes: [], anteriores: [] })).tickets.listTickets();
   assert.equal(result.ok, true);
   assert.deepEqual(result.data, { vigentes: [], anteriores: [] });
+});
+
+test('cached ticket warning exposes retry to reload the latest server response', () => {
+  assert.match(myTicketsSource, /<Banner kind="warning" title="Copia sin conexión" actionLabel="Reintentar" onAction=\{load\}>/);
 });
 
 test('maps failures: 401 session, 403 role, 5xx server, network, configuration, cancelled', async () => {
