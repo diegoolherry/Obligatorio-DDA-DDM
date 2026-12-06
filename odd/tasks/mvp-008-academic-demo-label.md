@@ -50,7 +50,9 @@ MVP-008 exige identificar los datos y mensajes de demostración como ficticios s
 - Base observada: `main` actualizado por fast-forward a `f0a6699`; no se modificaron otras ramas locales intencionalmente.
 - Dependencia MVP-007: PRs #158–166 reportados por el orquestador como abiertos; por ello este ítem puede avanzar, pero no puede completarse mientras la dependencia no esté `done`.
 - Build Web y typecheck Mobile: bloqueados por las causas de entorno indicadas arriba; no se ejecutaron instalaciones ni reintentos.
-- Verificación visual manual, evaluación RDD/riesgo y revisión cruzada: pendientes.
+- Evaluación RDD del candidato committed contra `f0a6699`, según el padre: `risk=medium`, `review_due=false`, `review_due_reason=under_budget`. No se inició una revisión nativa.
+- Readback estructural independiente del padre: sin hallazgos severos; confirma cinco rutas autorizadas, 70 líneas agregadas/eliminadas y árbol de trabajo limpio; las nueve referencias revisadas coinciden con remoto.
+- Verificación visual manual y revisión cruzada: pendientes; no se afirma prueba visual ni ejecución E2E.
 - Commit de trabajo: `880b452a3316a490cd10236152bab9a1bbca9d92` (`feat(ui): identify academic demo in web and mobile`); cinco archivos, 69 líneas agregadas/eliminadas.
 - T1 sigue abierta porque las verificaciones autorizadas no pudieron completarse.
 - Próximo paso: completar T1 y verificar el corte; luego continuar la integración y el recorrido E2E de MVP-008 cuando la dependencia MVP-007 esté terminada.
