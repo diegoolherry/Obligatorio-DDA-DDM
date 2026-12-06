@@ -832,6 +832,8 @@ Prueba("FIN-023 el CuentasRepository real guarda la contraseña solo como hash d
         hasherReal.VerifyHashedPassword(guardado, guardado.Contrasena, plana) == PasswordVerificationResult.Success &&
         hasherReal.VerifyHashedPassword(guardado, guardado.Contrasena, plana + "x") == PasswordVerificationResult.Failed;
 });
+// FIN-024 S8: inicialización del despliegue (sin base: los rechazos ocurren antes de resolver el DbContext).
+await DeployInitChecks.RunAsync((ok, nombre) => Prueba(nombre, () => ok));
 Console.WriteLine($"{pruebas - fallos}/{pruebas} comprobaciones unitarias PASS. No demuestra HTTP público ni MySQL.");
 return fallos == 0 ? 0 : 1;
 

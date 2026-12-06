@@ -76,6 +76,8 @@ var app = builder.Build();
 
 if (args.Contains(ReinicioLocal.Argumento))
     return await ReinicioLocal.EjecutarAsync(app.Services, builder.Configuration, app.Environment);
+if (args.Contains(InicializacionDespliegue.Argumento))
+    return await InicializacionDespliegue.EjecutarAsync(app.Services, builder.Configuration, app.Environment);
 
 // El arranque normal exige una clave JWT válida (Jwt__Key, fuera de Git); el reinicio local no firma tokens.
 try { ConfiguracionJwt.Leer(builder.Configuration); }

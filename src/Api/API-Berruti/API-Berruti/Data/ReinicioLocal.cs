@@ -52,7 +52,13 @@ public static class ReinicioLocal
         Console.WriteLine("Reinicio local: esquema recreado con las migraciones.");
 
         if (!sembrar) return 0;
+        return await SembrarAsync(servicios, alcance, contexto, contrasena!);
+    }
 
+    // Siembra la demo sobre una base recién migrada y vacía. La usan el reinicio local y la inicialización del despliegue (FIN-024).
+    internal static async Task<int> SembrarAsync(IServiceProvider servicios, IServiceScope alcance, BerrutiDbContext contexto,
+        string contrasena)
+    {
         // FIN-017 S8: el reinicio cubre desde hoy (fecha local de Uruguay) hasta el último día con calendario cargado.
         var catalogoArchivo = HorariosPublicados.LeerRecurso();
         var hoy = PlanReinicioLocal.Hoy(TimeProvider.System.GetUtcNow(), servicios.GetRequiredService<ParametrosUbicacion>().ZonaHoraria);
@@ -76,7 +82,7 @@ public static class ReinicioLocal
         foreach (var (nombre, correo, rolIngreso) in CuentasDemo)
         {
             var rol = await cuentas.CrearRolAsync(rolIngreso);
-            var usuario = await cuentas.CrearUsuarioAsync(nombre, correo, contrasena!, rol.Identificador);
+            var usuario = await cuentas.CrearUsuarioAsync(nombre, correo, contrasena, rol.Identificador);
             if (rolIngreso == RolIngreso.Cobrador) cobradores.Add(usuario.Identificador);
             if (rolIngreso == RolIngreso.Pasajero) pasajeroDemoId = usuario.Identificador;
             Console.WriteLine($"Reinicio local: cuenta {correo} ({rolIngreso}).");
