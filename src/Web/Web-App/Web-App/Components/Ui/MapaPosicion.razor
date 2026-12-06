@@ -37,7 +37,7 @@
     private LeafletForBlazor.techs.maps.Leaflet.LoadParameters _carga = default!;
 
     // Solo una coordenada dentro de rango se dibuja; un valor a medio escribir (latitud 95) no mueve el mapa.
-    private (double Lat, double Lng)? Vigente => Latitud is { } lat && Longitud is { } lng && lat is >= -90 and <= 90 && lng is >= -180 and <= 180
+    private (double Lat, double Lng)? Vigente => Latitud is { } lat && Longitud is { } lng && CoordenadasMapa.EnRango(lat, lng)
         ? ((double)lat, (double)lng) : null;
 
     private string Descripcion => Vigente is { } p
@@ -70,9 +70,8 @@
     private void AlHacerClic(object? sender, StreamPointEventArgs e)
     {
         if (e.geoid?.xy is not [var lat, var lng, ..]) return;
-        // Leaflet no normaliza la longitud al hacer clic en otra copia del mundo: se lleva a [-180, 180).
-        var longitud = ((lng + 180) % 360 + 360) % 360 - 180;
-        var elegida = new UbicacionElegida(Math.Round((decimal)lat, 6), Math.Round((decimal)longitud, 6));
+        var (latitud, longitud) = CoordenadasMapa.DesdeClic(lat, lng);
+        var elegida = new UbicacionElegida(latitud, longitud);
         _ultimoClic = ((double)elegida.Latitud, (double)elegida.Longitud);
         _ = InvokeAsync(() => AlElegirUbicacion.InvokeAsync(elegida));
     }
