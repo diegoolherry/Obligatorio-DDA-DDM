@@ -231,7 +231,7 @@
         "Los clientes comunican carga, vacío, error, éxito y reintento en cada flujo remoto aplicable.",
         "Los datos y mensajes de demostración se identifican como ficticios y no se presentan como reglas operativas reales."
       ],
-      "evidence": "(1) Dependencia MVP-007: PRs #158–166 verificados abiertos por el padre. Commit local 880b452a3316a490cd10236152bab9a1bbca9d92; PR único preparado en chat, aún sin crear; no hubo push.\n(2) dotnet build Web (0 warnings/errors), npm ci y npm run typecheck: PASS. Capturas aportadas por Enzo e inspeccionadas por el padre: aviso y footer visibles; no equivale a E2E. npm audit reportó 9 hallazgos preexistentes; sin cambios de dependencias.\n(3) Revisión cruzada de Diego pendiente."
+      "evidence": "(1) Dependencia MVP-007: PRs #158–166 se verificaron abiertos en la última consulta. Commit local 880b452a3316a490cd10236152bab9a1bbca9d92; PR único preparado en chat, aún sin crear; no hubo push.\n(2) dotnet build Web (0 warnings/errors), npm ci y npm run typecheck: PASS. Capturas aportadas por Enzo e inspeccionadas visualmente de forma independiente: aviso y footer visibles; no equivale a E2E. npm audit reportó 9 hallazgos preexistentes; sin cambios de dependencias.\n(3) Revisión cruzada de Diego pendiente."
     },
     {
       "id": "MVP-009",

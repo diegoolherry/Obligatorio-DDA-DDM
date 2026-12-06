@@ -43,17 +43,17 @@ MVP-008 exige identificar los datos y mensajes de demostración como ficticios s
 - `npm ci`: PASS, exit 0; el audit reportó 9 hallazgos preexistentes (1 crítico, 2 altos, 5 moderados y 1 bajo). No se modificaron dependencias.
 - `npm run typecheck` en `src/Mobile`: PASS, exit 0 (`tsc --noEmit`).
 - `git diff --check`, parseo JSON, invariantes del backlog y alcance de archivos: PASS. El readback estructural independiente no encontró hallazgos severos.
-- Capturas aportadas por Enzo de Inicio/Ingreso Web en desktop y Buscar/Ingreso Mobile en teléfono, inspeccionadas visualmente por el padre: aviso idéntico, sin recorte ni superposición; controles y navegación visibles y footer preservado. Esto no equivale a ejecutar la app ni acredita una prueba E2E.
+- Capturas aportadas por Enzo de Inicio/Ingreso Web en desktop y Buscar/Ingreso Mobile en teléfono, revisadas visualmente de forma independiente: aviso idéntico, sin recorte ni superposición; controles y navegación visibles y footer preservado. Esto no equivale a ejecutar la app ni acredita una prueba E2E.
 - No están verificados teclado, escalado de fuente, otros anchos, interacción por rol, flujos remotos ni compra/validación/consumo de abonos punta a punta.
 
 ## Progreso y siguiente paso
 
 - Inicio: `2026-12-06T14:42:28-03:00` (hora del sistema).
 - Base observada: `main` actualizado por fast-forward a `f0a6699`; no se modificaron otras ramas locales intencionalmente.
-- Dependencia MVP-007: PRs #158–166 reportados por el orquestador como abiertos; por ello este ítem puede avanzar, pero no puede completarse mientras la dependencia no esté `done`.
-- Evaluación RDD del candidato committed contra `f0a6699`, según el padre: `risk=medium`, `review_due=false`, `review_due_reason=under_budget`. No se inició una revisión nativa.
-- Readback estructural independiente del padre (sobre `8c25ac7`): sin hallazgos severos; confirmó cinco rutas autorizadas, 70 líneas agregadas/eliminadas, árbol limpio y nueve referencias coincidentes con remoto. El seguimiento documental posterior no cambia el alcance y se mantiene bajo 400 líneas.
-- Revisión visual del padre sobre cuatro capturas aportadas por Enzo (Inicio/Ingreso Web en desktop; Buscar/Ingreso Mobile en teléfono): el aviso se ve idéntico, sin recorte ni superposición, con controles/navegación visibles y footer preservado. Es inspección de capturas, no una interacción ejecutada por el agente.
+- Dependencia MVP-007: PRs #158–166 se verificaron abiertos en la última consulta; por ello este ítem puede avanzar, pero no puede completarse mientras la dependencia no esté `done`.
+- Evaluación RDD del candidato committed contra `f0a6699`: `risk=medium`, `review_due=false`, `review_due_reason=under_budget`. No se inició una revisión nativa.
+- Readback estructural independiente sobre `f99b413`: sin hallazgos severos; confirmó cinco rutas autorizadas, 70 líneas agregadas/eliminadas, árbol limpio y nueve referencias coincidentes con remoto. El commit documental `8c25ac7` agregó 2 líneas al total.
+- Revisión visual independiente de cuatro capturas aportadas por Enzo (Inicio/Ingreso Web en desktop; Buscar/Ingreso Mobile en teléfono): el aviso se ve idéntico, sin recorte ni superposición, con controles/navegación visibles y footer preservado. Es inspección de capturas, no una interacción ejecutada por el agente.
 - Quedan sin verificar teclado, escalado de fuente, otros anchos, estados por rol y los recorridos remotos/E2E. Los errores visibles por API sin configurar son esperables y no bloquean la etiqueta.
 - La tarea T1 de etiqueta queda completada. MVP-008 permanece `in_progress`: faltan el recorrido E2E de compra/validación/abonos y roles, el cierre de MVP-007, la revisión cruzada de Diego y otros puntos de integración; consultar a Diego antes de retomar MySQL/JWT/auditoría pausados.
 - Se preparará un único PR para este corte cuando lo decida el equipo; el título y cuerpo se entregan en el chat. No se creó PR ni se hizo push.
