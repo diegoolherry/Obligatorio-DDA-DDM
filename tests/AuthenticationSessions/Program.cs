@@ -94,6 +94,40 @@ if (purchaseConfigurationOnly)
             try { ConfiguracionAutenticacion.ValidarConexion(connectionString, environment); return false; }
             catch (InvalidOperationException) { return true; }
         });
+    // FIN-024 S6: en Production se acepta cualquier base remota con usuario propio (no root) y contraseña.
+    Prueba("Production acepta una base remota con usuario propio y contraseña, con flags endurecidos y timeouts remotos", () =>
+    {
+        var conexion = ConfiguracionAutenticacion.ValidarConexion(
+            "Server=mysql.railway.internal;Port=13306;Database=railway;User ID=berruti_app;Password=ficticia", "Production");
+        return conexion.Server == "mysql.railway.internal" && conexion.Port == 13306 && conexion.Database == "railway" &&
+            !conexion.PersistSecurityInfo && !conexion.AllowLoadLocalInfile &&
+            conexion.ConnectionTimeout == 15 && conexion.DefaultCommandTimeout == 30;
+    });
+    Prueba("Development conserva los timeouts locales de 3 y 5 segundos", () =>
+    {
+        var conexion = ConfiguracionAutenticacion.ValidarConexion(
+            "Server=localhost;Port=3306;Database=berrutilocal;User ID=berruti_app;Password=ficticia", "Development");
+        return conexion.ConnectionTimeout == 3 && conexion.DefaultCommandTimeout == 5;
+    });
+    foreach (var (connectionString, environment) in new[]
+    {
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=root;Password=ficticia", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=ROOT;Password=ficticia", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=berruti_app", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=;Password=ficticia", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=berrutilocal;User ID=berruti_app;Password=ficticia", "Development"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=berruti_app;Password=ficticia", "Staging"),
+    })
+        Prueba($"se rechaza la conexión remota inválida para {environment}", () =>
+        {
+            try { ConfiguracionAutenticacion.ValidarConexion(connectionString, environment); return false; }
+            catch (InvalidOperationException) { return true; }
+        });
+    Prueba("una cadena vacía se rechaza en Production", () =>
+    {
+        try { ConfiguracionAutenticacion.ValidarConexion("", "Production"); return false; }
+        catch (InvalidOperationException) { return true; }
+    });
     Console.WriteLine($"Comprobaciones de configuración PurchaseTests: {pruebas - fallos} aprobadas, {fallos} fallidas.");
     return fallos == 0 ? 0 : 1;
 }
