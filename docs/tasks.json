@@ -1406,14 +1406,14 @@
         "Web",
         "Mobile"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-03T20:19:49-03:00",
       "startedAt": "2026-12-05T13:30:41-03:00",
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "completedAt": "2026-12-06T14:43:32-03:00",
+      "completedBy": "Diego",
+      "evidence": "PRs #168 (f5cf775) y #172 (f0a6699) mergeados en main; seguimiento: odd/tasks/fin-023-crear-cuenta.md.\nAuthenticationSessions --unit 100/100 (incluye el hash en el alta real de CuentasRepository), AuthenticationContracts 90/90, WebAuthentication 214/214, Mobile 154/154; recorridos Web y Mobile del 2026-12-05 OK; MySqlPersistence --mysql no ejecutado.\nRevisor: Enzo; aprobación de #168 y #172 confirmada por Diego el 2026-12-05 (no registrada en GitHub).",
       "dependencies": [
         "MVP-001-03",
         "FIN-018"
