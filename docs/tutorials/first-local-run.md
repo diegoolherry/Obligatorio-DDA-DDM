@@ -2,6 +2,8 @@
 
 Objetivo: iniciar API, Web y Mobile en tu máquina. Los pasos 1 a 3 arrancan las bases y sus respuestas de plantilla; la sección [Demo completa](#demo-completa) lleva a la API y la Web con base local, ingreso y compra con Mercado Pago TEST. Para configurar el ingreso real, seguí las guías [API](../how-to/api-session-checks.md), [Web](../how-to/web-passenger-login.md) y [Mobile](../how-to/mobile-passenger-login.md).
 
+La Web y Mobile muestran un aviso de proyecto académico: los datos de demostración son ficticios y los pagos usan el entorno TEST; el recorrido no representa la operación oficial. El aviso es contextual y no cambia la atribución del footer Web a la tabla de invierno 2026 publicada por la empresa. Verlo no acredita que una compra, validación o consumo de abonos se haya ejecutado o verificado.
+
 ## Antes de empezar
 
 - Partí de la raíz del repositorio. Cada bloque de arranque comienza **desde la raíz, en una terminal separada**; no encadenes sus `cd`.
