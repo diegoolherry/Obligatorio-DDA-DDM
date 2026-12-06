@@ -11,4 +11,3 @@ INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
 VALUES ('20261206185648_ParadaCoordenadas', '10.0.11');
 
 COMMIT;
-
