@@ -966,7 +966,7 @@
         "Desde la copia guardada se puede mostrar el QR del ticket; la validación del cobrador sigue requiriendo la API (SUP-02).",
         "Las pantallas que dependen de la API distinguen «Sin conexión» de otros errores y ofrecen reintento; no se guardan tokens ni datos de pago en el dispositivo."
       ],
-      "evidence": "(1) Implementación en rama feature/fin-009-tickets-offline desde main actualizado; seguimiento odd/tasks/fin-009-tickets-offline.md. (2) Pendiente de pruebas y verificación; el límite de la rama es ≤400 líneas cambiadas reales incluyendo lockfile, documentación y pruebas. (3) Revisión cruzada de Diego pendiente; FIN-009 permanece in_progress. Dependencia MVP-005 verificada done."
+      "evidence": "(1) T1 en feature/fin-009-connectivity, commit 140e5c8 desde main ecb2eac; T2 pendiente en feature/fin-009-tickets-offline; seguimiento odd/tasks/fin-009-tickets-offline.md.\n(2) npm run typecheck OK; git diff --check y manifest/lock raíz con NetInfo 12.0.1 OK; JSON validado con Node. Python y revisión de convenciones no disponibles por acceso denegado; recorrido manual pendiente.\n(3) Revisión cruzada de Diego pendiente; FIN-009 permanece in_progress. Dependencia MVP-005 verificada done."
     },
     {
       "id": "FIN-010",

@@ -23,8 +23,8 @@ Permitir que un pasajero autenticado consulte la última lista de tickets obteni
 
 ## Checklist
 
-- [ ] T1 — Añadir NetInfo y montar aviso global de conectividad como hermano de Tabs, sin tocar AppHeader ni cambiar solicitudes; estado desconocido no se anuncia como offline y se conserva el reintento existente. Incluye solo los archivos de conectividad, su dependencia resuelta y documentación de seguimiento.
-- [ ] T1 — Verificar `npm run typecheck`, `git diff --check`, integridad de lockfile y ≤400 líneas; registrar commit base de la cadena.
+- [x] T1 — Añadir NetInfo y montar aviso global de conectividad como hermano de Tabs, sin tocar AppHeader ni cambiar solicitudes; estado desconocido no se anuncia como offline y se conserva el reintento existente. Incluye solo los archivos de conectividad, su dependencia resuelta y documentación de seguimiento.
+- [x] T1 — Verificar `npm run typecheck`, `git diff --check`, integridad de lockfile y ≤400 líneas; registrar commit base de la cadena. Commit: `140e5c8` (`feat(mobile): add global connectivity status`); T1 `git diff --numstat main`: +98/-6, total 104. `npm run typecheck`, `git diff --check`, Node JSON parse y package manifest/lock root match pasaron. `python -m json.tool`/project convention checks y native assess encontraron acceso denegado; assess emitió `risk=high`, `review_due=true/high_risk`; revisión manual de dispositivo pendiente.
 - [ ] T2 — Añadir caché tipado y pruebas first: reemplazo incluso con lista vacía, fallback solo de red para pasajero autenticado, aislamiento por cuenta/sesión, logout, carreras tardías, esquema inválido y almacenamiento fallido; mantener los cinco casos de caché capturados.
 - [ ] T2 — Integrar guardado de respuestas exitosas y recuperación segura a Tickets; conservar QR desde copia y mostrar fecha/aviso de obsolescencia. Fallos 400/401/403/configuración no se presentan como caché autenticada.
 - [ ] T2 — Limpiar caché al logout/cambio de cuenta con protección contra escrituras tardías después de descartar sesión; no persistir credenciales.
@@ -50,7 +50,7 @@ Permitir que un pasajero autenticado consulte la última lista de tickets obteni
 
 ## Progreso y siguiente paso
 
-Inicio: `2026-12-06T18:05:42-03:00`. Captura y stash verificados; base actual `ecb2eac65468f9241366e24a14dd05a4c9d7ff16`; rama T1 creada. Se instalaron las dos dependencias aprobadas (Expo SDK 58: NetInfo `12.0.1`, AsyncStorage `2.2.0`). El intento original completo midió 401 líneas y se detuvo; el usuario autorizó el split T1/T2. T1 está en curso; la auditoría de T2 y la verificación por rama están pendientes. Sin recorrido manual de dispositivo ni revisión cruzada todavía.
+Inicio: `2026-12-06T18:05:42-03:00`. Captura y stash verificados; base inicial `ecb2eac65468f9241366e24a14dd05a4c9d7ff16`; branch T1 committed at `140e5c8`. User authorized two slices after original combined count measured 401. T1 typecheck and static integrity passed, but device connectivity walkthrough and Diego cross-review remain pending. T2 is pending, with its original work preserved in `stash@{0}` for selective restoration. Native assess was unassessable due repository-root access denied and reported high risk; no native START was invoked.
 
 ## Archivos relevantes
 
