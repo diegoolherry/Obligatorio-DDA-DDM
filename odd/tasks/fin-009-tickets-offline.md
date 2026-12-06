@@ -29,7 +29,7 @@ Permitir que un pasajero autenticado consulte la última lista de tickets obteni
 - [x] T2 — Integrar guardado de respuestas exitosas y recuperación segura a Tickets; conservar QR desde copia y mostrar fecha/aviso de obsolescencia. Fallos 400/401/403/configuración no se presentan como caché autenticada.
 - [x] T2 — Limpiar caché al logout/cambio de cuenta con protección contra escrituras tardías después de descartar sesión; no persistir credenciales.
 - [x] T2 — Actualizar documentación de límites offline y evidencia FIN-009 sin cambiar ninguna otra tarea del backlog.
-- [ ] T2 — Ejecutar verificaciones acordadas, revisar diff y conteo de T2 ≤400; registrar commit dependiente y dejar revisión manual pendiente.
+- [x] T2 — Ejecutar verificaciones acordadas, revisar diff y conteo de T2 ≤400; registrar commit dependiente y dejar revisión manual pendiente. Commit: `99c1c5d` (`feat(mobile): cache passenger tickets offline`), base T1 `b8fe171`; T2 +314/-25 = 339 líneas. Suite enfocada 54/54; `npm run typecheck`, `git diff --check` y JSON/lock validados con Node pasaron. Las herramientas Python de JSON/convenciones no estuvieron disponibles (acceso denegado); el native assess también quedó sin evaluar (`risk=high`, `review_due=true`). Prueba manual en dispositivo y revisión cruzada de Diego pendientes.
 
 ## Aceptación
 
@@ -50,7 +50,7 @@ Permitir que un pasajero autenticado consulte la última lista de tickets obteni
 
 ## Progreso y siguiente paso
 
-Inicio: `2026-12-06T18:05:42-03:00`. Stash verificado y retenido como respaldo. T1: `feature/fin-009-connectivity` desde `ecb2eac`, commits `140e5c8` + `b8fe171`; su diff es 104 líneas y typecheck/integridad pasaron. T2: `feature/fin-009-tickets-offline` basado en `b8fe171`; cambios restaurados de forma selectiva del stash, T2 code+docs actuales suman 311 líneas antes de sus cambios de seguimiento y commit. La suite enfocada pasó 54/54 y `npm run typecheck` pasó. Commit T2 y evidencia final pendientes. Python y native assess informaron acceso denegado; assess emitió `risk=high`, `review_due=true`; no se inició un native review. Sin recorrido manual de dispositivo ni revisión cruzada de Diego.
+Inicio: `2026-12-06T18:05:42-03:00`. Stash verificado y retenido como respaldo. T1: `feature/fin-009-connectivity` desde `ecb2eac`, commits `140e5c8` + `b8fe171`; su diff final es 104 líneas. T2: `feature/fin-009-tickets-offline` basado en `b8fe171`, commit `99c1c5d`; su diff independiente es 339 líneas. `npm run typecheck` pasó en T1 y T2; suite enfocada 54/54; verificaciones estáticas de diff, JSON y lock pasaron. Python y native assess informaron acceso denegado; ambos assess emitieron `risk=high`, `review_due=true`; no se inició un native review. Stash original se conserva. Sin recorrido manual de dispositivo ni revisión cruzada de Diego; FIN-009 sigue `in_progress`.
 
 ## Archivos relevantes
 
