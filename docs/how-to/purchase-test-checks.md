@@ -1,6 +1,6 @@
 # Preparar verificaciones de compra MVP-004
 
-Esta guía tiene dos partes: la [receta de punta a punta](#mercado-pago-test-de-punta-a-punta) con Mercado Pago TEST y su base local descartable, y la evidencia y los pasos de la suite MySQL aislada. Ningún paso de esta guía autoriza usar producción ni cobros reales.
+Esta guía tiene dos partes: la [receta de punta a punta](#mercado-pago-test-de-punta-a-punta) con Mercado Pago TEST y su base local descartable, y la evidencia y los pasos de la suite MySQL aislada. Ningún paso de esta guía autoriza usar producción ni cobros reales; en el [despliegue de la demo](deploy-railway.md) las credenciales siguen siendo TEST.
 
 ## Estado de evidencia
 

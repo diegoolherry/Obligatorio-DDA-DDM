@@ -2,7 +2,7 @@
 
 ## Dirección vigente: JWT sin estado (FIN-005)
 
-Decisión del usuario: el proyecto se limita a una demostración local y aislada con cuentas totalmente ficticias. **No está autorizado desplegarlo en ninguna plataforma ni usar credenciales o usuarios reales** hasta una autorización humana explícita e independiente. Las contraseñas se guardan solo como hash (abajo); no devolverlas en respuestas ni registrarlas en logs.
+Decisión del usuario: el proyecto se limita a una demostración local y aislada con cuentas totalmente ficticias. **El único despliegue autorizado es la demo de FIN-024 en Railway (Diego, 2026-12-06; [guía](../how-to/deploy-railway.md)); no se autoriza ningún otro despliegue ni usar credenciales o usuarios reales** sin una autorización humana explícita e independiente. Las contraseñas se guardan solo como hash (abajo); no devolverlas en respuestas ni registrarlas en logs.
 
 ### Decisiones de FIN-005: JWT y hash de contraseñas
 
