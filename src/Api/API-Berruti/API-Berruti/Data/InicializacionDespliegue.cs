@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace API_Berruti.Data;
 
+public enum EstadoSiembra { Vacia, Sembrada, Parcial }
+
 // FIN-024 S8: Railway lo ejecuta antes de cada deploy. Aplica las migraciones pendientes y siembra la demo solo si la base
 // no tiene usuarios. Nunca borra tablas ni datos: recrear la base desplegada es un paso manual de la guía.
 public static class InicializacionDespliegue
@@ -11,7 +13,9 @@ public static class InicializacionDespliegue
     // Migrar y sembrar una base remota tarda más que el límite de comando de la aplicación (30 s en Production).
     private const int TiempoComandoSegundos = 300;
 
-    public static bool DebeSembrar(int usuariosExistentes) => usuariosExistentes == 0;
+    // La siembra guarda primero los contadores y después los usuarios: contadores sin usuarios es una siembra cortada.
+    public static EstadoSiembra Evaluar(int usuarios, int contadores) =>
+        usuarios > 0 ? EstadoSiembra.Sembrada : contadores > 0 ? EstadoSiembra.Parcial : EstadoSiembra.Vacia;
 
     public static async Task<int> EjecutarAsync(IServiceProvider servicios, IConfiguration configuracion, IHostEnvironment entorno)
     {
@@ -41,12 +45,27 @@ public static class InicializacionDespliegue
         Console.WriteLine("Inicialización del despliegue: migraciones aplicadas.");
 
         var usuarios = await contexto.Usuarios.CountAsync();
-        if (!DebeSembrar(usuarios))
+        var estado = Evaluar(usuarios, await contexto.Contadores.CountAsync());
+        if (estado == EstadoSiembra.Sembrada)
         {
             Console.WriteLine($"Inicialización del despliegue: la base ya tiene {usuarios} usuario(s); no se siembra.");
             return 0;
         }
+        if (estado == EstadoSiembra.Parcial)
+        {
+            Console.Error.WriteLine("Inicialización del despliegue: la base quedó a medio sembrar. Recreá la base (docs/how-to/deploy-railway.md) y volvé a desplegar.");
+            return 1;
+        }
         Console.WriteLine("Inicialización del despliegue: base vacía; se siembra la demo.");
-        return await ReinicioLocal.SembrarAsync(servicios, alcance, contexto, contrasena);
+        int resultado;
+        try { resultado = await ReinicioLocal.SembrarAsync(servicios, alcance, contexto, contrasena); }
+        catch (Exception)
+        {
+            resultado = 1;
+        }
+        // La siembra no es una sola transacción: si falla, la base puede quedar incompleta y no se repara sola.
+        if (resultado != 0)
+            Console.Error.WriteLine("Inicialización del despliegue: la siembra falló y la base puede quedar incompleta. Recreá la base (docs/how-to/deploy-railway.md) y volvé a desplegar.");
+        return resultado;
     }
 }

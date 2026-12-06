@@ -12,15 +12,27 @@ Guía para desplegar la API y una base MySQL administrada en [Railway](https://r
 | Build de la imagen Docker | **No verificado** localmente. |
 | Despliegue real en Railway, migración y seed remotos | **Pendiente.** |
 | Recorrido ingreso, búsqueda y compra TEST contra la URL pública (Web y Mobile) | **Pendiente.** |
-| Plan de Railway, costo y límites | **Pendiente de aprobación del equipo**; se anota en el PR antes de desplegar: `<plan, costo y límites: completar en el PR>`. No hay cifras en este documento. |
+| Plan de Railway | **Free** (decisión de Diego, 2026-12-06; falta la confirmación de Enzo en el PR). Límites en la sección siguiente. |
+
+## Capa gratuita: límites
+
+Según la [documentación de Railway](https://docs.railway.com/pricing/free-plan), consultada el 2026-12-06 (puede cambiar):
+
+- USD 0 por mes, sin tarjeta, con USD 5 de uso mensual que no se acumulan. Las cuentas nuevas empiezan con 30 días de prueba.
+- 1 proyecto con hasta 3 servicios (acá: API y MySQL), cada uno con hasta 1 vCPU y 0,5 GB de RAM; 1 volumen de 0,5 GB; dominio `*.up.railway.app`; sin dominio propio ni elección de región.
+- Los servicios **se duermen** tras 5 a 10 minutos sin tráfico saliente y despiertan con el siguiente pedido: el primer pedido después de una pausa tarda más.
+- Si se agota el crédito, los servicios se detienen hasta el ciclo siguiente; los datos del volumen se conservan.
+
+Riesgos para la demo, a confirmar en el primer deploy: que MySQL entre en 0,5 GB de RAM y 0,5 GB de volumen con el seed completo, y que el crédito alcance si los servicios no llegan a dormirse.
 
 ## 1. Desplegar
 
 1. En Railway, creá un proyecto nuevo y agregá el servicio **MySQL** (plantilla de base de datos).
-2. Agregá un servicio desde el repositorio de GitHub. En *Settings → Source → Root Directory* ingresá `src/Api/API-Berruti`. Railway lee ahí [`railway.json`](../../src/Api/API-Berruti/railway.json) y construye con el [`Dockerfile`](../../src/Api/API-Berruti/Dockerfile).
+2. Agregá un servicio desde el repositorio de GitHub. En *Settings → Source → Root Directory* ingresá `src/Api/API-Berruti`, y en *Settings → Config-as-code → Railway Config File* ingresá la ruta absoluta `/src/Api/API-Berruti/railway.json`: el archivo de configuración no sigue al Root Directory. Railway construye con el [`Dockerfile`](../../src/Api/API-Berruti/Dockerfile) y toma el pre-deploy de [`railway.json`](../../src/Api/API-Berruti/railway.json). Comprobá en el log del primer deploy que aparezca «Inicialización del despliegue: migraciones aplicadas».
 3. Creá el usuario de la aplicación en MySQL (sección 2) y cargá las variables (sección 3).
 4. En *Settings → Networking* del servicio de la API, generá un dominio público. Railway termina HTTPS y reenvía HTTP al contenedor, que escucha en `PORT`.
-5. Desplegá. Antes de iniciar cada versión, Railway ejecuta `dotnet API-Berruti.dll --inicializar-despliegue`: exige `DemoSeed__Contrasena`, aplica las migraciones pendientes y siembra la demo **solo si no hay usuarios**. Nunca borra tablas. Si la configuración es inválida termina con código 2 y el deploy falla.
+5. Desplegá. Antes de iniciar cada versión, Railway ejecuta `dotnet API-Berruti.dll --inicializar-despliegue`: exige `DemoSeed__Contrasena`, aplica las migraciones pendientes y siembra la demo **solo si no hay usuarios**. Nunca borra tablas. Si la configuración es inválida termina con código 2 y el deploy falla. `--reset-local` se rechaza en Production.
+6. La siembra no es una sola transacción. Si falla a mitad, el deploy falla con un mensaje que pide recrear la base (sección 4); los deploys siguientes también fallan mientras la base esté a medio sembrar.
 
 ## 2. Usuario propio de la aplicación (no root)
 

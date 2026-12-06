@@ -103,6 +103,9 @@ if (purchaseConfigurationOnly)
             !conexion.PersistSecurityInfo && !conexion.AllowLoadLocalInfile &&
             conexion.ConnectionTimeout == 15 && conexion.DefaultCommandTimeout == 30;
     });
+    Prueba("el nombre del entorno Production se compara sin distinguir mayúsculas, como IsProduction()", () =>
+        ConfiguracionAutenticacion.ValidarConexion(
+            "Server=mysql.railway.internal;Port=3306;Database=railway;User ID=berruti_app;Password=ficticia", "production").ConnectionTimeout == 15);
     Prueba("Development conserva los timeouts locales de 3 y 5 segundos", () =>
     {
         var conexion = ConfiguracionAutenticacion.ValidarConexion(
@@ -113,6 +116,7 @@ if (purchaseConfigurationOnly)
     {
         ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=root;Password=ficticia", "Production"),
         ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=ROOT;Password=ficticia", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID='root ';Password=ficticia", "Production"),
         ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=berruti_app", "Production"),
         ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=;Password=ficticia", "Production"),
         ("Server=mysql.railway.internal;Port=3306;Database=berrutilocal;User ID=berruti_app;Password=ficticia", "Development"),

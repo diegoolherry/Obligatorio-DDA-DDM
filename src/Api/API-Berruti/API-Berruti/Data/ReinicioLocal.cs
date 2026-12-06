@@ -34,6 +34,12 @@ public static class ReinicioLocal
 
     public static async Task<int> EjecutarAsync(IServiceProvider servicios, IConfiguration configuracion, IHostEnvironment entorno)
     {
+        // FIN-024: Production acepta una base remota real; el reinicio borra todas las tablas y nunca se ejecuta ahí.
+        if (entorno.IsProduction())
+        {
+            Console.Error.WriteLine("Reinicio local: no se ejecuta en Production; el despliegue usa --inicializar-despliegue.");
+            return 2;
+        }
         var sembrar = entorno.IsDevelopment();
         var contrasena = configuracion["DemoSeed:Contrasena"];
         if (sembrar && (string.IsNullOrWhiteSpace(contrasena) || contrasena.Length > 255))

@@ -18,10 +18,12 @@ public static class ConfiguracionAutenticacion
         if (string.IsNullOrWhiteSpace(cadena)) throw new InvalidOperationException();
         var conexion = new MySqlConnectionStringBuilder(cadena);
         // FIN-024: el despliegue (Production) acepta una base remota administrada con usuario propio de la aplicación.
-        if (entorno == "Production")
+        // Sin distinguir mayúsculas, igual que IHostEnvironment.IsProduction().
+        if (string.Equals(entorno, Environments.Production, StringComparison.OrdinalIgnoreCase))
         {
+            // MySQL ignora los espacios finales del usuario: 'root ' también es root.
             if (string.IsNullOrWhiteSpace(conexion.UserID) ||
-                string.Equals(conexion.UserID, "root", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(conexion.UserID.Trim(), "root", StringComparison.OrdinalIgnoreCase) ||
                 string.IsNullOrWhiteSpace(conexion.Password))
                 throw new InvalidOperationException();
             return Endurecer(conexion, conexionSegundos: 15, comandoSegundos: 30);

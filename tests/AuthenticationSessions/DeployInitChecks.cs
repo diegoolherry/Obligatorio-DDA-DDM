@@ -21,8 +21,17 @@ internal static class DeployInitChecks
         check(await InicializacionDespliegue.EjecutarAsync(sinBase, Config(new string('x', 256)), new Entorno("Production")) == 2,
             "deploy init rejects a demo password longer than 255 characters");
 
-        check(InicializacionDespliegue.DebeSembrar(0) && !InicializacionDespliegue.DebeSembrar(1) && !InicializacionDespliegue.DebeSembrar(3),
-            "deploy init seeds only when the database has no users");
+        check(InicializacionDespliegue.Evaluar(usuarios: 0, contadores: 0) == EstadoSiembra.Vacia
+            && InicializacionDespliegue.Evaluar(usuarios: 3, contadores: 3) == EstadoSiembra.Sembrada
+            && InicializacionDespliegue.Evaluar(usuarios: 1, contadores: 0) == EstadoSiembra.Sembrada,
+            "deploy init seeds only an empty database and skips a seeded one");
+        check(InicializacionDespliegue.Evaluar(usuarios: 0, contadores: 3) == EstadoSiembra.Parcial,
+            "deploy init detects a half-seeded database (counters without users) instead of seeding again");
+
+        // Verifier finding 1: the destructive local reset must never run against the deployed database.
+        foreach (var nombre in new[] { "Production", "production" })
+            check(await ReinicioLocal.EjecutarAsync(sinBase, Config("demo-ficticia"), new Entorno(nombre)) == 2,
+                $"local reset refuses {nombre} without touching the database");
 
         var fuente = File.ReadAllText(Path.Combine(Directory.GetCurrentDirectory(), "src/Api/API-Berruti/API-Berruti/Data/InicializacionDespliegue.cs"));
         check(!fuente.Contains("DROP", StringComparison.OrdinalIgnoreCase) && !fuente.Contains("BorrarTablas")
