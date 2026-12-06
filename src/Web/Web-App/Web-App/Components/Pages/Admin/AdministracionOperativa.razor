@@ -397,17 +397,19 @@ else
         if (error == null) LimpiarTramo();
         await RecargarAsync(); Informar(error, "Tramo guardado."); Ocupado = false;
     }
-    private void EditarParada(ParadaDto p) { ParadaForm.Id = p.Id; ParadaForm.Nombre = p.Nombre; ParadaForm.Latitud = p.Latitud; ParadaForm.Longitud = p.Longitud; }
+    private void EditarParada(ParadaDto p) { ParadaForm.Id = p.Id; ParadaForm.Nombre = p.Nombre; ParadaForm.Latitud = p.Latitud; ParadaForm.Longitud = p.Longitud; RevalidarParada(nameof(FormularioParada.Nombre), nameof(FormularioParada.Latitud), nameof(FormularioParada.Longitud)); }
     private EditForm? _formParada;
     // El clic cambia el modelo fuera de los inputs: se avisa al EditContext para revalidar y quitar el mensaje anterior.
     private void ElegirUbicacionParada(MapaPosicion.UbicacionElegida u)
     {
         ParadaForm.Latitud = u.Latitud; ParadaForm.Longitud = u.Longitud;
-        if (_formParada?.EditContext is { } contexto)
-        {
-            contexto.NotifyFieldChanged(contexto.Field(nameof(FormularioParada.Latitud)));
-            contexto.NotifyFieldChanged(contexto.Field(nameof(FormularioParada.Longitud)));
-        }
+        RevalidarParada(nameof(FormularioParada.Latitud), nameof(FormularioParada.Longitud));
+    }
+    // Los valores cambian fuera de los inputs (clic en el mapa o Editar): se revalidan para no dejar mensajes viejos.
+    private void RevalidarParada(params string[] campos)
+    {
+        if (_formParada?.EditContext is not { } contexto) return;
+        foreach (var campo in campos) contexto.NotifyFieldChanged(contexto.Field(campo));
     }
     private void EditarTramo(TramoDto t) { TramoForm.Id = t.Id; TramoForm.OrigenId = t.OrigenId; TramoForm.DestinoId = t.DestinoId; }
     private void LimpiarParada() { ParadaForm.Id = null; ParadaForm.Nombre = string.Empty; ParadaForm.Latitud = ParadaForm.Longitud = null; }
@@ -485,8 +487,8 @@ else
         public string? Id { get; set; }
         [Required(ErrorMessage = "Ingresá el nombre de la parada."), StringLength(100, MinimumLength = 1, ErrorMessage = "El nombre no puede superar los 100 caracteres.")] public string Nombre { get; set; } = string.Empty;
         // FIN-021: la API vuelve a validar rango y decimales; acá solo se evita un envío que seguro falla.
-        [Required(ErrorMessage = "Elegí la ubicación en el mapa."), Range(typeof(decimal), "-90", "90", ParseLimitsInInvariantCulture = true, ErrorMessage = "La latitud debe estar entre -90 y 90.")] public decimal? Latitud { get; set; }
-        [Required(ErrorMessage = "Elegí la ubicación en el mapa."), Range(typeof(decimal), "-180", "180", ParseLimitsInInvariantCulture = true, ErrorMessage = "La longitud debe estar entre -180 y 180.")] public decimal? Longitud { get; set; }
+        [Required(ErrorMessage = "Falta la latitud: elegí la ubicación en el mapa."), Range(typeof(decimal), "-90", "90", ParseLimitsInInvariantCulture = true, ErrorMessage = "La latitud debe estar entre -90 y 90.")] public decimal? Latitud { get; set; }
+        [Required(ErrorMessage = "Falta la longitud: elegí la ubicación en el mapa."), Range(typeof(decimal), "-180", "180", ParseLimitsInInvariantCulture = true, ErrorMessage = "La longitud debe estar entre -180 y 180.")] public decimal? Longitud { get; set; }
     }
     private sealed class FormularioTramo { public string? Id { get; set; } [Required(ErrorMessage = "Elegí el origen.")] public string OrigenId { get; set; } = string.Empty; [Required(ErrorMessage = "Elegí el destino.")] public string DestinoId { get; set; } = string.Empty; }
     private static string EtiquetaPolitica(PoliticaAsiento politica) => politica == PoliticaAsiento.SinAsiento ? "Sin asiento" : "Asignación automática";
