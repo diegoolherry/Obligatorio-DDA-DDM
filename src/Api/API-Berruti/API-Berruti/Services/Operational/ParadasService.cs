@@ -10,6 +10,7 @@ public class ParadasService(IParadasRepository repository) : IParadasService
     public async Task<ParadaDto> CrearAsync(ParadaDto dto)
     {
         var parada = new Parada { Nombre = Normalizar(dto.Nombre) };
+        (parada.Latitud, parada.Longitud) = Ubicacion(dto);
         await repository.AgregarAsync(parada);
         await repository.GuardarAsync();
         return ToDto(parada);
@@ -17,7 +18,10 @@ public class ParadasService(IParadasRepository repository) : IParadasService
     public async Task<ParadaDto> ActualizarAsync(string id, ParadaDto dto)
     {
         var parada = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
-        parada.Nombre = Normalizar(dto.Nombre);
+        var nombre = Normalizar(dto.Nombre);
+        var (latitud, longitud) = Ubicacion(dto);
+        parada.Nombre = nombre;
+        (parada.Latitud, parada.Longitud) = (latitud, longitud);
         await repository.GuardarAsync();
         return ToDto(parada);
     }
@@ -34,5 +38,15 @@ public class ParadasService(IParadasRepository repository) : IParadasService
         if (nombre.Length > 100) throw new ArgumentException("El nombre supera los 100 caracteres.");
         return nombre;
     }
-    private static ParadaDto ToDto(Parada p) => new() { Id = p.Id, Nombre = p.Nombre };
+    // FIN-021: valida antes de tocar la entidad, así un rechazo no deja cambios pendientes.
+    private static (decimal, decimal) Ubicacion(ParadaDto dto) =>
+        (Coordenada(dto.Latitud, "latitud", 90m), Coordenada(dto.Longitud, "longitud", 180m));
+    private static decimal Coordenada(decimal? valor, string nombre, decimal limite)
+    {
+        if (valor == null) throw new ArgumentException($"La {nombre} es obligatoria.");
+        if (valor < -limite || valor > limite) throw new ArgumentException($"La {nombre} debe estar entre {-limite} y {limite}.");
+        if (decimal.Round(valor.Value, 6) != valor.Value) throw new ArgumentException($"La {nombre} admite hasta 6 decimales.");
+        return valor.Value;
+    }
+    private static ParadaDto ToDto(Parada p) => new() { Id = p.Id, Nombre = p.Nombre, Latitud = p.Latitud, Longitud = p.Longitud };
 }

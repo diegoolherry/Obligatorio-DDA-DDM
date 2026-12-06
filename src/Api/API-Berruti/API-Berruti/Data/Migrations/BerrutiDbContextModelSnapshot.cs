@@ -1008,6 +1008,16 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnType("varchar(36)")
                         .HasColumnName("parada_id");
 
+                    b.Property<decimal?>("Latitud")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)")
+                        .HasColumnName("latitud");
+
+                    b.Property<decimal?>("Longitud")
+                        .HasPrecision(9, 6)
+                        .HasColumnType("decimal(9,6)")
+                        .HasColumnName("longitud");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1016,7 +1026,12 @@ namespace API_Berruti.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.ToTable("parada", (string)null);
+                    b.ToTable("parada", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_parada_latitud", "latitud BETWEEN -90 AND 90");
+
+                            t.HasCheckConstraint("ck_parada_longitud", "longitud BETWEEN -180 AND 180");
+                        });
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Operational.ParadaSalida", b =>

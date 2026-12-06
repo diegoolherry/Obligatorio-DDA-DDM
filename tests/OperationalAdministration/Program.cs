@@ -144,6 +144,7 @@ Check(!generacionRepo.Contains("e is DbUpdateException or System.Data.Common.DbE
     "generation maps only MySQL lock wait (1205), deadlock (1213) and a duplicate key (1062) to the concurrent conflict; other DbExceptions (command timeouts) propagate");
 Check(System.Text.RegularExpressions.Regex.IsMatch(operationalPage, @"\[Range\(typeof\(decimal\), ""0"", ""9999999999999999\.99"", ParseLimitsInInvariantCulture = true[^\]]*\)\] public decimal Importe"), "Blazor tariff amount range parses its limits in invariant culture so es-UY does not crash the circuit");
 await OperationalExecutableChecks.RunAsync(Check);
+await StopCoordinatesChecks.RunAsync(Check);
 Console.WriteLine($"{(failures.Count == 0 ? "PASS" : "FAIL")}: {checkCount} structural checks; {string.Join(", ", failures)}");
 return failures.Count == 0 ? 0 : 1;
 }

@@ -28,6 +28,7 @@ try
     await ResetChecks.RunAsync(json, Check);
     await InactiveCatalogChecks.RunAsync(json, Check);
     await CatalogAdministrationChecks.RunAsync(json, Check);
+    SeedStopCoordinatesChecks.Run(json, Check);
     await CalendarAdministrationChecks.RunAsync(json, Check);
 }
 catch (Exception e)
