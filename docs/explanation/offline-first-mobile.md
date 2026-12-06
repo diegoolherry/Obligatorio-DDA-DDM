@@ -80,7 +80,7 @@ Para el proyecto integrador SIGMA, el material recomienda una API propia + SQLit
 
 ### Arquitectura Mobile actual (`src/Mobile`)
 
-- Expo 58 con `expo-location` y `expo-status-bar`. **No tiene AsyncStorage, NetInfo, SQLite ni SecureStore.** Ninguna pantalla persiste datos entre aperturas.
+- Expo 58 con `expo-location`, `expo-status-bar`, AsyncStorage `2.2.0` y NetInfo `12.0.1` para FIN-009. No usa SQLite ni SecureStore. La única persistencia nueva es una copia de lectura de tickets por sujeto público; no persiste la sesión.
 - `AuthenticationService` guarda el token **solo en memoria** (`private token`) y nunca lo expone. Esto cumple con la regla del material de no persistir tokens. Persistir la sesión requeriría `expo-secure-store` (mención en D1 diap. 5), algo que hoy no se pidió.
 - Los servicios (`services/Itinerary`, `services/Location`) ya separan la UI del acceso HTTP, que es la capa «repositorio» que pide el material (M2 p. 3; D1 diap. 3). Un cambio futuro encajaría ahí sin tocar componentes.
 - El backend es ASP.NET Core + MySQL, no NestJS/PostgreSQL como en SIGMA. Los conceptos de servidor (idempotencia, 409, `updatedSince`) se pueden trasladar; las herramientas de D4 no aplican.
@@ -93,17 +93,17 @@ SIGMA registra trabajo de campo propio del técnico, donde la última escritura 
 
 Diego aprobó los tres puntos el 2026-11-12 («Me gusta, estoy de acuerdo con los 3 puntos»). Se implementan en `FIN-009` del [backlog](../tasks.json), que depende de MVP-005.
 
-1. **Caché de solo lectura de «Mis tickets»** (cuando exista MVP-005): guardar en AsyncStorage la última lista recibida y mostrarla sin red con «Última actualización: <fecha>» y un aviso de que el estado puede haber cambiado. La caché se reemplaza en cada respuesta exitosa y se borra al cerrar sesión. Usa solo conceptos demostrados (M2 §7.2; M3 `getJson`).
+1. **Caché de solo lectura de «Mis tickets»**: FIN-009 depende de MVP-005, ya completada. T2 guarda en AsyncStorage la última lista recibida y, ante fallo de red de una sesión de pasajero autenticada, la muestra con fecha y aviso de que puede estar desactualizada. Cada respuesta exitosa, incluso vacía, reemplaza la copia. El cierre de sesión y el cambio de sujeto limpian la copia; la sesión no se restaura desde ella. Usa conceptos demostrados (M2 §7.2; M3 `getJson`).
 2. **QR visible sin red** (decisión D-2): desde la copia, el pasajero puede mostrar el QR. La seguridad no cambia porque el cobrador valida siempre contra la API (SUP-02) y un ticket usado o anulado se rechaza ahí.
-3. **Indicador de conectividad** con NetInfo (demostrado, M3 `isOnline`) en las pantallas que dependen de la API, con reintento manual. Sustituye mensajes de error genéricos por «Sin conexión» cuando corresponda.
+3. **Indicador de conectividad** con NetInfo (demostrado, M3 `isOnline`) montado junto a las pestañas, con aviso «Sin conexión» cuando el sistema confirma desconexión o falta de internet. Un estado desconocido no se anuncia como desconexión; las pantallas conservan sus acciones de reintento y los errores de API no se reemplazan por este aviso.
 4. **Nada de cola de escritura**: compra, pago, validación y abonos siguen siendo en línea y autoritativos.
 
 Límites explícitos:
 
-- Agrega dos dependencias (`@react-native-async-storage/async-storage`, `@react-native-community/netinfo`). Instalar dependencias requiere aprobación, según la [skill del proyecto](../../.agents/skills/ctc-ddm-mobile/SKILL.md).
+- FIN-009 autorizó dos dependencias (`@react-native-async-storage/async-storage`, `@react-native-community/netinfo`), resueltas para Expo SDK 58 con Expo CLI local.
 - No se cachean tokens ni datos de pago.
 - La caché no sirve como prueba de validez: un ticket cacheado puede haber sido usado o anulado.
-- No se promete funcionamiento offline en el informe ni en la UI.
+- El modo sin conexión queda limitado a mostrar la última copia de tickets y su QR con aviso; no implica otras operaciones offline.
 
 ## 5. Decisiones
 
@@ -117,7 +117,9 @@ Todas las tomó Diego el 2026-11-12. Enzo las confirma en la revisión cruzada.
 | D-4 | ¿Qué pasa con las posiciones del cobrador sin red? | **Se descartan.** Al recuperar la red se envía la posición de ese momento. Sin cola de ubicación. |
 | D-5 | ¿Se adopta SQLite? | **Diferida**, se evalúa más adelante. |
 
-## 6. Qué quedó afuera
+## 6. Implementación y comprobación de FIN-009
 
-- No se implementó nada ni se instalaron dependencias.
-- No se ejecutaron los ejemplos del material.
+- T1 (`feature/fin-009-connectivity`, commit `140e5c8`) agrega el aviso global de NetInfo y la dependencia SDK 58 `12.0.1`.
+- T2 (`feature/fin-009-tickets-offline`, dependiente de T1) agrega la copia tipada de tickets de solo lectura con AsyncStorage `2.2.0`; el valor se asocia al identificador público de la cuenta, nunca a credenciales, token ni datos de pago. El QR desde copia lleva un aviso de obsolescencia y la validación del cobrador sigue siendo online.
+- Comprobaciones ejecutadas para T2: suite enfocada MobileTickets/cache/Authentication, 54/54; `npm run typecheck` OK. La revisión en dispositivo (conectividad, cierre/cambio de cuenta, reinicio y QR cacheado) y la revisión cruzada de Diego siguen pendientes; no se afirma un recorrido manual exitoso.
+- No se ejecutaron los ejemplos originales del material.

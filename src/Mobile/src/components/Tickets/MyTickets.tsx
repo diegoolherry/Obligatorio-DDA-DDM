@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-nati
 import type { TicketsFilter, TicketsViewState } from '../../contracts/tickets';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { ITicketsService } from '../../services/Tickets/ITicketsService';
+import type { TicketsCache } from '../../services/Tickets/TicketsCache';
 import { countFor, filterLabel, isEmptyFilter, visibleTickets } from '../../services/Tickets/ticketFormat';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
@@ -11,9 +12,11 @@ import { TicketDetail } from './TicketDetail';
 
 const filters: TicketsFilter[] = ['vigentes', 'anteriores'];
 
-export function MyTickets({ session, service, onSearchTrip }: {
-  session: Pick<IAuthenticationService, 'getState' | 'getRol'>;
+export function MyTickets({ session, service, cache, sessionEpoch, onSearchTrip }: {
+  session: Pick<IAuthenticationService, 'getState' | 'getRol' | 'getIdentificadorUsuario'>;
   service: ITicketsService;
+  cache: TicketsCache;
+  sessionEpoch: number;
   /** Empty state action: takes the passenger to the trip search. */
   onSearchTrip: () => void;
 }) {
@@ -33,19 +36,33 @@ export function MyTickets({ session, service, onSearchTrip }: {
 
   const load = useCallback(() => {
     const id = ++counter.current;
+    const subject = session.getIdentificadorUsuario();
     setState({ status: 'loading' });
     void service.listTickets().then(result => {
       // A newer load wins over a late response.
       if (!mounted.current || id !== counter.current) return;
-      setState(result.ok ? { status: 'ready', data: result.data } : { status: 'error', message: result.message });
+      if (result.ok) {
+        if (subject) void cache.replace(subject, result.data);
+        setState({ status: 'ready', data: result.data });
+        return;
+      }
+      if (result.failure === 'network' && subject) {
+        void cache.load(subject).then(cached => {
+          if (!mounted.current || id !== counter.current) return;
+          setState(cached ? { status: 'ready', data: cached.data, cachedAt: cached.updatedAt }
+            : { status: 'error', message: result.message });
+        });
+        return;
+      }
+      setState({ status: 'error', message: result.message });
     });
-  }, [service]);
+  }, [cache, service, session]);
 
   useEffect(() => {
     if (!allowed) return undefined;
     load();
     return () => { counter.current++; };
-  }, [allowed, load]);
+  }, [allowed, load, sessionEpoch]);
 
   if (!allowed) {
     return (
@@ -62,7 +79,8 @@ export function MyTickets({ session, service, onSearchTrip }: {
   const open = state.status === 'ready' && openId !== undefined
     ? [...state.data.vigentes, ...state.data.anteriores].find(ticket => ticket.ticketId === openId)
     : undefined;
-  if (open) return <TicketDetail ticket={open} onBack={() => setOpenId(undefined)} />;
+  if (open) return <TicketDetail ticket={open} cachedAt={state.status === 'ready' ? state.cachedAt : undefined}
+    onBack={() => setOpenId(undefined)} />;
 
   const tickets = visibleTickets(state, filter);
   return (
@@ -71,6 +89,12 @@ export function MyTickets({ session, service, onSearchTrip }: {
         <Text accessibilityRole="header" className="text-3xl font-bold text-ink-900">Mis tickets</Text>
         <Text className="text-base text-ink-500">Un ticket por cada tramo.</Text>
       </View>
+
+      {state.status === 'ready' && state.cachedAt !== undefined && (
+        <Banner kind="warning" title="Copia sin conexión">
+          {`Última actualización: ${new Date(state.cachedAt).toLocaleString('es-UY')}. Puede no estar al día; el QR no confirma su validez.`}
+        </Banner>
+      )}
 
       <View className="flex-row rounded-xl bg-surface-100 p-1" accessibilityRole="tablist">
         {filters.map(item => {

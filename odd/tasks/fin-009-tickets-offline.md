@@ -25,10 +25,10 @@ Permitir que un pasajero autenticado consulte la última lista de tickets obteni
 
 - [x] T1 — Añadir NetInfo y montar aviso global de conectividad como hermano de Tabs, sin tocar AppHeader ni cambiar solicitudes; estado desconocido no se anuncia como offline y se conserva el reintento existente. Incluye solo los archivos de conectividad, su dependencia resuelta y documentación de seguimiento.
 - [x] T1 — Verificar `npm run typecheck`, `git diff --check`, integridad de lockfile y ≤400 líneas; registrar commit base de la cadena. Commit: `140e5c8` (`feat(mobile): add global connectivity status`); T1 `git diff --numstat main`: +98/-6, total 104. `npm run typecheck`, `git diff --check`, Node JSON parse y package manifest/lock root match pasaron. `python -m json.tool`/project convention checks y native assess encontraron acceso denegado; assess emitió `risk=high`, `review_due=true/high_risk`; revisión manual de dispositivo pendiente.
-- [ ] T2 — Añadir caché tipado y pruebas first: reemplazo incluso con lista vacía, fallback solo de red para pasajero autenticado, aislamiento por cuenta/sesión, logout, carreras tardías, esquema inválido y almacenamiento fallido; mantener los cinco casos de caché capturados.
-- [ ] T2 — Integrar guardado de respuestas exitosas y recuperación segura a Tickets; conservar QR desde copia y mostrar fecha/aviso de obsolescencia. Fallos 400/401/403/configuración no se presentan como caché autenticada.
-- [ ] T2 — Limpiar caché al logout/cambio de cuenta con protección contra escrituras tardías después de descartar sesión; no persistir credenciales.
-- [ ] T2 — Actualizar documentación de límites offline y evidencia FIN-009 sin cambiar ninguna otra tarea del backlog.
+- [x] T2 — Añadir caché tipado y pruebas first: reemplazo incluso con lista vacía, aislamiento por sujeto, logout/cambio de cuenta, carreras tardías, esquema inválido y almacenamiento fallido; las pruebas cubren estos casos.
+- [x] T2 — Integrar guardado de respuestas exitosas y recuperación segura a Tickets; conservar QR desde copia y mostrar fecha/aviso de obsolescencia. Fallos 400/401/403/configuración no se presentan como caché autenticada.
+- [x] T2 — Limpiar caché al logout/cambio de cuenta con protección contra escrituras tardías después de descartar sesión; no persistir credenciales.
+- [x] T2 — Actualizar documentación de límites offline y evidencia FIN-009 sin cambiar ninguna otra tarea del backlog.
 - [ ] T2 — Ejecutar verificaciones acordadas, revisar diff y conteo de T2 ≤400; registrar commit dependiente y dejar revisión manual pendiente.
 
 ## Aceptación
@@ -50,7 +50,7 @@ Permitir que un pasajero autenticado consulte la última lista de tickets obteni
 
 ## Progreso y siguiente paso
 
-Inicio: `2026-12-06T18:05:42-03:00`. Captura y stash verificados; base inicial `ecb2eac65468f9241366e24a14dd05a4c9d7ff16`; branch T1 committed at `140e5c8`. User authorized two slices after original combined count measured 401. T1 typecheck and static integrity passed, but device connectivity walkthrough and Diego cross-review remain pending. T2 is pending, with its original work preserved in `stash@{0}` for selective restoration. Native assess was unassessable due repository-root access denied and reported high risk; no native START was invoked.
+Inicio: `2026-12-06T18:05:42-03:00`. Stash verificado y retenido como respaldo. T1: `feature/fin-009-connectivity` desde `ecb2eac`, commits `140e5c8` + `b8fe171`; su diff es 104 líneas y typecheck/integridad pasaron. T2: `feature/fin-009-tickets-offline` basado en `b8fe171`; cambios restaurados de forma selectiva del stash, T2 code+docs actuales suman 311 líneas antes de sus cambios de seguimiento y commit. La suite enfocada pasó 54/54 y `npm run typecheck` pasó. Commit T2 y evidencia final pendientes. Python y native assess informaron acceso denegado; assess emitió `risk=high`, `review_due=true`; no se inició un native review. Sin recorrido manual de dispositivo ni revisión cruzada de Diego.
 
 ## Archivos relevantes
 

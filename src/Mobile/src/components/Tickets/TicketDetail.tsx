@@ -4,13 +4,19 @@ import {
   detailPresentation, formatDate, formatTime, routeTitle,
 } from '../../services/Tickets/ticketFormat';
 import { Button } from '../ui/Button';
+import { Banner } from '../ui/Banner';
 import { QrCode } from './QrCode';
 import { TicketBadge } from './TicketCard';
 
-export function TicketDetail({ ticket, onBack }: { ticket: TicketPasajeroDto; onBack: () => void }) {
+export function TicketDetail({ ticket, cachedAt, onBack }: { ticket: TicketPasajeroDto; cachedAt?: string; onBack: () => void }) {
   const { qr, notice } = detailPresentation(ticket);
   return (
     <ScrollView contentContainerClassName="gap-4 p-4">
+      {cachedAt !== undefined && (
+        <Banner kind="warning" title="QR de copia sin conexión">
+          {`Última actualización: ${new Date(cachedAt).toLocaleString('es-UY')}. Puede no estar al día; el cobrador valida con la API.`}
+        </Banner>
+      )}
       <View className="flex-row items-start justify-between gap-3">
         <Text accessibilityRole="header" className="flex-1 text-2xl font-bold text-ink-900">{routeTitle(ticket)}</Text>
         <TicketBadge estado={ticket.estado} />
