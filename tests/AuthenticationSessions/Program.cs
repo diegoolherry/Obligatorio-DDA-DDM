@@ -756,8 +756,74 @@ foreach (var (caso, nombreCaso, correoCaso, claveCaso, esperado) in new[]
 })
 Prueba($"FIN-023 validación DTO: {caso}", () =>
     ErroresRegistro(nombreCaso, correoCaso, claveCaso).SequenceEqual(esperado == "" ? Array.Empty<string>() : new[] { esperado }));
+// FIN-023: CuentasRepository REAL con BerrutiDbContext real (proveedor MySQL, sin servidor): interceptores capturan
+// la entidad guardada y suprimen la transacción y el SaveChanges. Prueba que el alta persiste solo el hash.
+Prueba("FIN-023 el CuentasRepository real guarda la contraseña solo como hash de IPasswordHasher", () =>
+{
+    const string plana = "clave-segura-123";
+    var captura = new CapturaAlta();
+    var opciones = new DbContextOptionsBuilder<BerrutiDbContext>()
+        .UseMySQL("Server=127.0.0.1;Database=berrutimodeltests;User ID=model_test;Password=unused-placeholder")
+        .AddInterceptors(captura).Options;
+    using var contexto = new BerrutiDbContext(opciones);
+    var hasherReal = new PasswordHasher<Usuario>();
+    var repositorio = new CuentasRepository(contexto, new ContadorFijo(), hasherReal);
+    var devuelto = repositorio.CrearUsuarioAsync("Ana", "nueva@example.invalid", plana, "RO-1").GetAwaiter().GetResult();
+    var guardado = captura.Usuarios.SingleOrDefault();
+    return guardado is not null && ReferenceEquals(guardado, devuelto) && captura.Membresias == 1 &&
+        !string.IsNullOrEmpty(guardado.Contrasena) && guardado.Contrasena != plana && !guardado.Contrasena.Contains(plana) &&
+        hasherReal.VerifyHashedPassword(guardado, guardado.Contrasena, plana) == PasswordVerificationResult.Success &&
+        hasherReal.VerifyHashedPassword(guardado, guardado.Contrasena, plana + "x") == PasswordVerificationResult.Failed;
+});
 Console.WriteLine($"{pruebas - fallos}/{pruebas} comprobaciones unitarias PASS. No demuestra HTTP público ni MySQL.");
 return fallos == 0 ? 0 : 1;
+
+class ContadorFijo : IContadoresRepository
+{
+    public Task<string> IncrementarAsync(string prefijo) => Task.FromResult(prefijo + "1");
+}
+
+// Captura los Usuario/UsuarioRol que EF iba a insertar y suprime SaveChanges y la transacción: no abre conexión.
+class CapturaAlta : Microsoft.EntityFrameworkCore.Diagnostics.SaveChangesInterceptor,
+    Microsoft.EntityFrameworkCore.Diagnostics.IDbTransactionInterceptor, Microsoft.EntityFrameworkCore.Diagnostics.IDbConnectionInterceptor
+{
+    public ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> ConnectionOpeningAsync(
+        System.Data.Common.DbConnection connection, Microsoft.EntityFrameworkCore.Diagnostics.ConnectionEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult result, CancellationToken cancellationToken = default) =>
+        new(Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult.Suppress());
+
+    public List<Usuario> Usuarios { get; } = new();
+    public int Membresias { get; private set; }
+
+    public override ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>> SavingChangesAsync(
+        Microsoft.EntityFrameworkCore.Diagnostics.DbContextEventData eventData, Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int> result, CancellationToken cancellationToken = default)
+    {
+        var entradas = eventData.Context!.ChangeTracker.Entries().Where(e => e.State == EntityState.Added).ToArray();
+        Usuarios.AddRange(entradas.Select(e => e.Entity).OfType<Usuario>());
+        Membresias += entradas.Count(e => e.Entity is UsuarioRol);
+        return new(Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<int>.SuppressWithResult(entradas.Length));
+    }
+
+    public ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction>> TransactionStartingAsync(
+        System.Data.Common.DbConnection connection, Microsoft.EntityFrameworkCore.Diagnostics.TransactionStartingEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction> result, CancellationToken cancellationToken = default) =>
+        new(Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbTransaction>.SuppressWithResult(new TransaccionNula(connection)));
+
+    public ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult> TransactionCommittingAsync(
+        System.Data.Common.DbTransaction transaction, Microsoft.EntityFrameworkCore.Diagnostics.TransactionEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult result, CancellationToken cancellationToken = default) =>
+        new(Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult.Suppress());
+}
+
+class TransaccionNula : System.Data.Common.DbTransaction
+{
+    private readonly System.Data.Common.DbConnection _conexion;
+    public TransaccionNula(System.Data.Common.DbConnection conexion) => _conexion = conexion;
+    public override System.Data.IsolationLevel IsolationLevel => System.Data.IsolationLevel.ReadCommitted;
+    protected override System.Data.Common.DbConnection? DbConnection => _conexion;
+    public override void Commit() { }
+    public override void Rollback() { }
+}
 
 class Entorno : IHostEnvironment
 {
