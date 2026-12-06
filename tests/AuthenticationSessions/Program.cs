@@ -485,7 +485,8 @@ ServiceProvider ConstruirProveedor(IConfiguration config)
     return coleccion.BuildServiceProvider();
 }
 (int Estado, string Autenticar, string Cache, string Cuerpo, int Invocaciones) Pipeline(
-    string metodoControlador, string ruta, string verbo, string? encabezado, bool https = true)
+    string metodoControlador, string ruta, string verbo, string? encabezado, bool https = true,
+    string? protoReenviado = null, string entornoProxy = "AuthenticationTests")
 {
     var metodo = typeof(API_Berruti.Controllers.AuthenticationController).GetMethod(metodoControlador)!;
     var metadatos = metodo.GetCustomAttributes(true);
@@ -498,6 +499,7 @@ ServiceProvider ConstruirProveedor(IConfiguration config)
     ctx.Request.Method = verbo;
     ctx.Response.Body = new MemoryStream();
     if (encabezado != null) ctx.Request.Headers.Authorization = encabezado;
+    if (protoReenviado != null) ctx.Request.Headers["X-Forwarded-Proto"] = protoReenviado;
     var invocaciones = 0;
     ctx.SetEndpoint(new Endpoint(async context =>
     {
@@ -511,6 +513,7 @@ ServiceProvider ConstruirProveedor(IConfiguration config)
         else throw new InvalidOperationException();
     }, new EndpointMetadataCollection(metadatos), "sonda"));
     var app = new ApplicationBuilder(proveedorPipeline);
+    ConfiguracionProxy.UsarProxyDeDespliegue(app, new Entorno { EnvironmentName = entornoProxy });
     UseMiddlewareExtensions.UseMiddleware<LimiteAutenticacion>(app);
     AuthAppBuilderExtensions.UseAuthentication(app);
     AuthorizationAppBuilderExtensions.UseAuthorization(app);
@@ -609,6 +612,26 @@ Prueba("S8 HTTP con Bearer se rechaza antes de autenticar (400 httpsRequerido)",
     var r = Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + TokenEmitido("Pasajero"), https: false);
     return r.Estado == 400 && r.Invocaciones == 0 && r.Cache == "no-store" && r.Cuerpo.Contains("httpsRequerido");
 });
+// FIN-024 S7: en Production la API confía en X-Forwarded-Proto del proxy de Railway; fuera de Production lo ignora.
+Prueba("FIN-024 Production: HTTP con X-Forwarded-Proto https y Bearer válido llega a la acción (200)", () =>
+{
+    var r = Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + TokenEmitido("Pasajero"), https: false,
+        protoReenviado: "https", entornoProxy: "Production");
+    return r == (200, "", "no-store", CuerpoPasajero, 1);
+});
+Prueba("FIN-024 Production: HTTP sin X-Forwarded-Proto sigue rechazándose (400 httpsRequerido)", () =>
+{
+    var r = Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + TokenEmitido("Pasajero"), https: false,
+        entornoProxy: "Production");
+    return r.Estado == 400 && r.Invocaciones == 0 && r.Cuerpo.Contains("httpsRequerido");
+});
+foreach (var entorno in new[] { "Development", "AuthenticationTests" })
+    Prueba($"FIN-024 {entorno}: X-Forwarded-Proto https se ignora y HTTP sigue en 400 httpsRequerido", () =>
+    {
+        var r = Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + TokenEmitido("Pasajero"), https: false,
+            protoReenviado: "https", entornoProxy: entorno);
+        return r.Estado == 400 && r.Invocaciones == 0 && r.Cuerpo.Contains("httpsRequerido");
+    });
 Prueba("S3 salida: 204 sin cuerpo; sin token 401; el JWT sigue válido hasta exp (sin estado de servidor)", () =>
 {
     var token = "Bearer " + TokenEmitido("Pasajero");

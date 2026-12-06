@@ -91,6 +91,7 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UsarProxyDeDespliegue(app.Environment);
 app.UseMiddleware<LimiteAutenticacion>();
 app.UseHttpsRedirection();
 
