@@ -40,6 +40,25 @@ else
                 <InputText id="nombre-parada" @bind-Value="ParadaForm.Nombre" />
                 <ValidationMessage For="() => ParadaForm.Nombre" />
             </div>
+            <fieldset class="field">
+                <legend>Ubicación</legend>
+                <p id="ayuda-ubicacion-parada" class="field-hint">Hacé clic en el mapa para ubicar la parada, o escribí las coordenadas.</p>
+                <MapaPosicion Latitud="@ParadaForm.Latitud" Longitud="@ParadaForm.Longitud" TituloMarcador="Parada"
+                              QueMuestra="la ubicación de la parada" DescripcionSinMarcador="Mapa para ubicar la parada: todavía no tiene ubicación."
+                              AlElegirUbicacion="ElegirUbicacionParada" />
+                <div class="cluster">
+                    <div class="field">
+                        <label for="latitud-parada">Latitud</label>
+                        <InputNumber id="latitud-parada" @bind-Value="ParadaForm.Latitud" step="any" aria-describedby="ayuda-ubicacion-parada" />
+                        <ValidationMessage For="() => ParadaForm.Latitud" />
+                    </div>
+                    <div class="field">
+                        <label for="longitud-parada">Longitud</label>
+                        <InputNumber id="longitud-parada" @bind-Value="ParadaForm.Longitud" step="any" aria-describedby="ayuda-ubicacion-parada" />
+                        <ValidationMessage For="() => ParadaForm.Longitud" />
+                    </div>
+                </div>
+            </fieldset>
             <div class="cluster">
                 <button class="btn btn-primary" disabled="@Ocupado">@(ParadaForm.Id == null ? "Crear parada" : "Guardar parada")</button>
                 @if (ParadaForm.Id != null) { <button type="button" class="btn btn-secondary" @onclick="LimpiarParada">Cancelar edición</button> }
@@ -367,8 +386,8 @@ else
     private async Task GuardarParadaAsync()
     {
         Ocupado = true;
-        var error = await Cliente.GuardarParadaAsync(new() { Id = ParadaForm.Id, Nombre = ParadaForm.Nombre });
-        if (error == null) { ParadaForm.Id = null; ParadaForm.Nombre = string.Empty; }
+        var error = await Cliente.GuardarParadaAsync(new() { Id = ParadaForm.Id, Nombre = ParadaForm.Nombre, Latitud = ParadaForm.Latitud, Longitud = ParadaForm.Longitud });
+        if (error == null) LimpiarParada();
         await RecargarAsync(); Informar(error, "Parada guardada."); Ocupado = false;
     }
     private async Task GuardarTramoAsync()
@@ -378,9 +397,10 @@ else
         if (error == null) LimpiarTramo();
         await RecargarAsync(); Informar(error, "Tramo guardado."); Ocupado = false;
     }
-    private void EditarParada(ParadaDto p) { ParadaForm.Id = p.Id; ParadaForm.Nombre = p.Nombre; }
+    private void EditarParada(ParadaDto p) { ParadaForm.Id = p.Id; ParadaForm.Nombre = p.Nombre; ParadaForm.Latitud = p.Latitud; ParadaForm.Longitud = p.Longitud; }
+    private void ElegirUbicacionParada(MapaPosicion.UbicacionElegida u) { ParadaForm.Latitud = u.Latitud; ParadaForm.Longitud = u.Longitud; }
     private void EditarTramo(TramoDto t) { TramoForm.Id = t.Id; TramoForm.OrigenId = t.OrigenId; TramoForm.DestinoId = t.DestinoId; }
-    private void LimpiarParada() { ParadaForm.Id = null; ParadaForm.Nombre = string.Empty; }
+    private void LimpiarParada() { ParadaForm.Id = null; ParadaForm.Nombre = string.Empty; ParadaForm.Latitud = ParadaForm.Longitud = null; }
     private void LimpiarTramo() { TramoForm.Id = null; TramoForm.OrigenId = TramoForm.DestinoId = string.Empty; }
     private async Task GuardarServicioAsync()
     {
@@ -450,7 +470,14 @@ else
         }
         finally { Ocupado = false; }
     }
-    private sealed class FormularioParada { public string? Id { get; set; } [Required(ErrorMessage = "Ingresá el nombre de la parada."), StringLength(100, MinimumLength = 1, ErrorMessage = "El nombre no puede superar los 100 caracteres.")] public string Nombre { get; set; } = string.Empty; }
+    private sealed class FormularioParada
+    {
+        public string? Id { get; set; }
+        [Required(ErrorMessage = "Ingresá el nombre de la parada."), StringLength(100, MinimumLength = 1, ErrorMessage = "El nombre no puede superar los 100 caracteres.")] public string Nombre { get; set; } = string.Empty;
+        // FIN-021: la API vuelve a validar rango y decimales; acá solo se evita un envío que seguro falla.
+        [Required(ErrorMessage = "Elegí la ubicación en el mapa."), Range(typeof(decimal), "-90", "90", ParseLimitsInInvariantCulture = true, ErrorMessage = "La latitud debe estar entre -90 y 90.")] public decimal? Latitud { get; set; }
+        [Required(ErrorMessage = "Elegí la ubicación en el mapa."), Range(typeof(decimal), "-180", "180", ParseLimitsInInvariantCulture = true, ErrorMessage = "La longitud debe estar entre -180 y 180.")] public decimal? Longitud { get; set; }
+    }
     private sealed class FormularioTramo { public string? Id { get; set; } [Required(ErrorMessage = "Elegí el origen.")] public string OrigenId { get; set; } = string.Empty; [Required(ErrorMessage = "Elegí el destino.")] public string DestinoId { get; set; } = string.Empty; }
     private static string EtiquetaPolitica(PoliticaAsiento politica) => politica == PoliticaAsiento.SinAsiento ? "Sin asiento" : "Asignación automática";
     private sealed class FormularioServicio
