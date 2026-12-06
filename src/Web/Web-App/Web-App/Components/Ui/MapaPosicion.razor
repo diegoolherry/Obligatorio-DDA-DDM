@@ -64,7 +64,9 @@
     private void AlHacerClic(object? sender, StreamPointEventArgs e)
     {
         if (e.geoid?.xy is not [var lat, var lng, ..]) return;
-        var elegida = new UbicacionElegida(Math.Round((decimal)lat, 6), Math.Round((decimal)lng, 6));
+        // Leaflet no normaliza la longitud al hacer clic en otra copia del mundo: se lleva a [-180, 180).
+        var longitud = ((lng + 180) % 360 + 360) % 360 - 180;
+        var elegida = new UbicacionElegida(Math.Round((decimal)lat, 6), Math.Round((decimal)longitud, 6));
         _ultimoClic = ((double)elegida.Latitud, (double)elegida.Longitud);
         _ = InvokeAsync(() => AlElegirUbicacion.InvokeAsync(elegida));
     }

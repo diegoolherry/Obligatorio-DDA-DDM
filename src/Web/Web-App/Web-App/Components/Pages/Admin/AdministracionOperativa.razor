@@ -32,7 +32,7 @@ else
     <Alerta Tipo="@(HayError ? TipoAviso.Error : TipoAviso.Info)">@Mensaje</Alerta>
     <section class="card mb-section" aria-labelledby="titulo-paradas">
         <h2 id="titulo-paradas">Paradas</h2>
-        <EditForm Model="ParadaForm" OnValidSubmit="GuardarParadaAsync">
+        <EditForm @ref="_formParada" Model="ParadaForm" OnValidSubmit="GuardarParadaAsync">
             <DataAnnotationsValidator />
             <ResumenValidacion />
             <div class="field">
@@ -398,7 +398,17 @@ else
         await RecargarAsync(); Informar(error, "Tramo guardado."); Ocupado = false;
     }
     private void EditarParada(ParadaDto p) { ParadaForm.Id = p.Id; ParadaForm.Nombre = p.Nombre; ParadaForm.Latitud = p.Latitud; ParadaForm.Longitud = p.Longitud; }
-    private void ElegirUbicacionParada(MapaPosicion.UbicacionElegida u) { ParadaForm.Latitud = u.Latitud; ParadaForm.Longitud = u.Longitud; }
+    private EditForm? _formParada;
+    // El clic cambia el modelo fuera de los inputs: se avisa al EditContext para revalidar y quitar el mensaje anterior.
+    private void ElegirUbicacionParada(MapaPosicion.UbicacionElegida u)
+    {
+        ParadaForm.Latitud = u.Latitud; ParadaForm.Longitud = u.Longitud;
+        if (_formParada?.EditContext is { } contexto)
+        {
+            contexto.NotifyFieldChanged(contexto.Field(nameof(FormularioParada.Latitud)));
+            contexto.NotifyFieldChanged(contexto.Field(nameof(FormularioParada.Longitud)));
+        }
+    }
     private void EditarTramo(TramoDto t) { TramoForm.Id = t.Id; TramoForm.OrigenId = t.OrigenId; TramoForm.DestinoId = t.DestinoId; }
     private void LimpiarParada() { ParadaForm.Id = null; ParadaForm.Nombre = string.Empty; ParadaForm.Latitud = ParadaForm.Longitud = null; }
     private void LimpiarTramo() { TramoForm.Id = null; TramoForm.OrigenId = TramoForm.DestinoId = string.Empty; }
