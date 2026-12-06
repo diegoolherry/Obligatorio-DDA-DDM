@@ -231,7 +231,7 @@
         "Los clientes comunican carga, vacío, error, éxito y reintento en cada flujo remoto aplicable.",
         "Los datos y mensajes de demostración se identifican como ficticios y no se presentan como reglas operativas reales."
       ],
-      "evidence": "(1) Dependencia MVP-007: PRs #158–166 reportados abiertos; MVP-008 no se completará hasta resolverla. Commit de este corte pendiente.\n(2) dotnet build Web: falló por NU1301/socket sin acceso a api.nuget.org; npm run typecheck: falló por módulos Mobile no instalados. git diff --check y JSON/invariantes: PASS.\n(3) Revisión cruzada de Diego pendiente."
+      "evidence": "(1) Dependencia MVP-007: PRs #158–166 reportados abiertos; MVP-008 no se completará hasta resolverla. Commit local 880b452a3316a490cd10236152bab9a1bbca9d92; sin PR ni push.\n(2) dotnet build Web: falló por NU1301/socket sin acceso a api.nuget.org; npm run typecheck: falló por módulos Mobile no instalados. git diff --check y JSON/invariantes: PASS.\n(3) Revisión cruzada de Diego pendiente."
     },
     {
       "id": "MVP-009",

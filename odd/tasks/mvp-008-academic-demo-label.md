@@ -20,7 +20,7 @@ MVP-008 exige identificar los datos y mensajes de demostración como ficticios s
 
 - Ruta: delegada directa; el corte requiere dos cambios de UI no mecánicos y su documentación compartida.
 - Rama autorizada: `feature/mvp-008-academic-demo-label`, creada desde `main` actualizado a `origin/main` (`f0a6699`).
-- Unidad: un commit Conventional Commit con UI y documentación juntas.
+- Unidad: un commit Conventional Commit con UI y documentación juntas; un segundo commit documental registra el SHA y resultado final sin autorreferencia en el commit de comportamiento.
 - Entrega: `single-pr`, menos de 400 líneas agregadas más eliminadas; no crear PR ni push.
 - Pronóstico: aproximadamente 100 líneas modificadas.
 
@@ -41,7 +41,7 @@ MVP-008 exige identificar los datos y mensajes de demostración como ficticios s
 - Excepción test-first: cambio pasivo de texto/layout; no hay una prueba determinista runnable existente que produzca una RED significativa.
 - `dotnet build src/Web/Web-App/Web-App/Web-App.csproj --nologo`: falló la restauración con `NU1301`; la conexión a `api.nuget.org:443` fue rechazada por permisos de socket.
 - `npm run typecheck` en `src/Mobile`: falló porque no están instalados módulos como `expo-router`, `expo-camera` y `lucide-react-native`.
-- `git diff --check`: PASS. Lectura estructural: PASS; JSON parseable y campos invariantes de MVP-008 revisados: PASS; cinco rutas autorizadas y 52 líneas agregadas/eliminadas: PASS.
+- `git diff --check`: PASS. Lectura estructural: PASS; JSON parseable y campos invariantes de MVP-008 revisados: PASS; cinco rutas autorizadas y 69 líneas agregadas/eliminadas en el commit de trabajo: PASS.
 - Inspección visual manual de Web y Mobile queda pendiente si no hay un entorno ya configurado; no iniciar servicios ni base de datos.
 
 ## Progreso y siguiente paso
@@ -51,5 +51,6 @@ MVP-008 exige identificar los datos y mensajes de demostración como ficticios s
 - Dependencia MVP-007: PRs #158–166 reportados por el orquestador como abiertos; por ello este ítem puede avanzar, pero no puede completarse mientras la dependencia no esté `done`.
 - Build Web y typecheck Mobile: bloqueados por las causas de entorno indicadas arriba; no se ejecutaron instalaciones ni reintentos.
 - Verificación visual manual, evaluación RDD/riesgo y revisión cruzada: pendientes.
-- Commit: pendiente. T1 sigue abierta porque las verificaciones autorizadas no pudieron completarse.
+- Commit de trabajo: `880b452a3316a490cd10236152bab9a1bbca9d92` (`feat(ui): identify academic demo in web and mobile`); cinco archivos, 69 líneas agregadas/eliminadas.
+- T1 sigue abierta porque las verificaciones autorizadas no pudieron completarse.
 - Próximo paso: completar T1 y verificar el corte; luego continuar la integración y el recorrido E2E de MVP-008 cuando la dependencia MVP-007 esté terminada.
