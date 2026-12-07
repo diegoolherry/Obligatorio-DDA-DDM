@@ -1142,7 +1142,7 @@
         "El pasajero ve esos tickets como anulados y no puede mostrarlos como válidos.",
         "Una prueba automatizada cubre la validación de un ticket con pago Devuelto y la de un ticket con pago Aprobado."
       ],
-      "evidence": "Planificado, no iniciado. Surge de la revisión cruzada de MVP-004 (rama mvp-004-main/09-correcciones-revision); asignación y revisión pendientes de acuerdo entre Diego y Enzo."
+      "evidence": "PR pendiente; rama feature/fin-013-anular-tickets-devueltos, commits 15ee72b (API), fbc704d (Mobile), 8b1b644 (Web).\nTicketValidation 86/86, PassengerPurchases 26/26, AbonoValidation 128/128, WebMisCompras 30/30, Mobile node --test 59/59, typecheck y builds OK; MySqlTicketValidation --run sin ejecutar (sin base de prueba).\nRevisión cruzada de Enzo pendiente."
     },
     {
       "id": "FIN-014",
