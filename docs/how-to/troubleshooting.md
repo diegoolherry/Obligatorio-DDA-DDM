@@ -45,8 +45,8 @@ Causa: MySQL espera 50 s un bloqueo de fila (`innodb_lock_wait_timeout`) y el co
 
 El panel del asistente (FIN-022) muestra ese mensaje cuando la API responde `502`, no se la puede contactar o la solicitud vence. Es el comportamiento previsto cuando la API no puede consultar a OpenRouter; «Buscar itinerario» sigue funcionando. Causas habituales, a verificar en los logs de la API (la Web no recibe el detalle a propósito):
 
-- **Falta la clave:** definí `OpenRouter:ApiKey` (user-secrets o variable `OpenRouter__ApiKey`) y reiniciá la API. Sin clave, la API arranca y el asistente responde `502`.
-- **Cuota agotada (429):** el plan gratuito de `openrouter/free` tiene un límite diario de solicitudes; esperá a que se renueve o usá otra clave.
-- **Tiempo de espera:** el modelo gratuito puede tardar; la API corta a los `OpenRouter:TimeoutSegundos` (12 por defecto) y responde `502`, antes de que venza el tiempo límite de 15 s del cliente HTTP de la Web. Si subís ese valor por encima de 15, la Web muestra «no disponible» aunque la API siga esperando.
+- **Falta la clave:** agregá `OpenRouter__ApiKey=<clave>` (sin comillas) al `.env` privado de la API (`src/Api/API-Berruti/API-Berruti/.env`, que `scripts/start-api-local.ps1` acepta junto con `OpenRouter__Modelo` y `OpenRouter__TimeoutSegundos`), o usá user-secrets o la variable de entorno, y reiniciá la API. La API solo acepta modelos gratuitos (`:free` u `openrouter/free`); no cargues créditos en la cuenta. El nombre es exactamente `OpenRouter__ApiKey` (doble guion bajo): con otro nombre el script rechaza el archivo. Sin clave, la API arranca y el asistente responde `502`.
+- **Cuota agotada (429):** los modelos gratuitos tienen un límite diario (50 solicitudes por día y 20 por minuto sin créditos); esperá a que se renueve.
+- **Tiempo de espera:** los modelos gratuitos pueden tardar; la API corta a los `OpenRouter:TimeoutSegundos` (40 por defecto) y responde `502`, antes de que venzan los 45 s que espera el chat de la Web. Si subís ese valor por encima de 45, la Web muestra «no disponible» aunque la API siga esperando. `openrouter/free` elige modelos al azar que suelen razonar y tardar más: por eso el valor por defecto es un modelo gratuito fijo.
 
 «Tu sesión venció, ingresá de nuevo» indica un `401`: volvé a ingresar. Sin sesión, el panel solo pide ingresar.

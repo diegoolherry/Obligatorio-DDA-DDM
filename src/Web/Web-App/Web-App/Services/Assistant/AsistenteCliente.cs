@@ -14,6 +14,9 @@ public sealed record MensajeChat(string Rol, string Texto, IReadOnlyList<Sugeren
 // Cliente scoped: conserva la conversación y los mensajes mientras dure el circuito (sobrevive a la navegación).
 public class AsistenteCliente(ISesionCliente sesion)
 {
+    // El modelo gratuito tarda: la API corta a los 40 s (OpenRouter:TimeoutSegundos) y la Web espera un poco más.
+    public static readonly TimeSpan Espera = TimeSpan.FromSeconds(45);
+
     public const int MinimoPregunta = 2;
     public const int MaximoPregunta = 1000;
     public const string MensajeNoDisponible = "El asistente no está disponible en este momento. Probá más tarde o usá Buscar itinerario.";
@@ -42,7 +45,7 @@ public class AsistenteCliente(ISesionCliente sesion)
         if (!sesion.Estado.Autenticada) return new(TipoResultadoAsistente.SesionVencida, null, MensajeSesionVencida);
         var texto = pregunta!.Trim();
         var cuerpo = JsonSerializer.Serialize(new PreguntaAsistenteDto { ConversacionId = ConversacionId, Pregunta = texto }, Json);
-        var respuesta = await sesion.SolicitarAutenticadaAsync(HttpMethod.Post, "api/asistente/enviar", cuerpo);
+        var respuesta = await sesion.SolicitarAutenticadaAsync(HttpMethod.Post, "api/asistente/enviar", cuerpo, Espera);
         if (!respuesta.Exito) return Fallo(respuesta.EstadoHttp);
         RespuestaAsistenteDto? datos;
         try

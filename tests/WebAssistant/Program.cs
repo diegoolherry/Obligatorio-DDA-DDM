@@ -46,6 +46,7 @@ await Caso("200 mapea respuesta y sugerencias", async () =>
     Verificar(cli.Mensajes.Count == 2 && cli.Mensajes[0].Rol == "pasajero" && cli.Mensajes[1].Rol == "asistente"
         && cli.Mensajes[1].Texto == "Hay una salida a las 08:00." && cli.Mensajes[1].Sugerencias.Count == 1, "200: pregunta y respuesta conservadas");
     Verificar(s.Calls.Count == 1 && s.Calls[0].Metodo == HttpMethod.Post && s.Calls[0].Ruta == "api/asistente/enviar", "200: POST api/asistente/enviar");
+    Verificar(s.Esperas.Count == 1 && s.Esperas[0] == TimeSpan.FromSeconds(45), "L10: el chat espera hasta 45 s (más que los 40 s de la API)");
     using var doc = JsonDocument.Parse(s.Calls[0].Json!);
     Verificar(doc.RootElement.GetProperty("conversacionId").GetGuid() == cli.ConversacionId
         && doc.RootElement.GetProperty("pregunta").GetString() == "¿Cómo llego a Mercedes mañana a las 8?", "200: cuerpo con ConversacionId y pregunta recortada");
@@ -207,5 +208,8 @@ sealed class FakeSession(params RespuestaApiAdministracion[] responses) : ISesio
     { Calls.Add(("admin", metodo, ruta, json)); return Task.FromResult(Responses.Dequeue()); }
     public Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json = null)
     { Calls.Add(("auth", metodo, ruta, json)); return Task.FromResult(Responses.Dequeue()); }
+    public List<TimeSpan> Esperas { get; } = [];
+    public Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json, TimeSpan espera)
+    { Esperas.Add(espera); return SolicitarAutenticadaAsync(metodo, ruta, json); }
     public void Descartar() { }
 }

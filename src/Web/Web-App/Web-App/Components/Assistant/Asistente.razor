@@ -83,7 +83,7 @@
                     <form class="asistente-form" @onsubmit="EnviarAsync">
                         <label class="visually-hidden" for="asistente-pregunta">Tu pregunta</label>
                         <input id="asistente-pregunta" type="text" @ref="_entrada" @bind="_pregunta" @bind:event="oninput" maxlength="@AsistenteCliente.MaximoPregunta" autocomplete="off" placeholder="Escribí tu pregunta" disabled="@_esperando" />
-                        <button type="submit" class="btn btn-primary" disabled="@(_esperando || !AsistenteCliente.EsPreguntaValida(_pregunta))">@(_esperando ? "Enviando…" : "Enviar")</button>
+                        <button type="submit" class="btn btn-primary" disabled="@(_esperando || !AsistenteCliente.EsPreguntaValida(_pregunta))">@(_esperando ? "Pensando…" : "Enviar")</button>
                     </form>
                 }
             </section>
