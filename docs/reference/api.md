@@ -262,7 +262,7 @@ Para simular el celular del cobrador sin la app, [`scripts/publish-demo-position
 
 ## Asistente de IA para pasajeros (FIN-022)
 
-Chat sobre horarios y viajes, con OpenRouter como proveedor. La clave `OpenRouter:ApiKey` (user-secrets u `OpenRouter__ApiKey`) vive solo en la API; sin ella la API arranca y las consultas responden `502`. Opcionales: `OpenRouter:Modelo` (por defecto `openrouter/free`), `OpenRouter:BaseUrl` (`https://openrouter.ai/api/v1/`) y `OpenRouter:TimeoutSegundos` (12, menor que los 15 s del cliente Web para que el `502` llegue antes). Las dos rutas exigen el rol `Pasajero`; el propietario de la conversación sale del `sub` del token, nunca del cuerpo.
+Chat sobre horarios y viajes, con OpenRouter como proveedor. La clave `OpenRouter:ApiKey` (user-secrets u `OpenRouter__ApiKey`) vive solo en la API; sin ella la API arranca y las consultas responden `502`. Opcionales: `OpenRouter:Modelo` (por defecto `openrouter/free`), `OpenRouter:BaseUrl` (`https://openrouter.ai/api/v1/`; debe ser https, salvo http en loopback para un OpenRouter simulado) y `OpenRouter:TimeoutSegundos` (12, menor que los 15 s del cliente Web para que el `502` llegue antes). Las dos rutas exigen el rol `Pasajero`; el propietario de la conversación sale del `sub` del token, nunca del cuerpo.
 
 | Método y ruta | Comportamiento establecido en fuente |
 | --- | --- |

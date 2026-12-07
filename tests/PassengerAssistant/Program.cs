@@ -298,15 +298,68 @@ await Caso("http", async () =>
     }
 });
 
+// ---------- Hallazgos de la verificación independiente (T3) ----------
+await Caso("verificacion", async () =>
+{
+    var porDefecto = ParametrosOpenRouter.Desde(new ConfigurationBuilder().Build());
+    Verificar(porDefecto.TimeoutSegundos == 12 && porDefecto.Modelo == "openrouter/free" && porDefecto.ApiKey is null,
+        "C4: sin configuración, la espera es de 12 s (menor que los 15 s del cliente Web)");
+    ParametrosOpenRouter ConBase(string url) => ParametrosOpenRouter.Desde(new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["OpenRouter:BaseUrl"] = url }).Build());
+    var rechazaHttp = false;
+    try { ConBase("http://openrouter.example/api/v1/"); } catch (InvalidOperationException) { rechazaHttp = true; }
+    Verificar(rechazaHttp, "S1: una BaseUrl http remota se rechaza (la clave viajaría sin cifrar)");
+    Verificar(ConBase("http://127.0.0.1:9911/api/v1/").BaseUrl.IsLoopback, "S1: http solo se admite en loopback (OpenRouter simulado local)");
+
+    // Conversación con mensajes de dos pasajeros (posible tras una carrera): cada uno ve y envía solo lo suyo.
+    var repo = new FakeMensajesRepository();
+    var mezclada = Guid.NewGuid();
+    repo.Mensajes.Add(new MensajeAsistente { Id = 1, ConversacionId = mezclada, PasajeroId = PasajeroA, Rol = "pasajero", Contenido = "pregunta de A", FechaUtc = ahora });
+    repo.Mensajes.Add(new MensajeAsistente { Id = 2, ConversacionId = mezclada, PasajeroId = PasajeroA, Rol = "asistente", Contenido = "respuesta a A", FechaUtc = ahora });
+    repo.Mensajes.Add(new MensajeAsistente { Id = 3, ConversacionId = mezclada, PasajeroId = PasajeroB, Rol = "pasajero", Contenido = "secreto de B", FechaUtc = ahora });
+    repo.Mensajes.Add(new MensajeAsistente { Id = 4, ConversacionId = mezclada, PasajeroId = PasajeroB, Rol = "asistente", Contenido = "respuesta a B", FechaUtc = ahora });
+    var handler = new FakeOpenRouterHandler(_ => (HttpStatusCode.OK, RespuestaOpenRouter("ok")));
+    var servicio = NuevoServicio(repo, handler);
+    var historial = await servicio.HistorialAsync(PasajeroA, mezclada);
+    Verificar(historial.Count == 2 && historial.All(m => !m.Contenido.Contains("B")), "S4: el historial trae solo los mensajes del pasajero que consulta");
+    await servicio.EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = mezclada, Pregunta = "¿Y mañana?" });
+    Verificar(!handler.Pedidos[^1].Cuerpo.Contains("secreto de B") && !handler.Pedidos[^1].Cuerpo.Contains("respuesta a B"),
+        "S4/S5: al modelo no llegan mensajes de otro pasajero");
+
+    // Carrera: otro pasajero guarda primero en la misma conversación nueva mientras OpenRouter responde → 404, nada guardado.
+    var repoCarrera = new FakeMensajesRepository();
+    var nueva = Guid.NewGuid();
+    var handlerCarrera = new FakeOpenRouterHandler(_ =>
+    {
+        repoCarrera.Mensajes.Add(new MensajeAsistente { Id = 50, ConversacionId = nueva, PasajeroId = PasajeroB, Rol = "pasajero", Contenido = "de B", FechaUtc = ahora });
+        return (HttpStatusCode.OK, RespuestaOpenRouter("respuesta"));
+    });
+    var perdio = false;
+    try { await NuevoServicio(repoCarrera, handlerCarrera).EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = nueva, Pregunta = "Hola, ¿hay viajes?" }); }
+    catch (KeyNotFoundException) { perdio = true; }
+    Verificar(perdio && repoCarrera.Guardados == 0 && repoCarrera.Mensajes.All(m => m.PasajeroId == PasajeroB),
+        "S4: si otro pasajero tomó la conversación mientras respondía el modelo → 404 y no se guarda");
+
+    // Muchas marcas sin coincidencia: se prueban como máximo 6 búsquedas.
+    var marcas = string.Join(" ", Enumerable.Range(0, 30).Select(i => $"[[VIAJE P1 P3 2026-11-25 {i / 6 + 13:00}:{i % 6 * 10 + 1:00}]]"));
+    var catalogo = NuevoCatalogo();
+    var openRouter = new OpenRouterService(new HttpClient(new FakeOpenRouterHandler(_ => (HttpStatusCode.OK, RespuestaOpenRouter("Sin coincidencias " + marcas)))), Parametros());
+    var conTope = new AsistenteService(new FakeMensajesRepository(), catalogo, new ItinerariosService(catalogo), openRouter, new RelojPrueba(ahora), parametrosUbicacion);
+    var respuestaTope = await conTope.EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = Guid.NewGuid(), Pregunta = "Muchas opciones" });
+    Verificar(respuestaTope.Sugerencias.Count == 0 && catalogo.ConsultasServicios <= 7,
+        "C3: un texto con muchas marcas dispara como máximo 6 búsquedas (más la del contexto)");
+});
+
 // ---------- SQL generado (sin conexión) ----------
 await Caso("sql", () =>
 {
     using var contexto = new API_Berruti.Data.BerrutiDbContext(new DbContextOptionsBuilder<API_Berruti.Data.BerrutiDbContext>()
         .UseMySQL("server=localhost;port=3306;database=berrutilocal;user=berruti_app;password=sin-conexion").Options);
     var conversacion = Guid.Parse("11111111-2222-3333-4444-555555555555");
-    var sql = MensajesAsistenteRepository.ConsultaConversacion(contexto, conversacion).ToQueryString();
-    Verificar(sql.Contains("`mensaje_asistente`") && sql.Contains("`conversacion_id`") && sql.Contains("11111111-2222-3333-4444-555555555555") && sql.Contains("ORDER BY"),
-        "C2: el historial se lee de mensaje_asistente filtrando por conversación y ordenado");
+    var sql = MensajesAsistenteRepository.ConsultaConversacion(contexto, conversacion, "US-1").ToQueryString();
+    Verificar(sql.Contains("`mensaje_asistente`") && sql.Contains("`conversacion_id`") && sql.Contains("11111111-2222-3333-4444-555555555555") && sql.Contains("ORDER BY")
+        && sql.Contains("`pasajero_id` = 'US-1'"),
+        "C2/S4: el historial se lee de mensaje_asistente filtrando por conversación y por pasajero, ordenado");
     var tabla = contexto.Model.FindEntityType(typeof(MensajeAsistente))!;
     Verificar(tabla.GetTableName() == "mensaje_asistente" && tabla.GetIndexes().Any(i => i.Properties.Select(p => p.Name).SequenceEqual(["ConversacionId", "Id"])),
         "C2: tabla mensaje_asistente con índice por conversación");
@@ -335,8 +388,8 @@ sealed class FakeMensajesRepository : IMensajesAsistenteRepository
     public Task<string?> ObtenerPropietarioAsync(Guid conversacionId, CancellationToken cancellationToken = default) =>
         Task.FromResult(Mensajes.FirstOrDefault(m => m.ConversacionId == conversacionId)?.PasajeroId);
 
-    public Task<List<MensajeAsistente>> ListarAsync(Guid conversacionId, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Mensajes.Where(m => m.ConversacionId == conversacionId).OrderBy(m => m.Id).ToList());
+    public Task<List<MensajeAsistente>> ListarAsync(Guid conversacionId, string pasajeroId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Mensajes.Where(m => m.ConversacionId == conversacionId && m.PasajeroId == pasajeroId).OrderBy(m => m.Id).ToList());
 
     public Task AgregarParAsync(MensajeAsistente pregunta, MensajeAsistente respuesta, CancellationToken cancellationToken = default)
     {
@@ -357,8 +410,12 @@ sealed class FakeCatalogo : IBusquedaItinerariosRepository
     public List<Tarifa> Tarifas { get; } = [];
     public Task<List<Parada>> ListarParadasAsync() => Task.FromResult(Paradas.ToList());
     public Task<List<Tramo>> ListarTramosAsync() => Task.FromResult(Tramos.ToList());
-    public Task<List<Servicio>> ListarServiciosAsync(DateTime desde, DateTime hasta) =>
-        Task.FromResult(Servicios.Where(s => s.Salida >= desde && s.Salida < hasta).ToList());
+    public int ConsultasServicios { get; private set; }
+    public Task<List<Servicio>> ListarServiciosAsync(DateTime desde, DateTime hasta)
+    {
+        ConsultasServicios++;
+        return Task.FromResult(Servicios.Where(s => s.Salida >= desde && s.Salida < hasta).ToList());
+    }
     public Task<List<Tarifa>> ListarTarifasVigentesAsync(DateTime dia) =>
         Task.FromResult(Tarifas.Where(t => t.VigenteDesde.Date <= dia && t.VigenteHasta.Date >= dia).ToList());
 }

@@ -25,6 +25,8 @@ public partial class AsistenteService(
 {
     private const int MensajesDeContexto = 10;
     private const int MaximoSugerencias = 3;
+    // Tope de búsquedas por respuesta: un texto con muchas marcas no multiplica consultas al catálogo.
+    private const int MaximoBusquedas = 6;
     private const string RolPasajero = "pasajero";
     private const string RolAsistente = "asistente";
     private const string TextoSoloSugerencias = "Estas son las opciones que encontré:";
@@ -48,7 +50,7 @@ public partial class AsistenteService(
 
         var propietario = await mensajes.ObtenerPropietarioAsync(pregunta.ConversacionId, cancellationToken);
         if (propietario is not null && propietario != pasajeroId) throw new KeyNotFoundException("La conversación no existe.");
-        var previos = propietario is null ? [] : await mensajes.ListarAsync(pregunta.ConversacionId, cancellationToken);
+        var previos = propietario is null ? [] : await mensajes.ListarAsync(pregunta.ConversacionId, pasajeroId, cancellationToken);
 
         var ahoraUtc = PoliticaSesion.AhoraUtc(reloj);
         var ahora = TimeZoneInfo.ConvertTimeFromUtc(ahoraUtc, parametros.ZonaHoraria);
@@ -69,6 +71,10 @@ public partial class AsistenteService(
             limpio = TextoSoloSugerencias;
         }
 
+        // La llamada al modelo tarda: si otro pasajero inició esta conversación entretanto, no se escribe en ella.
+        var propietarioFinal = await mensajes.ObtenerPropietarioAsync(pregunta.ConversacionId, cancellationToken);
+        if (propietarioFinal is not null && propietarioFinal != pasajeroId) throw new KeyNotFoundException("La conversación no existe.");
+
         await mensajes.AgregarParAsync(
             Nuevo(pregunta.ConversacionId, pasajeroId, RolPasajero, texto, ahoraUtc),
             Nuevo(pregunta.ConversacionId, pasajeroId, RolAsistente, limpio, ahoraUtc), cancellationToken);
@@ -80,7 +86,7 @@ public partial class AsistenteService(
         if (conversacionId == Guid.Empty) throw new ArgumentException("La conversación es obligatoria.");
         var propietario = await mensajes.ObtenerPropietarioAsync(conversacionId, cancellationToken);
         if (propietario is null || propietario != pasajeroId) throw new KeyNotFoundException("La conversación no existe.");
-        return (await mensajes.ListarAsync(conversacionId, cancellationToken))
+        return (await mensajes.ListarAsync(conversacionId, pasajeroId, cancellationToken))
             .Select(m => new MensajeAsistenteDto { Rol = m.Rol, Contenido = m.Contenido, Fecha = m.FechaUtc }).ToList();
     }
 
@@ -159,9 +165,10 @@ public partial class AsistenteService(
     {
         var resultado = new List<SugerenciaViajeDto>();
         var vistas = new HashSet<string>(StringComparer.Ordinal);
+        var busquedas = 0;
         foreach (Match marca in MarcaViaje().Matches(texto))
         {
-            if (resultado.Count >= MaximoSugerencias) break;
+            if (resultado.Count >= MaximoSugerencias || busquedas >= MaximoBusquedas) break;
             cancellationToken.ThrowIfCancellationRequested();
             if (!codigos.TryGetValue(marca.Groups[1].Value, out var origen) || !codigos.TryGetValue(marca.Groups[2].Value, out var destino)) continue;
             if (!DateOnly.TryParseExact(marca.Groups[3].Value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fecha)) continue;
@@ -170,6 +177,7 @@ public partial class AsistenteService(
             if (fecha != hoy && fecha != hoy.AddDays(1)) continue;
             if (!vistas.Add($"{origen.Id}|{destino.Id}|{fecha:yyyy-MM-dd}|{hora:HH:mm}")) continue;
 
+            busquedas++;
             IReadOnlyList<ItinerarioDto> encontrados;
             try { encontrados = await itinerarios.BuscarAsync(origen.Id, destino.Id, fecha); }
             catch (Exception error) when (error is ArgumentException or KeyNotFoundException) { continue; }
