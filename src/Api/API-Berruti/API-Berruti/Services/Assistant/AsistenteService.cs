@@ -115,6 +115,9 @@ public partial class AsistenteService(
         texto.AppendLine("Se puede viajar con transbordo: combinar dos tramos en la misma parada, con 5 a 30 minutos de espera entre uno y otro.");
         texto.AppendLine("Recordá al pasajero que confirme el viaje en «Buscar itinerario». No pidas datos personales.");
         texto.AppendLine("Para sugerir un viaje concreto, agregá al final de la respuesta [[VIAJE <origen> <destino> <yyyy-MM-dd> <HH:mm>]] con los códigos de parada, la fecha y la hora de salida exactas de los datos (máximo 3).");
+        texto.AppendLine("Agregá una marca por cada salida que recomiendes; sin marca el pasajero no puede comprarla desde el chat.");
+        texto.AppendLine("Nunca muestres los códigos de parada (P1, P2...) en el texto: nombrá las paradas por su nombre y usá los códigos solo dentro de las marcas.");
+        texto.AppendLine("Si una tarifa u horario dice (estimado), aclaralo en la respuesta.");
         texto.AppendLine();
         texto.AppendLine(string.Create(CultureInfo.InvariantCulture, $"Hoy es {ahora:yyyy-MM-dd} y son las {ahora:HH:mm} (hora local). Mañana es {hoy.AddDays(1):yyyy-MM-dd}."));
         texto.AppendLine();
@@ -125,6 +128,7 @@ public partial class AsistenteService(
         texto.AppendLine();
         texto.AppendLine("Salidas disponibles (hora local, tarifa en pesos):");
         var hayServicios = false;
+        string? ejemplo = null;
         for (var dia = hoy; dia < hoy.AddDays(2); dia = dia.AddDays(1))
         {
             var tarifas = (await catalogo.ListarTarifasVigentesAsync(dia))
@@ -147,10 +151,18 @@ public partial class AsistenteService(
                         .Append(CultureInfo.InvariantCulture, $"{s.Salida:HH:mm}–{s.Llegada:HH:mm} ${Importe(tarifa.Importe)}");
                     if (tarifa.Estimada || horaEstimada) texto.Append(" (estimado)");
                     texto.AppendLine();
+                    // El ejemplo de marca usa una salida real, de mañana si la hay (las consultas suelen ser para mañana).
+                    if (ejemplo is null || (dia > hoy && ejemplo.Contains(hoy.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), StringComparison.Ordinal)))
+                        ejemplo = string.Create(CultureInfo.InvariantCulture, $"[[VIAJE {porId[tramo.OrigenId]} {porId[tramo.DestinoId]} {s.Salida:yyyy-MM-dd} {s.Salida:HH:mm}]]");
                 }
             }
         }
         if (!hayServicios) texto.AppendLine("No hay salidas disponibles para hoy ni mañana.");
+        else
+        {
+            texto.AppendLine();
+            texto.AppendLine($"Ejemplo de marca para recomendar una de estas salidas: {ejemplo}");
+        }
         return texto.ToString().TrimEnd();
     }
 

@@ -65,7 +65,7 @@ Se cargan en el servicio de la API (*Variables*). **Nunca se versionan.**
 | `MercadoPago__ExpectedSellerId` | Id de usuario del dueño del token TEST. |
 | `MercadoPago__ExpectedSiteId` | Sitio esperado (`MLU`). |
 | `MercadoPago__TestCredentialOriginConfirmed` | `true` solo si confirmaste en el panel que la credencial es TEST ([detalle](purchase-test-checks.md)). |
-| `OpenRouter__ApiKey` | Clave de OpenRouter para el asistente de IA (FIN-022). Opcional: sin ella la API arranca y el asistente responde 502. Opcionales: `OpenRouter__Modelo` (por defecto `openrouter/free`) y `OpenRouter__TimeoutSegundos` (por defecto 12, por debajo de los 15 s del cliente Web). |
+| `OpenRouter__ApiKey` | Clave de OpenRouter para el asistente de IA (FIN-022). Opcional: sin ella la API arranca y el asistente responde 502. Opcionales: `OpenRouter__Modelo` (por defecto `google/gemma-4-26b-a4b-it:free`; solo modelos gratuitos) y `OpenRouter__TimeoutSegundos` (por defecto 40, por debajo de los 45 s del chat de la Web). |
 
 Notas:
 

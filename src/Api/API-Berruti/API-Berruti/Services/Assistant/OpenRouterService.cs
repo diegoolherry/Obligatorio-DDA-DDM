@@ -2,6 +2,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace API_Berruti.Services.Assistant;
 
@@ -10,21 +12,25 @@ public class OpenRouterService : IOpenRouterService
     private const string Generico = "El proveedor de IA no está disponible.";
     private readonly HttpClient _http;
     private readonly ParametrosOpenRouter _parametros;
+    private readonly ILogger<OpenRouterService> _logger;
 
-    public OpenRouterService(HttpClient http, ParametrosOpenRouter parametros)
+    public OpenRouterService(HttpClient http, ParametrosOpenRouter parametros, ILogger<OpenRouterService>? logger = null)
     {
         _http = http;
         _parametros = parametros;
+        _logger = logger ?? NullLogger<OpenRouterService>.Instance;
         _http.Timeout = TimeSpan.FromSeconds(parametros.TimeoutSegundos);
     }
 
     public async Task<string> ResponderAsync(IReadOnlyList<MensajeModelo> mensajes, CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(_parametros.ApiKey)) throw new AsistenteNoDisponibleException(Generico);
+        if (string.IsNullOrWhiteSpace(_parametros.ApiKey)) throw NoDisponible("falta OpenRouter:ApiKey");
 
         var cuerpo = new PedidoProveedor
         {
             Model = _parametros.Modelo,
+            // Los modelos gratuitos actuales razonan antes de contestar y superan la espera; se pide la respuesta directa.
+            Reasoning = new RazonamientoProveedor { Enabled = false },
             Messages = mensajes.Select(m => new MensajeProveedor { Role = m.Rol, Content = m.Contenido }).ToList()
         };
         using var pedido = new HttpRequestMessage(HttpMethod.Post, new Uri(_parametros.BaseUrl, "chat/completions"))
@@ -36,11 +42,11 @@ public class OpenRouterService : IOpenRouterService
         try
         {
             using var respuesta = await _http.SendAsync(pedido, cancellationToken);
-            if (!respuesta.IsSuccessStatusCode) throw new AsistenteNoDisponibleException(Generico);
+            if (!respuesta.IsSuccessStatusCode) throw NoDisponible($"estado HTTP {(int)respuesta.StatusCode}");
             var texto = await respuesta.Content.ReadAsStringAsync(cancellationToken);
             using var json = JsonDocument.Parse(texto);
             var contenido = LeerContenido(json.RootElement);
-            if (string.IsNullOrWhiteSpace(contenido)) throw new AsistenteNoDisponibleException(Generico);
+            if (string.IsNullOrWhiteSpace(contenido)) throw NoDisponible("respuesta sin contenido");
             return contenido;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -54,8 +60,15 @@ public class OpenRouterService : IOpenRouterService
         catch (Exception error) when (error is HttpRequestException or OperationCanceledException or JsonException or InvalidOperationException)
         {
             // Tiempo de espera, red o JSON inválido: sin detalles internos hacia afuera.
-            throw new AsistenteNoDisponibleException(Generico);
+            throw NoDisponible(error is OperationCanceledException ? $"sin respuesta en {_parametros.TimeoutSegundos} s" : error.GetType().Name);
         }
+    }
+
+    // Solo el motivo y el modelo van al log: nunca la clave ni el texto del pasajero.
+    private AsistenteNoDisponibleException NoDisponible(string motivo)
+    {
+        _logger.LogWarning("Asistente no disponible ({Modelo}): {Motivo}", _parametros.Modelo, motivo);
+        return new AsistenteNoDisponibleException(Generico);
     }
 
     private static string? LeerContenido(JsonElement raiz)
@@ -74,6 +87,12 @@ public class OpenRouterService : IOpenRouterService
     {
         [JsonPropertyName("model")] public string Model { get; set; } = string.Empty;
         [JsonPropertyName("messages")] public List<MensajeProveedor> Messages { get; set; } = [];
+        [JsonPropertyName("reasoning")] public RazonamientoProveedor? Reasoning { get; set; }
+    }
+
+    private sealed class RazonamientoProveedor
+    {
+        [JsonPropertyName("enabled")] public bool Enabled { get; set; }
     }
 
     private sealed class MensajeProveedor

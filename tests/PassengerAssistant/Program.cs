@@ -109,6 +109,8 @@ await Caso("contexto", async () =>
         "S1/C4: POST a chat/completions con la clave como Bearer, leída de la configuración");
     using var cuerpo = JsonDocument.Parse(pedido.Cuerpo);
     Verificar(cuerpo.RootElement.GetProperty("model").GetString() == "openrouter/free", "C4: se envía el modelo configurado");
+    Verificar(cuerpo.RootElement.TryGetProperty("reasoning", out var razonamiento) && !razonamiento.GetProperty("enabled").GetBoolean(),
+        "L10: se pide al modelo que no razone, para responder antes");
     var mensajes = cuerpo.RootElement.GetProperty("messages").EnumerateArray().ToList();
     var sistema = mensajes[0].GetProperty("content").GetString()!;
     Verificar(mensajes.Count == 2 && mensajes[0].GetProperty("role").GetString() == "system" && mensajes[1].GetProperty("role").GetString() == "user"
@@ -123,6 +125,8 @@ await Caso("contexto", async () =>
         "S2/C3: no incluye pasado mañana ni tramos sin tarifa vigente");
     Verificar(sistema.Contains("solo") && sistema.Contains("[[VIAJE") && sistema.Contains("10:00"),
         "S2/C3: indica responder solo con esos datos, el formato de sugerencia y la hora actual");
+    Verificar(sistema.Contains("Nunca muestres los códigos") && sistema.Contains("[[VIAJE P1 P3 2026-11-25 07:30]]"),
+        "L10: prohíbe mostrar los códigos internos y da un ejemplo real de la marca de viaje");
     Verificar(!pedido.Cuerpo.Contains(PasajeroA), "S5: al modelo no se envía la identidad del pasajero");
     Verificar(repo.Mensajes.Count == 2 && repo.Mensajes[0].Rol == "pasajero" && repo.Mensajes[1].Rol == "asistente"
         && repo.Mensajes.All(m => m.PasajeroId == PasajeroA && m.ConversacionId == conversacion && m.FechaUtc == ahora) && repo.Guardados == 1,
@@ -302,8 +306,22 @@ await Caso("http", async () =>
 await Caso("verificacion", async () =>
 {
     var porDefecto = ParametrosOpenRouter.Desde(new ConfigurationBuilder().Build());
-    Verificar(porDefecto.TimeoutSegundos == 12 && porDefecto.Modelo == "openrouter/free" && porDefecto.ApiKey is null,
-        "C4: sin configuración, la espera es de 12 s (menor que los 15 s del cliente Web)");
+    Verificar(porDefecto.TimeoutSegundos == 40 && porDefecto.Modelo == "google/gemma-4-26b-a4b-it:free" && porDefecto.ApiKey is null,
+        "C4/L10: sin configuración, modelo gratuito fijo y espera de 40 s (menor que los 45 s del chat Web)");
+    ParametrosOpenRouter ConModelo(string modelo) => ParametrosOpenRouter.Desde(new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["OpenRouter:Modelo"] = modelo }).Build());
+    var rechazaPago = false;
+    try { ConModelo("openai/gpt-5"); } catch (InvalidOperationException) { rechazaPago = true; }
+    Verificar(rechazaPago, "L10: un modelo que no es gratuito se rechaza al arrancar (nunca se paga)");
+    Verificar(ConModelo("openrouter/free").Modelo == "openrouter/free" && ConModelo("nvidia/nemotron-3.5-lightning:free").Modelo == "nvidia/nemotron-3.5-lightning:free",
+        "L10: se aceptan openrouter/free y cualquier modelo :free");
+
+    // Registro del motivo de un 502, sin la clave ni el contenido.
+    var registro = new RegistroPrueba();
+    var conRegistro = new OpenRouterService(new HttpClient(new FakeOpenRouterHandler(_ => ((HttpStatusCode)429, "{}"))), Parametros(), registro);
+    try { await conRegistro.ResponderAsync([new MensajeModelo("user", "hola secreta")]); } catch (AsistenteNoDisponibleException) { }
+    Verificar(registro.Lineas.Count == 1 && registro.Lineas[0].Contains("429") && !registro.Lineas[0].Contains("clave-ficticia") && !registro.Lineas[0].Contains("hola secreta"),
+        "L10: un 502 deja en el log el motivo (estado HTTP) sin la clave ni el texto del pasajero");
     ParametrosOpenRouter ConBase(string url) => ParametrosOpenRouter.Desde(new ConfigurationBuilder()
         .AddInMemoryCollection(new Dictionary<string, string?> { ["OpenRouter:BaseUrl"] = url }).Build());
     var rechazaHttp = false;
@@ -418,6 +436,15 @@ sealed class FakeCatalogo : IBusquedaItinerariosRepository
     }
     public Task<List<Tarifa>> ListarTarifasVigentesAsync(DateTime dia) =>
         Task.FromResult(Tarifas.Where(t => t.VigenteDesde.Date <= dia && t.VigenteHasta.Date >= dia).ToList());
+}
+
+sealed class RegistroPrueba : Microsoft.Extensions.Logging.ILogger<OpenRouterService>
+{
+    public List<string> Lineas { get; } = [];
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel logLevel) => true;
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+        Lineas.Add(formatter(state, exception));
 }
 
 sealed record PedidoRegistrado(string Ruta, string? Autorizacion, string Cuerpo);
