@@ -13,7 +13,11 @@ public static class InicializacionDespliegue
     // Migrar y sembrar una base remota tarda más que el límite de comando de la aplicación (30 s en Production).
     private const int TiempoComandoSegundos = 300;
 
-    // La siembra guarda primero los contadores y después los usuarios: contadores sin usuarios es una siembra cortada.
+    // La siembra guarda primero sus contadores y después los usuarios: sus contadores sin usuarios es una siembra cortada.
+    // Contadores que crea la siembra (ReinicioLocal.SembrarAsync). Las migraciones insertan otros (IC-, PG-, CO-, CS-, TI-):
+    // contarlos haría que una base recién migrada pareciera a medio sembrar.
+    public static readonly string[] PrefijosSiembra = ["US-", "RO-", "SA-"];
+
     public static EstadoSiembra Evaluar(int usuarios, int contadores) =>
         usuarios > 0 ? EstadoSiembra.Sembrada : contadores > 0 ? EstadoSiembra.Parcial : EstadoSiembra.Vacia;
 
@@ -45,7 +49,7 @@ public static class InicializacionDespliegue
         Console.WriteLine("Inicialización del despliegue: migraciones aplicadas.");
 
         var usuarios = await contexto.Usuarios.CountAsync();
-        var estado = Evaluar(usuarios, await contexto.Contadores.CountAsync());
+        var estado = Evaluar(usuarios, await contexto.Contadores.CountAsync(c => PrefijosSiembra.Contains(c.Prefijo)));
         if (estado == EstadoSiembra.Sembrada)
         {
             Console.WriteLine($"Inicialización del despliegue: la base ya tiene {usuarios} usuario(s); no se siembra.");

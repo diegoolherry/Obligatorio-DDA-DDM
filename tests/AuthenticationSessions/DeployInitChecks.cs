@@ -28,6 +28,19 @@ internal static class DeployInitChecks
         check(InicializacionDespliegue.Evaluar(usuarios: 0, contadores: 3) == EstadoSiembra.Parcial,
             "deploy init detects a half-seeded database (counters without users) instead of seeding again");
 
+        // First Railway deploy: migrations insert their own counters (IC-, PG-, CO-, CS-, TI-); only the seed's counters
+        // may mark a half-seeded database, or a freshly migrated database is never seeded.
+        var raiz = Directory.GetCurrentDirectory();
+        var prefijosMigraciones = Directory.GetFiles(Path.Combine(raiz, "scripts/database"), "*.sql")
+            .SelectMany(f => System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(f), @"INSERT INTO `contador_entidad`[^;]*?VALUES \('([A-Z]+-)'")
+                .Select(m => m.Groups[1].Value))
+            .ToHashSet();
+        var reinicio = File.ReadAllText(Path.Combine(raiz, "src/Api/API-Berruti/API-Berruti/Data/ReinicioLocal.cs"));
+        check(prefijosMigraciones.SetEquals(["IC-", "PG-", "CO-", "CS-", "TI-"])
+            && InicializacionDespliegue.PrefijosSiembra.Length > 0
+            && InicializacionDespliegue.PrefijosSiembra.All(p => !prefijosMigraciones.Contains(p) && reinicio.Contains($"Prefijo = \"{p}\"")),
+            "half-seed detection counts only the seed's own counters, never the ones migrations insert");
+
         // Verifier finding 1: the destructive local reset must never run against the deployed database.
         foreach (var nombre in new[] { "Production", "production" })
             check(await ReinicioLocal.EjecutarAsync(sinBase, Config("demo-ficticia"), new Entorno(nombre)) == 2,
