@@ -1454,6 +1454,34 @@
         "La Web y Mobile apuntan a la URL desplegada mediante configuración, sin cambiar el código, y el recorrido de ingreso, búsqueda y compra TEST funciona contra el despliegue.",
         "Una guía en docs/how-to explica cómo desplegar, recrear la base y rotar los secretos, y el informe actualiza la decisión de despliegue distinguiendo lo comprobado de lo pendiente."
       ]
+    },
+    {
+      "id": "FIN-025",
+      "name": "Publicar la app Mobile como APK instalable (EAS Build preview)",
+      "description": "Pedido de Diego (2026-12-07): «quiero q crees una tarea q sea deploy mobile», «diria q es el primero» (APK Android con EAS Build, distribución interna) y «tengo una ppt del profe q nos mostro todo esto. Diria q era un build». Fuente docente: 02_Guía_de_Publicación_Expo.pdf (Estación 3 - Previews internas: eas build --profile preview, APK sin Metro, instalable por enlace) y Flujo_de_publicación_móvil.png. Se genera un APK Android con el perfil preview de EAS que apunta a la API desplegada en Railway (FIN-024), para instalarlo por enlace sin Metro ni tienda. Fuera de alcance: iOS (el IPA Ad Hoc exige la membresía paga de Apple) y la publicación en tiendas (perfil production, AAB y eas submit), que necesitan cuentas pagas y una decisión aparte. Datos ficticios y pagos Mercado Pago solo en TEST.",
+      "priority": "media",
+      "area": [
+        "Mobile",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-07T09:46:19-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-024"
+      ],
+      "acceptanceCriteria": [
+        "src/Mobile/eas.json se versiona con los perfiles development, preview (distribution internal y android.buildType apk) y production, y app.json define un android.package estable y la versión visible.",
+        "EXPO_PUBLIC_API_URL apunta a la URL pública de Railway mediante una variable de entorno de EAS del entorno preview, sin cambiar el código; ningún secreto (JWT, claves de Mercado Pago u OpenRouter, contraseñas) usa el prefijo EXPO_PUBLIC_, y npx expo config --type public lo confirma.",
+        "Antes de compilar pasan npx tsc --noEmit, npx expo-doctor y las pruebas de tests/Mobile*; eas build --platform android --profile preview genera un APK descargable por enlace.",
+        "En un Android físico, con el APK instalado y sin Metro, funcionan el ingreso, la búsqueda Ombúes–Colonia, la compra TEST y los tickets con QR contra Railway, incluida la espera cuando la API o MySQL están dormidos; si FIN-016 está integrado, el mapa se ve en el APK con su configuración nativa fuera del repositorio.",
+        "Una guía en docs/how-to explica cómo compilar, instalar y actualizar el APK y cambiar la URL de la API, y el informe registra el despliegue Mobile distinguiendo lo comprobado de lo pendiente (iOS y tiendas fuera de alcance)."
+      ],
+      "evidence": ""
     }
   ]
 }
