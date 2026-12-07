@@ -41,6 +41,19 @@ internal static class DeployInitChecks
             && InicializacionDespliegue.PrefijosSiembra.All(p => !prefijosMigraciones.Contains(p) && reinicio.Contains($"Prefijo = \"{p}\"")),
             "half-seed detection counts only the seed's own counters, never the ones migrations insert");
 
+        // Railway Free plan: MySQL sleeps and needs a few seconds to wake; the first connection is refused.
+        var intentos = 0;
+        var esperas = new List<TimeSpan>();
+        var despierta = await InicializacionDespliegue.EsperarBaseAsync(() => Task.FromResult(++intentos >= 3), 24, TimeSpan.FromSeconds(5),
+            espera => { esperas.Add(espera); return Task.CompletedTask; });
+        check(despierta && intentos == 3 && esperas.Count == 2 && esperas.All(e => e == TimeSpan.FromSeconds(5)),
+            "deploy init waits for a sleeping database and stops waiting once it answers");
+        intentos = 0;
+        esperas.Clear();
+        var nunca = await InicializacionDespliegue.EsperarBaseAsync(() => { intentos++; return Task.FromResult(false); }, 4, TimeSpan.FromSeconds(5),
+            espera => { esperas.Add(espera); return Task.CompletedTask; });
+        check(!nunca && intentos == 4 && esperas.Count == 3, "deploy init gives up after the configured attempts without a trailing wait");
+
         // Verifier finding 1: the destructive local reset must never run against the deployed database.
         foreach (var nombre in new[] { "Production", "production" })
             check(await ReinicioLocal.EjecutarAsync(sinBase, Config("demo-ficticia"), new Entorno(nombre)) == 2,

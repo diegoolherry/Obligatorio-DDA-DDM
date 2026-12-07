@@ -21,6 +21,18 @@ public static class InicializacionDespliegue
     public static EstadoSiembra Evaluar(int usuarios, int contadores) =>
         usuarios > 0 ? EstadoSiembra.Sembrada : contadores > 0 ? EstadoSiembra.Parcial : EstadoSiembra.Vacia;
 
+    // En la capa gratuita de Railway MySQL se duerme y tarda unos segundos en despertar: el primer intento se rechaza.
+    public static async Task<bool> EsperarBaseAsync(Func<Task<bool>> puedeConectar, int intentos, TimeSpan espera,
+        Func<TimeSpan, Task> demorar)
+    {
+        for (var intento = 1; intento <= intentos; intento++)
+        {
+            if (await puedeConectar()) return true;
+            if (intento < intentos) await demorar(espera);
+        }
+        return false;
+    }
+
     public static async Task<int> EjecutarAsync(IServiceProvider servicios, IConfiguration configuracion, IHostEnvironment entorno)
     {
         if (!entorno.IsProduction())
@@ -45,6 +57,11 @@ public static class InicializacionDespliegue
             return 2;
         }
         contexto.Database.SetCommandTimeout(TiempoComandoSegundos);
+        if (!await EsperarBaseAsync(() => contexto.Database.CanConnectAsync(), 24, TimeSpan.FromSeconds(5), espera => Task.Delay(espera)))
+        {
+            Console.Error.WriteLine("Inicialización del despliegue: la base no respondió en 2 minutos.");
+            return 1;
+        }
         await contexto.Database.MigrateAsync();
         Console.WriteLine("Inicialización del despliegue: migraciones aplicadas.");
 
