@@ -11,7 +11,7 @@ Guía para desplegar la API y una base MySQL administrada en [Railway](https://r
 | Código: validación de conexión en Production, encabezados del proxy, `--inicializar-despliegue`, `Dockerfile`, `railway.json` | Implementado en la rama `feature/fin-024-deploy-railway`; cubierto por pruebas unitarias (ver el PR para el resultado ejecutado). |
 | Build de la imagen Docker | Verificado en Railway (2026-12-06). |
 | Despliegue real en Railway, migración y seed remotos | Verificado (2026-12-06, commit `7d5b984`): pre-deploy migró y sembró la demo; la API responde por HTTPS (catálogo 200; ingreso con clave incorrecta 401, no 400; HTTP plano redirige 301 a HTTPS). |
-| Recorrido Web contra la URL pública | Ingreso del pasajero demo y búsqueda Ombúes → Colonia verificados (2026-12-06, Web local con `Api__BaseUrl` apuntando a Railway). **Pendiente:** compra TEST (faltan las variables de Mercado Pago) y recorrido en Mobile. |
+| Recorrido Web contra la URL pública | Verificado en Web (2026-12-06, Web local con `Api__BaseUrl` apuntando a Railway): ingreso del pasajero demo, búsqueda Ombúes → Colonia, compra TEST aprobada (compra CO-1, tickets TI-1 y TI-2) y «Mis compras» con QR. **Pendiente:** recorrido en Mobile. |
 | Plan de Railway | **Free** (decisión de Diego, 2026-12-06; falta la confirmación de Enzo en el PR). Límites en la sección siguiente. |
 
 ## Capa gratuita: límites
@@ -27,6 +27,8 @@ Observado en el primer deploy:
 
 - La plantilla de MySQL arranca con `--innodb-buffer-pool-size=1G`, más que la RAM del plan. Se bajó a `128M` en el *Start Command* del servicio MySQL (*Settings → Deploy*).
 - MySQL se duerme a los pocos segundos sin uso y tarda 5 a 7 s en despertar. El pre-deploy reintenta la conexión cada 5 s hasta 2 minutos. En uso normal, el primer pedido tras una pausa puede fallar o tardar; el siguiente funciona.
+- El pago TEST exige pagar con un **comprador de prueba** de Mercado Pago («Ingresar con mi cuenta»); con tarjeta como invitado Mercado Pago responde «Una de las partes con la que intentas hacer el pago es de prueba.».
+- «Verificar pago» consulta a Mercado Pago y puede tardar más de 10 s; tras un arranque en frío la primera verificación puede mostrar «No se pudo confirmar el resultado». Volver a verificar el mismo intento lo resuelve y no crea otro pago.
 - Pendiente: comprobar que el crédito mensual alcance.
 
 ## 1. Desplegar
