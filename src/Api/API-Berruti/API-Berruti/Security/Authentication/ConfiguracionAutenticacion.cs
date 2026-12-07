@@ -17,16 +17,33 @@ public static class ConfiguracionAutenticacion
     {
         if (string.IsNullOrWhiteSpace(cadena)) throw new InvalidOperationException();
         var conexion = new MySqlConnectionStringBuilder(cadena);
+        // FIN-024: el despliegue (Production) acepta una base remota administrada con usuario propio de la aplicación.
+        // Sin distinguir mayúsculas, igual que IHostEnvironment.IsProduction().
+        if (string.Equals(entorno, Environments.Production, StringComparison.OrdinalIgnoreCase))
+        {
+            // MySQL ignora los espacios finales del usuario: 'root ' también es root.
+            if (string.IsNullOrWhiteSpace(conexion.UserID) ||
+                string.Equals(conexion.UserID.Trim(), "root", StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrWhiteSpace(conexion.Password))
+                throw new InvalidOperationException();
+            return Endurecer(conexion, conexionSegundos: 15, comandoSegundos: 30);
+        }
         var local = conexion.Server is "localhost" or "127.0.0.1" or "::1";
         var pareja = entorno == "Development" && conexion.Database == "berrutilocal" && conexion.UserID == "berruti_app" ||
             entorno == "AuthenticationTests" && conexion.Database == "berrutiauthtests" && conexion.UserID == "berruti_test" ||
             entorno == "PurchaseTests" && conexion.Database == "berruticomprastests" && conexion.UserID == "berruti_purchase_test";
         if (!local || !pareja || conexion.Port != 3306 || string.IsNullOrWhiteSpace(conexion.Password))
             throw new InvalidOperationException();
+        return Endurecer(conexion, conexionSegundos: 3, comandoSegundos: 5);
+    }
+
+    private static MySqlConnectionStringBuilder Endurecer(MySqlConnectionStringBuilder conexion,
+        uint conexionSegundos, uint comandoSegundos)
+    {
         conexion.PersistSecurityInfo = false;
         conexion.AllowLoadLocalInfile = false;
-        conexion.ConnectionTimeout = 3;
-        conexion.DefaultCommandTimeout = 5;
+        conexion.ConnectionTimeout = conexionSegundos;
+        conexion.DefaultCommandTimeout = comandoSegundos;
         return conexion;
     }
 

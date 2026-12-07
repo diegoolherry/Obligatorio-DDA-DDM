@@ -94,6 +94,44 @@ if (purchaseConfigurationOnly)
             try { ConfiguracionAutenticacion.ValidarConexion(connectionString, environment); return false; }
             catch (InvalidOperationException) { return true; }
         });
+    // FIN-024 S6: en Production se acepta cualquier base remota con usuario propio (no root) y contraseña.
+    Prueba("Production acepta una base remota con usuario propio y contraseña, con flags endurecidos y timeouts remotos", () =>
+    {
+        var conexion = ConfiguracionAutenticacion.ValidarConexion(
+            "Server=mysql.railway.internal;Port=13306;Database=railway;User ID=berruti_app;Password=ficticia", "Production");
+        return conexion.Server == "mysql.railway.internal" && conexion.Port == 13306 && conexion.Database == "railway" &&
+            !conexion.PersistSecurityInfo && !conexion.AllowLoadLocalInfile &&
+            conexion.ConnectionTimeout == 15 && conexion.DefaultCommandTimeout == 30;
+    });
+    Prueba("el nombre del entorno Production se compara sin distinguir mayúsculas, como IsProduction()", () =>
+        ConfiguracionAutenticacion.ValidarConexion(
+            "Server=mysql.railway.internal;Port=3306;Database=railway;User ID=berruti_app;Password=ficticia", "production").ConnectionTimeout == 15);
+    Prueba("Development conserva los timeouts locales de 3 y 5 segundos", () =>
+    {
+        var conexion = ConfiguracionAutenticacion.ValidarConexion(
+            "Server=localhost;Port=3306;Database=berrutilocal;User ID=berruti_app;Password=ficticia", "Development");
+        return conexion.ConnectionTimeout == 3 && conexion.DefaultCommandTimeout == 5;
+    });
+    foreach (var (connectionString, environment) in new[]
+    {
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=root;Password=ficticia", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=ROOT;Password=ficticia", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID='root ';Password=ficticia", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=berruti_app", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=;Password=ficticia", "Production"),
+        ("Server=mysql.railway.internal;Port=3306;Database=berrutilocal;User ID=berruti_app;Password=ficticia", "Development"),
+        ("Server=mysql.railway.internal;Port=3306;Database=railway;User ID=berruti_app;Password=ficticia", "Staging"),
+    })
+        Prueba($"se rechaza la conexión remota inválida para {environment}", () =>
+        {
+            try { ConfiguracionAutenticacion.ValidarConexion(connectionString, environment); return false; }
+            catch (InvalidOperationException) { return true; }
+        });
+    Prueba("una cadena vacía se rechaza en Production", () =>
+    {
+        try { ConfiguracionAutenticacion.ValidarConexion("", "Production"); return false; }
+        catch (InvalidOperationException) { return true; }
+    });
     Console.WriteLine($"Comprobaciones de configuración PurchaseTests: {pruebas - fallos} aprobadas, {fallos} fallidas.");
     return fallos == 0 ? 0 : 1;
 }
@@ -451,7 +489,8 @@ ServiceProvider ConstruirProveedor(IConfiguration config)
     return coleccion.BuildServiceProvider();
 }
 (int Estado, string Autenticar, string Cache, string Cuerpo, int Invocaciones) Pipeline(
-    string metodoControlador, string ruta, string verbo, string? encabezado, bool https = true)
+    string metodoControlador, string ruta, string verbo, string? encabezado, bool https = true,
+    string? protoReenviado = null, string entornoProxy = "AuthenticationTests")
 {
     var metodo = typeof(API_Berruti.Controllers.AuthenticationController).GetMethod(metodoControlador)!;
     var metadatos = metodo.GetCustomAttributes(true);
@@ -464,6 +503,7 @@ ServiceProvider ConstruirProveedor(IConfiguration config)
     ctx.Request.Method = verbo;
     ctx.Response.Body = new MemoryStream();
     if (encabezado != null) ctx.Request.Headers.Authorization = encabezado;
+    if (protoReenviado != null) ctx.Request.Headers["X-Forwarded-Proto"] = protoReenviado;
     var invocaciones = 0;
     ctx.SetEndpoint(new Endpoint(async context =>
     {
@@ -477,6 +517,7 @@ ServiceProvider ConstruirProveedor(IConfiguration config)
         else throw new InvalidOperationException();
     }, new EndpointMetadataCollection(metadatos), "sonda"));
     var app = new ApplicationBuilder(proveedorPipeline);
+    ConfiguracionProxy.UsarProxyDeDespliegue(app, new Entorno { EnvironmentName = entornoProxy });
     UseMiddlewareExtensions.UseMiddleware<LimiteAutenticacion>(app);
     AuthAppBuilderExtensions.UseAuthentication(app);
     AuthorizationAppBuilderExtensions.UseAuthorization(app);
@@ -575,6 +616,26 @@ Prueba("S8 HTTP con Bearer se rechaza antes de autenticar (400 httpsRequerido)",
     var r = Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + TokenEmitido("Pasajero"), https: false);
     return r.Estado == 400 && r.Invocaciones == 0 && r.Cache == "no-store" && r.Cuerpo.Contains("httpsRequerido");
 });
+// FIN-024 S7: en Production la API confía en X-Forwarded-Proto del proxy de Railway; fuera de Production lo ignora.
+Prueba("FIN-024 Production: HTTP con X-Forwarded-Proto https y Bearer válido llega a la acción (200)", () =>
+{
+    var r = Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + TokenEmitido("Pasajero"), https: false,
+        protoReenviado: "https", entornoProxy: "Production");
+    return r == (200, "", "no-store", CuerpoPasajero, 1);
+});
+Prueba("FIN-024 Production: HTTP sin X-Forwarded-Proto sigue rechazándose (400 httpsRequerido)", () =>
+{
+    var r = Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + TokenEmitido("Pasajero"), https: false,
+        entornoProxy: "Production");
+    return r.Estado == 400 && r.Invocaciones == 0 && r.Cuerpo.Contains("httpsRequerido");
+});
+foreach (var entorno in new[] { "Development", "AuthenticationTests" })
+    Prueba($"FIN-024 {entorno}: X-Forwarded-Proto https se ignora y HTTP sigue en 400 httpsRequerido", () =>
+    {
+        var r = Pipeline("PruebaPasajero", "prueba-pasajero", "GET", "Bearer " + TokenEmitido("Pasajero"), https: false,
+            protoReenviado: "https", entornoProxy: entorno);
+        return r.Estado == 400 && r.Invocaciones == 0 && r.Cuerpo.Contains("httpsRequerido");
+    });
 Prueba("S3 salida: 204 sin cuerpo; sin token 401; el JWT sigue válido hasta exp (sin estado de servidor)", () =>
 {
     var token = "Bearer " + TokenEmitido("Pasajero");
@@ -775,6 +836,8 @@ Prueba("FIN-023 el CuentasRepository real guarda la contraseña solo como hash d
         hasherReal.VerifyHashedPassword(guardado, guardado.Contrasena, plana) == PasswordVerificationResult.Success &&
         hasherReal.VerifyHashedPassword(guardado, guardado.Contrasena, plana + "x") == PasswordVerificationResult.Failed;
 });
+// FIN-024 S8: inicialización del despliegue (sin base: los rechazos ocurren antes de resolver el DbContext).
+await DeployInitChecks.RunAsync((ok, nombre) => Prueba(nombre, () => ok));
 Console.WriteLine($"{pruebas - fallos}/{pruebas} comprobaciones unitarias PASS. No demuestra HTTP público ni MySQL.");
 return fallos == 0 ? 0 : 1;
 
