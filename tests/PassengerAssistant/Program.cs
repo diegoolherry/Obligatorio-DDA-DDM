@@ -405,6 +405,12 @@ await Caso("viaje detectado", async () =>
         && r2.Sugerencias.Count == 0,
         "L11: la repregunta sin paradas usa el viaje de la pregunta anterior del pasajero");
 
+    // L13: una llegada escrita en prosa («llega a las 09:00») no es una salida, aunque coincida con otra salida real.
+    var prosa = new FakeOpenRouterHandler(_ => (HttpStatusCode.OK, RespuestaOpenRouter("La de las 07:30 llega a las 09:00; la otra llegando a las 9:00 no existe, hasta las 09:00 no hay más.")));
+    var r4 = await NuevoServicio(new FakeMensajesRepository(), prosa).EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = Guid.NewGuid(), Pregunta = "De Carmelo a Mercedes mañana" });
+    Verificar(r4.Sugerencias.Select(s => s.Salida).SequenceEqual([manana.AddHours(7.5)]),
+        "L13: «llega a las», «llegando a las» y «hasta las» marcan llegadas: no generan botón");
+
     var sinRuta = new FakeOpenRouterHandler(_ => (HttpStatusCode.OK, RespuestaOpenRouter("Hay salidas a las 07:30.")));
     var r3 = await NuevoServicio(new FakeMensajesRepository(), sinRuta).EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = Guid.NewGuid(), Pregunta = "¿Qué horarios hay mañana?" });
     Verificar(r3.Sugerencias.Count == 0 && !JsonDocument.Parse(sinRuta.Pedidos[0].Cuerpo).RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!.Contains("Itinerarios reales de"),

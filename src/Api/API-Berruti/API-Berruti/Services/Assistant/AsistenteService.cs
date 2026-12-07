@@ -45,6 +45,9 @@ public partial class AsistenteService(
     // pero no la de una viñeta «- 07:30».
     [GeneratedRegex(@"(?<!\d\s?[–\-]\s?)\b(\d{1,2}):(\d{2})\b")]
     private static partial Regex HoraNombrada();
+    // L13: una hora precedida por «llega a las», «llegando a las», «llegada 09:00» o «hasta las» es una llegada.
+    [GeneratedRegex(@"(?:\blleg\w*|\bhasta)\s+(?:a\s+)?(?:las?\s+)?$", RegexOptions.IgnoreCase)]
+    private static partial Regex LlegadaPrevia();
     [GeneratedRegex(@"(?<=\S)[ \t]{2,}(?=\S)")]
     private static partial Regex EspaciosRepetidos();
     [GeneratedRegex(@"\n{3,}")]
@@ -298,6 +301,8 @@ public partial class AsistenteService(
         foreach (Match hora in HoraNombrada().Matches(texto))
         {
             if (sugerencias.Count >= MaximoSugerencias) return;
+            var previo = texto[Math.Max(0, hora.Index - 30)..hora.Index];
+            if (LlegadaPrevia().IsMatch(previo)) continue;
             var h = int.Parse(hora.Groups[1].Value, CultureInfo.InvariantCulture);
             var m = int.Parse(hora.Groups[2].Value, CultureInfo.InvariantCulture);
             var itinerario = viaje.Itinerarios.FirstOrDefault(i => i.Salida.Hour == h && i.Salida.Minute == m);
