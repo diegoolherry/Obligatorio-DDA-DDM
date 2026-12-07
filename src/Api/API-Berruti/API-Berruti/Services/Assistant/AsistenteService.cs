@@ -139,6 +139,9 @@ public partial class AsistenteService(
         foreach (var (codigo, parada) in codigos.OrderBy(c => int.Parse(c.Key[1..], CultureInfo.InvariantCulture)))
             texto.AppendLine($"{codigo} {parada.Nombre}");
 
+        // L12: con un viaje detectado, la grilla general distrae al modelo (tomaba horarios de otros tramos): solo van sus itinerarios.
+        if (viaje is not null) return texto.ToString().TrimEnd();
+
         texto.AppendLine();
         texto.AppendLine("Salidas disponibles (hora local, tarifa en pesos):");
         var hayServicios = false;

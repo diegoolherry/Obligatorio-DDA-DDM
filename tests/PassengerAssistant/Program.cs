@@ -392,6 +392,8 @@ await Caso("viaje detectado", async () =>
     Verificar(sistema.Contains("Itinerarios reales de Carmelo a Mercedes para 2026-11-25") && sistema.Contains("07:30–09:10 $420 directo")
         && sistema.Contains("09:00–10:40 $420 directo"),
         "L11: la API detecta origen, destino y día (sin mayúsculas ni tildes) y agrega los itinerarios reales");
+    Verificar(!sistema.Contains("Salidas disponibles") && !sistema.Contains("12:00–13:40"),
+        "L12: con un viaje detectado no se manda la grilla general (el modelo tomaba horarios de otros tramos)");
     Verificar(r1.Sugerencias.Select(s => s.Salida).SequenceEqual([manana.AddHours(7.5), manana.AddHours(9)]),
         "L11: sin marcas, cada hora real nombrada (también en viñetas «- 07:30–09:10») genera su botón; 08:00 no existe y 09:10 es llegada");
     Verificar(r1.Respuesta == "Mañana tenés Carmelo → Mercedes:\n- 07:30–09:10 (directo)\n- 9:00 también. A las 08:00 no hay.",
