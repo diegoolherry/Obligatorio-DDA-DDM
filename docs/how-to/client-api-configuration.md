@@ -25,6 +25,8 @@ API expone OpenAPI solo en Development. Ambos servidores incluyen redirección H
 
 Un túnel Expo sirve al desarrollo de Mobile/Metro; **no convierte automáticamente la API local en una API pública**. No se verificaron exposición LAN ni reglas de firewall.
 
+Para apuntar Web y Mobile a la API desplegada en Railway, ver la [guía de despliegue](deploy-railway.md#6-apuntar-web-y-mobile).
+
 ### Probar en el celular con un túnel de Cloudflare
 
 Las pruebas en iPhone usan un túnel temporal de `cloudflared` hacia la API local. **El túnel debe apuntar al perfil `https`**: el ingreso y las operaciones con sesión exigen HTTPS en la API ([`LimiteAutenticacion`](../../src/Api/API-Berruti/API-Berruti/Security/Authentication/LimiteAutenticacion.cs), [`ConfiguracionAutenticacion`](../../src/Api/API-Berruti/API-Berruti/Security/Authentication/ConfiguracionAutenticacion.cs)). Con el perfil `http`, la búsqueda anónima funciona pero el ingreso responde `400 httpsRequerido` y la app muestra «Respuesta inválida del servidor» (observado el 2026-11-12).
