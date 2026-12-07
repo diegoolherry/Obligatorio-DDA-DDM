@@ -69,6 +69,7 @@ builder.Services.AddScoped<ICatalogoAdministracionService, CatalogoAdministracio
 builder.Services.AddSingleton(ParametrosUbicacion.Desde(builder.Configuration));
 builder.Services.AddScoped<IUbicacionRepository, UbicacionRepository>();
 builder.Services.AddScoped<IUbicacionService, UbicacionService>();
+builder.Services.AddSingleton<VigiliaBase>();
 // EF diagnostics can include provider details; keep authentication failures sanitized.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
 
@@ -76,6 +77,8 @@ var app = builder.Build();
 
 if (args.Contains(ReinicioLocal.Argumento))
     return await ReinicioLocal.EjecutarAsync(app.Services, builder.Configuration, app.Environment);
+if (args.Contains(InicializacionDespliegue.Argumento))
+    return await InicializacionDespliegue.EjecutarAsync(app.Services, builder.Configuration, app.Environment);
 
 // El arranque normal exige una clave JWT válida (Jwt__Key, fuera de Git); el reinicio local no firma tokens.
 try { ConfiguracionJwt.Leer(builder.Configuration); }
@@ -91,6 +94,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UsarProxyDeDespliegue(app.Environment);
+if (app.Environment.IsProduction()) app.UseMiddleware<EsperaBaseDormida>();
 app.UseMiddleware<LimiteAutenticacion>();
 app.UseHttpsRedirection();
 

@@ -61,6 +61,24 @@ Check(result.Exito && result.EstadoHttp == 204 && !service.Estado.Autenticada &&
 int calls = fake.Calls;
 result = await service.ConsultarIdentidadAsync();
 Check(!result.Exito && fake.Calls == calls, "no authorization after logout");
+// FIN-024: la API desplegada emite "ahora + 7 días" con su propio reloj; unos segundos de desfase no invalidan la sesión.
+string ConVence(TimeSpan desdeAhora) => JsonSerializer.Serialize(new { identificadorUsuario = id, rol = "pasajero", token,
+    venceEnUtc = new TestClock().GetUtcNow().Add(desdeAhora).ToString("yyyy-MM-ddTHH:mm:ss.ffffff'Z'") });
+foreach (var (desdeAhora, acepta, nombre) in new[]
+{
+    (TimeSpan.FromDays(7) + TimeSpan.FromSeconds(2), true, "7 days plus 2 s of server clock skew"),
+    (TimeSpan.FromDays(7) + TimeSpan.FromMinutes(5), true, "7 days plus the 5 min tolerance"),
+    (TimeSpan.FromDays(7) + TimeSpan.FromMinutes(6), false, "beyond 7 days plus the 5 min tolerance"),
+})
+{
+    using var alcanceReloj = provider.CreateScope();
+    var sesionReloj = alcanceReloj.ServiceProvider.GetRequiredService<ISesionCliente>();
+    fake.Reply = _ => Task.FromResult(Response(200, ConVence(desdeAhora)));
+    var ingreso = await sesionReloj.IngresarAsync(Input());
+    Check(ingreso.Exito == acepta && sesionReloj.Estado.Autenticada == acepta &&
+        (acepta || ingreso.Codigo == "respuestaInvalida"), $"login expiry {nombre}: {(acepta ? "accepted" : "rejected")}");
+}
+calls = fake.Calls;
 using (var otherScope = provider.CreateScope())
     Check(!otherScope.ServiceProvider.GetRequiredService<ISesionCliente>().Estado.Autenticada, "isolated DI scopes");
 
