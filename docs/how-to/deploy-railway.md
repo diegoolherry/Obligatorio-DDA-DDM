@@ -26,7 +26,7 @@ Según la [documentación de Railway](https://docs.railway.com/pricing/free-plan
 Observado en el primer deploy:
 
 - La plantilla de MySQL arranca con `--innodb-buffer-pool-size=1G`, más que la RAM del plan. Se bajó a `128M` en el *Start Command* del servicio MySQL (*Settings → Deploy*).
-- MySQL se duerme a los pocos segundos sin uso y tarda 5 a 7 s en despertar. El pre-deploy reintenta la conexión cada 5 s hasta 2 minutos. En uso normal, el primer pedido tras una pausa puede fallar o tardar; el siguiente funciona.
+- MySQL se duerme tras unos minutos sin uso y tarda 5 a 7 s en despertar. El pre-deploy reintenta la conexión cada 5 s hasta 2 minutos. En Production la API espera a MySQL (hasta 8 sondeos de 1 s) si no lo usó en los últimos 30 s. Medido el 2026-12-06 con MySQL dormido: el catálogo respondió 200 en 12,7 s (incluye despertar la API y MySQL). Ese tiempo supera los 12 s de espera de Mobile; la Web espera 15 s.
 - El pago TEST exige pagar con un **comprador de prueba** de Mercado Pago («Ingresar con mi cuenta»); con tarjeta como invitado Mercado Pago responde «Una de las partes con la que intentas hacer el pago es de prueba.».
 - «Verificar pago» consulta a Mercado Pago y puede tardar más de 10 s; tras un arranque en frío la primera verificación puede mostrar «No se pudo confirmar el resultado». Volver a verificar el mismo intento lo resuelve y no crea otro pago.
 - Pendiente: comprobar que el crédito mensual alcance.
