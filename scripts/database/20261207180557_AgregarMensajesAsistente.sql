@@ -15,4 +15,3 @@ INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
 VALUES ('20261207180557_AgregarMensajesAsistente', '10.0.11');
 
 COMMIT;
-
