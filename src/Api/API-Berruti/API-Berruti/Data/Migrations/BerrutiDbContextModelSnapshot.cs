@@ -19,6 +19,49 @@ namespace API_Berruti.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.11")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("API_Berruti.Models.Assistant.MensajeAsistente", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("mensaje_id");
+
+                    b.Property<string>("Contenido")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("contenido")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4");
+
+                    b.Property<Guid>("ConversacionId")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("conversacion_id");
+
+                    b.Property<DateTime>("FechaUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("fecha_utc");
+
+                    b.Property<string>("PasajeroId")
+                        .IsRequired()
+                        .HasMaxLength(43)
+                        .HasColumnType("varchar(43)")
+                        .HasColumnName("pasajero_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("Rol")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("varchar(10)")
+                        .HasColumnName("rol");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversacionId", "Id")
+                        .HasDatabaseName("ix_mensaje_asistente_conversacion");
+
+                    b.ToTable("mensaje_asistente", (string)null);
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Authentication.ContadorEntidad", b =>
                 {
                     b.Property<string>("Prefijo")

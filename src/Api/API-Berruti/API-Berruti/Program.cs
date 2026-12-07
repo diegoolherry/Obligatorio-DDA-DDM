@@ -7,6 +7,8 @@ using API_Berruti.Services.Location;
 using API_Berruti.Repositories.Catalogo;
 using API_Berruti.Services.Catalogo;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Repositories.Assistant;
+using API_Berruti.Services.Assistant;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -70,6 +72,11 @@ builder.Services.AddSingleton(ParametrosUbicacion.Desde(builder.Configuration));
 builder.Services.AddScoped<IUbicacionRepository, UbicacionRepository>();
 builder.Services.AddScoped<IUbicacionService, UbicacionService>();
 builder.Services.AddSingleton<VigiliaBase>();
+// FIN-022: asistente de IA. OpenRouter:ApiKey (user-secrets o OpenRouter__ApiKey) solo se exige al llamar al proveedor.
+builder.Services.AddSingleton(ParametrosOpenRouter.Desde(builder.Configuration));
+builder.Services.AddHttpClient<IOpenRouterService, OpenRouterService>();
+builder.Services.AddScoped<IMensajesAsistenteRepository, MensajesAsistenteRepository>();
+builder.Services.AddScoped<IAsistenteService, AsistenteService>();
 // EF diagnostics can include provider details; keep authentication failures sanitized.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
 
