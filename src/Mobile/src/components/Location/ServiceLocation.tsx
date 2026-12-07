@@ -3,9 +3,10 @@ import { ActivityIndicator, Text, View } from 'react-native';
 import type { ConsultaUbicacionResponse } from '../../contracts/location';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { ILocationService } from '../../services/Location/ILocationService';
-import { formatAge, formatUruguayDateTime, localHour } from '../../services/Location/locationFormat';
+import { formatAge, formatUruguayDateTime, localHour, serviceMapView } from '../../services/Location/locationFormat';
 import { useServicePages } from '../../hooks/useServicePages';
 import { Action, MoreServices, Notice, ServiceChooser, parts } from './LocationParts';
+import { ServiceMap } from './ServiceMap';
 
 type DetailState =
   | { status: 'idle' }
@@ -134,6 +135,7 @@ function Detail({ data }: { data: ConsultaUbicacionResponse }) {
   const position = data.ultimaPosicion;
   const updated = position ? formatUruguayDateTime(position.recibidaUtc) : undefined;
   const hasArrival = data.llegadaAproximada !== null && data.estadoDemora !== 'sinDatos';
+  const mapView = serviceMapView(data);
   return (
     <View className={parts.section}>
       <Text className={parts.subtitle} accessibilityRole="header">{data.servicio.origen} → {data.servicio.destino}</Text>
@@ -146,6 +148,7 @@ function Detail({ data }: { data: ConsultaUbicacionResponse }) {
         <Notice kind="info">Todavía no se recibieron posiciones de este servicio.</Notice>
       ) : (
         <>
+          {mapView && <ServiceMap view={mapView} title={`${data.servicio.origen} → ${data.servicio.destino}`} />}
           <Text className={parts.text}>Latitud {position.latitud.toFixed(6)} · longitud {position.longitud.toFixed(6)}</Text>
           <Text className={parts.text}>Actualizada: {updated ?? 'fecha no disponible'} (hora de Uruguay)</Text>
           <Text className={parts.text}>Antigüedad: {formatAge(position.antiguedadSegundos)}</Text>
