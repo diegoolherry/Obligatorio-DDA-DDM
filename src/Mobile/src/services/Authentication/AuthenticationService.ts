@@ -106,7 +106,7 @@ export class AuthenticationService implements IAuthenticationService {
   private generation = 0;
   private registering = false;
 
-  constructor(url?: string, transport: typeof fetch = fetch, clock: () => number = Date.now, timeoutMs = 12000) {
+  constructor(url?: string, transport: typeof fetch = fetch, clock: () => number = Date.now, timeoutMs = 20000) {
     this.root = apiRoot(url);
     this.transport = transport;
     this.clock = clock;
