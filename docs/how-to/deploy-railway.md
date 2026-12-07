@@ -11,7 +11,7 @@ Guía para desplegar la API y una base MySQL administrada en [Railway](https://r
 | Código: validación de conexión en Production, encabezados del proxy, `--inicializar-despliegue`, `Dockerfile`, `railway.json` | Implementado en la rama `feature/fin-024-deploy-railway`; cubierto por pruebas unitarias (ver el PR para el resultado ejecutado). |
 | Build de la imagen Docker | Verificado en Railway (2026-12-06). |
 | Despliegue real en Railway, migración y seed remotos | Verificado (2026-12-06, commit `7d5b984`): pre-deploy migró y sembró la demo; la API responde por HTTPS (catálogo 200; ingreso con clave incorrecta 401, no 400; HTTP plano redirige 301 a HTTPS). |
-| Recorrido ingreso, búsqueda y compra TEST contra la URL pública (Web y Mobile) | **Pendiente.** |
+| Recorrido Web contra la URL pública | Ingreso del pasajero demo y búsqueda Ombúes → Colonia verificados (2026-12-06, Web local con `Api__BaseUrl` apuntando a Railway). **Pendiente:** compra TEST (faltan las variables de Mercado Pago) y recorrido en Mobile. |
 | Plan de Railway | **Free** (decisión de Diego, 2026-12-06; falta la confirmación de Enzo en el PR). Límites en la sección siguiente. |
 
 ## Capa gratuita: límites
@@ -59,7 +59,7 @@ Se cargan en el servicio de la API (*Variables*). **Nunca se versionan.**
 | `ConnectionStrings__Berruti` | `Server=${{MySQL.MYSQLHOST}};Port=${{MySQL.MYSQLPORT}};Database=${{MySQL.MYSQLDATABASE}};User ID=berruti_app;Password=<contraseña-del-usuario-app>;` |
 | `Jwt__Key` | Aleatoria, **≥ 32 bytes**. Generala con `openssl rand -base64 48` o, en PowerShell, `[Convert]::ToBase64String((1..48 \| ForEach-Object { Get-Random -Maximum 256 }))`. |
 | `DemoSeed__Contrasena` | Contraseña de prueba desechable para las cuentas demo (obligatoria para el pre-deploy). |
-| `MercadoPago__AccessToken` | Token **TEST**. |
+| `MercadoPago__AccessToken` | Token **TEST**. Las cuatro variables `MercadoPago__*` son necesarias para la compra y para la consulta de compra pendiente que hace «Buscar viaje» con sesión iniciada; sin ellas esa consulta responde 500. |
 | `MercadoPago__ExpectedSellerId` | Id de usuario del dueño del token TEST. |
 | `MercadoPago__ExpectedSiteId` | Sitio esperado (`MLU`). |
 | `MercadoPago__TestCredentialOriginConfirmed` | `true` solo si confirmaste en el panel que la credencial es TEST ([detalle](purchase-test-checks.md)). |
