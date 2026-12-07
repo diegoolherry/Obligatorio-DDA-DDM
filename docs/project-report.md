@@ -28,7 +28,7 @@ Estado del backlog al 2026-11-19, contado desde [`tasks.json`](tasks.json): 42 r
 | Catálogo, administración y diseño (FIN-001, 008, 010, 011, 012) y análisis offline (FIN-006) | **Verificado** (`done`) | Ver [§5](#5-cortes-implementados). |
 | JWT sin estado (FIN-005) | **Implementado y fusionado**; en `tasks.json` figura `in_progress` | PR #86–#89 y #120. |
 | QR y validación (MVP-005) y siguientes | **Planificado** (`pending`) | Ver [§8](#8-riesgos-y-pendientes). |
-| Despliegue | **Fuera de alcance** | Solo entorno local con datos ficticios. |
+| Despliegue en Railway (FIN-024) | **En curso**; despliegue y recorrido **pendientes** | Código y [guía](how-to/deploy-railway.md) en la rama; nada desplegado aún. |
 
 ## 2. Contexto, problema y objetivos
 
@@ -71,7 +71,7 @@ El modelo conceptual (ER y UML) fue aprobado como base evolutiva por Diego y Enz
 | **Hold de 15 minutos** | El asiento se reserva 15 minutos, configurables, desde la creación del hold en la API y sin reinicio. Reemplaza los cinco minutos de la base conceptual previa. Un rechazo definitivo permite reintentar dentro del tiempo restante; un pago pendiente o desconocido bloquea otro pago hasta que se resuelva. | Aprobado por Diego y Enzo el 2026-11-19. |
 | **Baja lógica en el catálogo** | Bloques, rutas y salidas se dan de baja con `activo = 0`; feriados y excepciones se eliminan de verdad ([API](reference/api.md#administración-del-catálogo-fin-008)). | FIN-008: [#82](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/82), [#83](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/83), [#84](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/84). |
 | **Mercado Pago Checkout Pro por la Orders API, en TEST** | La API crea la orden, devuelve el link del checkout y verifica el resultado con el proveedor antes de confirmar la compra y emitir tickets. Solo credenciales de prueba, sin cobros reales. | MVP-004: [#123](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/123), [#124](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/124). |
-| **Despliegue** | Solo entorno local con datos ficticios; no se despliega en ninguna plataforma. | Restricción del proyecto. |
+| **Despliegue** | Desplegar API y MySQL administrada en Railway, con datos ficticios y pagos solo TEST; Web y Mobile apuntan a la URL pública por configuración. Guardas de Production, pre-deploy no destructivo y [guía](how-to/deploy-railway.md) implementados; ejecución en Railway y recorrido **pendientes**. | Diego, 2026-12-06 (FIN-024). |
 
 ## 5. Cortes implementados
 
@@ -115,7 +115,7 @@ La API reemplaza las sesiones opacas por JWT sin estado y hashea las contraseña
 | --- | --- |
 | Desarrollo | Todo corre en local: API y Web con el SDK de .NET (`net10.0`), Mobile con Node y Expo ([versiones en `package.json`](../src/Mobile/package.json)). Base MySQL local descartable, con migraciones y datos de demostración reproducibles ([reinicio de la base](how-to/local-database-reset.md)). Arranque paso a paso en el [tutorial](tutorials/first-local-run.md). |
 | Usuario final | Navegador para Blazor y celular con Expo para pasajero y cobrador. Cámara y permisos para el QR: **pendiente** (MVP-005). |
-| Producción | **Fuera de alcance:** sin despliegue ni credenciales reales. |
+| Producción | Demo en Railway **en curso (FIN-024), sin desplegar ni verificar**; sin credenciales reales ni cobros reales ([guía](how-to/deploy-railway.md)). |
 | Pagos | Cuentas de prueba de Mercado Pago y credenciales TEST; ver las [pruebas de compra](how-to/purchase-test-checks.md). |
 | Factibilidad económica y legal | **Pendiente** de documentar: licencias, privacidad de cuentas y ubicación, uso de marca. |
 
