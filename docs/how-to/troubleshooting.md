@@ -40,3 +40,13 @@ La auditoría histórica pendiente registró 22 paquetes afectados (15 altos, 7 
 ## API: una escritura queda sin respuesta cuando otra sesión retiene filas
 
 Causa: MySQL espera 50 s un bloqueo de fila (`innodb_lock_wait_timeout`) y el comando del cliente vence a los 5 s (`DefaultCommandTimeout`); cuando vence primero, MySql.Data nunca completa la tarea y el pedido queda colgado. Desde FIN-012, [`EsperaBloqueoInterceptor`](../../src/Api/API-Berruti/API-Berruti/Data/EsperaBloqueoInterceptor.cs) ejecuta `SET SESSION innodb_lock_wait_timeout = 3` al abrir cada conexión del `BerrutiDbContext`, y las escrituras operativas y la generación de Servicios responden `409` a los ~3 s sin cambiar datos. Si ves un pedido colgado, buscá una sesión MySQL con transacción abierta (`SHOW PROCESSLIST` o reiniciá esa sesión). El valor global del servidor no se modifica.
+
+## Web: «El asistente no está disponible en este momento»
+
+El panel del asistente (FIN-022) muestra ese mensaje cuando la API responde `502`, no se la puede contactar o la solicitud vence. Es el comportamiento previsto cuando la API no puede consultar a OpenRouter; «Buscar itinerario» sigue funcionando. Causas habituales, a verificar en los logs de la API (la Web no recibe el detalle a propósito):
+
+- **Falta la clave:** definí `OpenRouter:ApiKey` (user-secrets o variable `OpenRouter__ApiKey`) y reiniciá la API. Sin clave, la API arranca y el asistente responde `502`.
+- **Cuota agotada (429):** el plan gratuito de `openrouter/free` tiene un límite diario de solicitudes; esperá a que se renueve o usá otra clave.
+- **Tiempo de espera:** el modelo gratuito puede tardar; la API corta a los `OpenRouter:TimeoutSegundos` (12 por defecto) y responde `502`, antes de que venza el tiempo límite de 15 s del cliente HTTP de la Web. Si subís ese valor por encima de 15, la Web muestra «no disponible» aunque la API siga esperando.
+
+«Tu sesión venció, ingresá de nuevo» indica un `401`: volvé a ingresar. Sin sesión, el panel solo pide ingresar.

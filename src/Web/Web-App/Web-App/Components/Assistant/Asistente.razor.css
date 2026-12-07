@@ -1,0 +1,49 @@
+.asistente { position: fixed; right: var(--spacing-4); bottom: var(--spacing-4); z-index: 1500; }
+
+.asistente-boton { box-shadow: var(--shadow-md); border-radius: var(--radius-full); min-height: var(--touch-min); }
+
+.asistente-panel {
+    display: flex; flex-direction: column;
+    width: 380px; height: 560px; max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem);
+    background: var(--color-surface-0); border: 1px solid var(--color-border-200);
+    border-radius: var(--radius-lg); box-shadow: var(--shadow-md); overflow: hidden;
+    animation: asistente-entrada 0.15s ease-out;
+}
+.asistente-panel:focus { outline: none; }
+
+.asistente-cab { display: flex; align-items: center; gap: var(--spacing-2); padding: var(--spacing-3) var(--spacing-4); border-bottom: 1px solid var(--color-border-200); }
+.asistente-cab h2 { flex: 1; margin: 0; font-size: var(--text-subtitle); }
+.asistente-cab .btn { min-height: var(--touch-min); }
+
+.asistente-cuerpo { padding: var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-3); align-items: flex-start; }
+
+.asistente-mensajes { flex: 1; overflow-y: auto; padding: var(--spacing-3) var(--spacing-4); display: flex; flex-direction: column; gap: var(--spacing-3); }
+.asistente-mensajes p { margin: 0; }
+.asistente-vacio { color: var(--color-ink-700); }
+.asistente-msg { max-width: 92%; padding: var(--spacing-2) var(--spacing-3); border-radius: var(--radius-md); overflow-wrap: anywhere; }
+.asistente-msg-yo { align-self: flex-end; background: var(--color-primary-50); color: var(--color-ink-900); }
+.asistente-msg-ia { align-self: flex-start; background: var(--color-surface-50); color: var(--color-ink-900); display: flex; flex-direction: column; gap: var(--spacing-2); }
+
+.asistente-viaje { border: 1px solid var(--color-border-200); background: var(--color-surface-0); border-radius: var(--radius-sm); padding: var(--spacing-2) var(--spacing-3); display: flex; flex-direction: column; gap: var(--spacing-2); align-items: flex-start; }
+.asistente-viaje-titulo { font-weight: 700; }
+.asistente-enlace { font-weight: 600; min-height: var(--touch-min); display: inline-flex; align-items: center; }
+
+.asistente-form { display: flex; gap: var(--spacing-2); padding: var(--spacing-3) var(--spacing-4); border-top: 1px solid var(--color-border-200); }
+.asistente-form input { flex: 1; min-width: 0; }
+
+.asistente-carga { display: inline-block; width: 0.75rem; height: 0.75rem; border: 2px solid var(--color-ink-500); border-top-color: transparent; border-radius: 50%; animation: asistente-giro 0.8s linear infinite; }
+
+@keyframes asistente-giro { to { transform: rotate(360deg); } }
+@keyframes asistente-entrada { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+/* Pantallas angostas: el panel ocupa toda la pantalla. */
+@media (max-width: 37.5em) {
+    .asistente { right: var(--spacing-3); bottom: var(--spacing-3); }
+    .asistente:has(.asistente-panel) { inset: 0; }
+    .asistente-panel { width: 100%; height: 100%; max-width: none; max-height: none; border-radius: 0; border: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .asistente-panel { animation: none; }
+    .asistente-carga { animation: none; }
+}

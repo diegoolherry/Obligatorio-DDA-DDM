@@ -1,0 +1,200 @@
+@implements IAsyncDisposable
+@using System.Globalization
+@using Web_App.Models.Assistant
+@using Web_App.Services.Assistant
+@inject AsistenteCliente Chat
+@inject IJSRuntime JS
+
+@* FIN-022 (S7, S9): botón flotante + panel. Anónimo: invita a ingresar. Pasajero: chat. Otro rol: no se muestra. *@
+@if (Visible)
+{
+    <div class="asistente">
+        @if (_abierto)
+        {
+            <section class="asistente-panel" role="dialog" aria-labelledby="asistente-titulo" tabindex="-1" @ref="_panel" @onkeydown="AlPresionarTecla">
+                <header class="asistente-cab">
+                    <h2 id="asistente-titulo">Asistente de viajes</h2>
+                    @if (Autenticada)
+                    {
+                        <button type="button" class="btn btn-secondary" @onclick="NuevoChat" disabled="@_esperando">Nuevo chat</button>
+                    }
+                    <button type="button" class="btn btn-secondary" aria-label="Cerrar asistente" @onclick="CerrarAsync">Cerrar</button>
+                </header>
+
+                @if (!Autenticada)
+                {
+                    <div class="asistente-cuerpo">
+                        <p>Ingresá para usar el asistente.</p>
+                        <a class="btn btn-primary" href="/ingreso" @onclick="CerrarSinFoco">Ingresar</a>
+                    </div>
+                }
+                else
+                {
+                    <div class="asistente-mensajes" role="log" aria-live="polite" aria-relevant="additions text" @ref="_lista">
+                        @if (Chat.Mensajes.Count == 0 && !_esperando)
+                        {
+                            <p class="asistente-vacio">Preguntame por horarios y viajes de hoy y de mañana. Por ejemplo: «¿Cómo llego a Colonia mañana a las 8?»</p>
+                        }
+                        @foreach (var mensaje in Chat.Mensajes)
+                        {
+                            @if (mensaje.Rol == "pasajero")
+                            {
+                                <p class="asistente-msg asistente-msg-yo"><span class="visually-hidden">Vos: </span>@mensaje.Texto</p>
+                            }
+                            else
+                            {
+                                <div class="asistente-msg asistente-msg-ia">
+                                    <p><span class="visually-hidden">Asistente: </span>@mensaje.Texto</p>
+                                    @foreach (var s in mensaje.Sugerencias)
+                                    {
+                                        <div class="asistente-viaje">
+                                            <p class="asistente-viaje-titulo">@s.OrigenNombre → @s.DestinoNombre</p>
+                                            <p>
+                                                @s.Fecha.ToString("dd/MM/yyyy", Uruguay) · @s.Salida.ToString("HH:mm", Uruguay)–@s.Llegada.ToString("HH:mm", Uruguay) · $ @s.PrecioTotal.ToString("N2", Uruguay)
+                                                @if (s.PrecioEstimado) { <Insignia Tipo="TipoAviso.Advertencia">precio estimado</Insignia> }
+                                                @if (s.ConTransbordo) { <Insignia>con transbordo</Insignia> }
+                                            </p>
+                                            <a class="btn btn-primary" href="@BusquedaPrecargada.UrlCompra(s)" @onclick="CerrarSinFoco">Comprar este viaje</a>
+                                        </div>
+                                    }
+                                    <a class="asistente-enlace" href="/itinerarios" @onclick="CerrarSinFoco">Buscar itinerario</a>
+                                </div>
+                            }
+                        }
+                        @if (_esperando)
+                        {
+                            <p class="asistente-msg asistente-msg-ia" role="status"><span class="asistente-carga" aria-hidden="true"></span> El asistente está respondiendo…</p>
+                        }
+                        @if (_error is not null)
+                        {
+                            <Alerta Tipo="TipoAviso.Error">
+                                @_error
+                                @if (_tipoError == TipoResultadoAsistente.SesionVencida)
+                                {
+                                    <br /><a href="/ingreso" @onclick="CerrarSinFoco">Ingresar</a>
+                                }
+                                else if (_tipoError is TipoResultadoAsistente.NoDisponible)
+                                {
+                                    <br /><a href="/itinerarios" @onclick="CerrarSinFoco">Buscar itinerario</a>
+                                }
+                            </Alerta>
+                        }
+                    </div>
+                    <form class="asistente-form" @onsubmit="EnviarAsync">
+                        <label class="visually-hidden" for="asistente-pregunta">Tu pregunta</label>
+                        <input id="asistente-pregunta" type="text" @ref="_entrada" @bind="_pregunta" @bind:event="oninput" maxlength="@AsistenteCliente.MaximoPregunta" autocomplete="off" placeholder="Escribí tu pregunta" disabled="@_esperando" />
+                        <button type="submit" class="btn btn-primary" disabled="@(_esperando || !AsistenteCliente.EsPreguntaValida(_pregunta))">@(_esperando ? "Enviando…" : "Enviar")</button>
+                    </form>
+                }
+            </section>
+        }
+        else
+        {
+            <button type="button" class="asistente-boton btn btn-primary" aria-label="Abrir asistente" aria-haspopup="dialog" @ref="_boton" @onclick="AbrirAsync">Asistente</button>
+        }
+    </div>
+}
+
+@code {
+    private static readonly CultureInfo Uruguay = CultureInfo.GetCultureInfo("es-UY");
+
+    [Parameter] public bool Autenticada { get; set; }
+    [Parameter] public bool EsPasajero { get; set; }
+
+    private bool _abierto, _esperando, _enfocarEntrada, _enfocarBoton, _enfocarPanel, _alFinal;
+    private bool _eraAutenticada;
+    private string? _pregunta, _error;
+    private TipoResultadoAsistente _tipoError;
+    private ElementReference _boton, _panel, _entrada, _lista;
+    private IJSObjectReference? _modulo;
+
+    // S9: anónimo ve el botón; un pasajero usa el chat; cualquier otro rol autenticado no lo ve.
+    private bool Visible => !Autenticada || EsPasajero;
+
+    protected override void OnParametersSet()
+    {
+        // Al salir de la sesión se descarta la conversación: no debe verla ni continuarla la siguiente persona.
+        if (_eraAutenticada && !Autenticada)
+        {
+            Chat.NuevoChat();
+            _abierto = false;
+            _esperando = false;
+            _pregunta = _error = null;
+        }
+        _eraAutenticada = Autenticada;
+    }
+
+    private Task AbrirAsync()
+    {
+        _abierto = true;
+        _error = null;
+        if (Autenticada) _enfocarEntrada = true; else _enfocarPanel = true;
+        return Task.CompletedTask;
+    }
+
+    private Task CerrarAsync()
+    {
+        _abierto = false;
+        _enfocarBoton = true;
+        return Task.CompletedTask;
+    }
+
+    // Al seguir un enlace del panel no se roba el foco a la página de destino.
+    private void CerrarSinFoco() => _abierto = false;
+
+    private async Task AlPresionarTecla(KeyboardEventArgs tecla)
+    {
+        if (tecla.Key == "Escape") await CerrarAsync();
+    }
+
+    private void NuevoChat()
+    {
+        Chat.NuevoChat();
+        _error = null;
+        _pregunta = null;
+        _enfocarEntrada = true;
+    }
+
+    private async Task EnviarAsync()
+    {
+        if (_esperando || !AsistenteCliente.EsPreguntaValida(_pregunta)) return;
+        _esperando = true;
+        _error = null;
+        _alFinal = true;
+        StateHasChanged();
+        ResultadoAsistente resultado;
+        try { resultado = await Chat.EnviarAsync(_pregunta); }
+        finally { _esperando = false; }
+        if (resultado.Tipo == TipoResultadoAsistente.Exito) _pregunta = null;
+        else { _error = resultado.Mensaje; _tipoError = resultado.Tipo; }
+        _enfocarEntrada = true;
+        _alFinal = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (_enfocarEntrada && _abierto) { _enfocarEntrada = false; await _entrada.FocusAsync(); }
+            if (_enfocarPanel && _abierto) { _enfocarPanel = false; await _panel.FocusAsync(); }
+            if (_enfocarBoton && !_abierto) { _enfocarBoton = false; await _boton.FocusAsync(); }
+            if (_alFinal && _abierto)
+            {
+                _alFinal = false;
+                _modulo ??= await JS.InvokeAsync<IJSObjectReference>("import", "./Components/Assistant/Asistente.razor.js");
+                await _modulo.InvokeVoidAsync("alFinal", _lista);
+            }
+        }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or JSDisconnectedException or TaskCanceledException)
+        {
+            // Foco o desplazamiento son una mejora: sin JS interactivo el asistente sigue funcionando.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_modulo is null) return;
+        try { await _modulo.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}
