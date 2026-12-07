@@ -36,6 +36,15 @@ public partial class AsistenteService(
     private static partial Regex Marcas();
     [GeneratedRegex(@"\[\[VIAJE\s+(\S+)\s+(\S+)\s+(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s*\]\]", RegexOptions.IgnoreCase)]
     private static partial Regex MarcaViaje();
+    // Código interno de parada seguido de su nombre («P2 Carmelo»): el pasajero solo ve el nombre.
+    [GeneratedRegex(@"\bP\d{1,3}\s+(?=\p{Lu})")]
+    private static partial Regex CodigoParada();
+    [GeneratedRegex(@"\*\*|__|`")]
+    private static partial Regex Markdown();
+    // Hora de salida nombrada en el texto; se ignora la que sigue a otra hora y un guion (llegada de un rango «07:30–09:10»),
+    // pero no la de una viñeta «- 07:30».
+    [GeneratedRegex(@"(?<!\d\s?[–\-]\s?)\b(\d{1,2}):(\d{2})\b")]
+    private static partial Regex HoraNombrada();
     [GeneratedRegex(@"(?<=\S)[ \t]{2,}(?=\S)")]
     private static partial Regex EspaciosRepetidos();
     [GeneratedRegex(@"\n{3,}")]
@@ -57,14 +66,16 @@ public partial class AsistenteService(
         var paradas = (await catalogo.ListarParadasAsync()).OrderBy(p => p.Nombre, StringComparer.Ordinal).ThenBy(p => p.Id, StringComparer.Ordinal).ToList();
         var codigos = paradas.Select((p, i) => (Codigo: $"P{i + 1}", Parada: p)).ToDictionary(x => x.Codigo, x => x.Parada, StringComparer.OrdinalIgnoreCase);
 
-        var paraModelo = new List<MensajeModelo> { new("system", await ArmarSistemaAsync(ahora, codigos)) };
+        var viaje = await DetectarViajeAsync(texto, previos, paradas, ahora);
+        var paraModelo = new List<MensajeModelo> { new("system", await ArmarSistemaAsync(ahora, codigos, viaje)) };
         paraModelo.AddRange(previos.TakeLast(MensajesDeContexto).Select(m => new MensajeModelo(m.Rol == RolAsistente ? "assistant" : "user", m.Contenido)));
         paraModelo.Add(new MensajeModelo("user", texto));
 
         var bruto = await openRouter.ResponderAsync(paraModelo, cancellationToken);
 
         var sugerencias = await VerificarSugerenciasAsync(bruto, codigos, ahora, cancellationToken);
-        var limpio = Normalizar(Marcas().Replace(bruto, ""));
+        var limpio = Normalizar(CodigoParada().Replace(Markdown().Replace(Marcas().Replace(bruto, ""), ""), ""));
+        AgregarPorHora(sugerencias, limpio, viaje);
         if (limpio.Length == 0)
         {
             if (sugerencias.Count == 0) throw new AsistenteNoDisponibleException(NoDisponible);
@@ -100,7 +111,7 @@ public partial class AsistenteService(
         return LineasEnBlancoRepetidas().Replace(string.Join("\n", lineas), "\n\n").Trim();
     }
 
-    private async Task<string> ArmarSistemaAsync(DateTime ahora, Dictionary<string, Parada> codigos)
+    private async Task<string> ArmarSistemaAsync(DateTime ahora, Dictionary<string, Parada> codigos, ViajeDetectado? viaje)
     {
         var porId = codigos.ToDictionary(c => c.Value.Id, c => c.Key, StringComparer.Ordinal);
         var tramos = (await catalogo.ListarTramosAsync()).ToDictionary(t => t.Id);
@@ -118,8 +129,11 @@ public partial class AsistenteService(
         texto.AppendLine("Agregá una marca por cada salida que recomiendes; sin marca el pasajero no puede comprarla desde el chat.");
         texto.AppendLine("Nunca muestres los códigos de parada (P1, P2...) en el texto: nombrá las paradas por su nombre y usá los códigos solo dentro de las marcas.");
         texto.AppendLine("Si una tarifa u horario dice (estimado), aclaralo en la respuesta.");
+        texto.AppendLine("Escribí texto plano, sin Markdown ni asteriscos. Un transbordo solo vale si la segunda salida es posterior a la llegada de la primera.");
+        texto.AppendLine("Si abajo hay «Itinerarios reales» del viaje que pregunta el pasajero, respondé con esos (ya incluyen transbordos válidos) y nombrá cada hora de salida tal como figura.");
         texto.AppendLine();
         texto.AppendLine(string.Create(CultureInfo.InvariantCulture, $"Hoy es {ahora:yyyy-MM-dd} y son las {ahora:HH:mm} (hora local). Mañana es {hoy.AddDays(1):yyyy-MM-dd}."));
+        if (viaje is not null) AgregarItinerarios(texto, viaje);
         texto.AppendLine();
         texto.AppendLine("Paradas:");
         foreach (var (codigo, parada) in codigos.OrderBy(c => int.Parse(c.Key[1..], CultureInfo.InvariantCulture)))
@@ -196,13 +210,103 @@ public partial class AsistenteService(
 
             var itinerario = encontrados.FirstOrDefault(i => i.Salida > ahora && i.Salida.Hour == hora.Hour && i.Salida.Minute == hora.Minute);
             if (itinerario is null) continue;
-            resultado.Add(new SugerenciaViajeDto
-            {
-                OrigenId = origen.Id, OrigenNombre = origen.Nombre, DestinoId = destino.Id, DestinoNombre = destino.Nombre,
-                Fecha = fecha, Salida = itinerario.Salida, Llegada = itinerario.Llegada, PrecioTotal = itinerario.PrecioTotal,
-                PrecioEstimado = itinerario.PrecioEstimado, ConTransbordo = itinerario.Transbordo is not null
-            });
+            resultado.Add(Sugerencia(origen, destino, fecha, itinerario));
         }
         return resultado;
     }
+
+    // ---------- L11: viaje detectado en la conversación ----------
+
+    private sealed record ViajeDetectado(Parada Origen, Parada Destino, DateOnly Fecha, IReadOnlyList<ItinerarioDto> Itinerarios);
+
+    // Busca, de la pregunta nueva hacia atrás, el último mensaje del pasajero que nombra dos paradas: así «¿y más tarde?»
+    // sigue hablando del mismo viaje. El día es mañana si se dice «mañana» (no «de la mañana»); si no, hoy.
+    private async Task<ViajeDetectado?> DetectarViajeAsync(string pregunta, IEnumerable<MensajeAsistente> previos, List<Parada> paradas, DateTime ahora)
+    {
+        var hoy = DateOnly.FromDateTime(ahora);
+        var textos = new[] { pregunta }.Concat(previos.Where(m => m.Rol == RolPasajero).Reverse().Select(m => m.Contenido));
+        DateOnly? diaPregunta = DiaNombrado(SinTildes(pregunta), hoy);
+        foreach (var texto in textos)
+        {
+            var plano = SinTildes(texto);
+            var ruta = ParadasNombradas(plano, paradas);
+            if (ruta is null) continue;
+            var fecha = diaPregunta ?? DiaNombrado(plano, hoy) ?? hoy;
+            try
+            {
+                var encontrados = await itinerarios.BuscarAsync(ruta.Value.Origen.Id, ruta.Value.Destino.Id, fecha);
+                return new ViajeDetectado(ruta.Value.Origen, ruta.Value.Destino, fecha, encontrados.Where(i => i.Salida > ahora).OrderBy(i => i.Salida).ToList());
+            }
+            catch (Exception error) when (error is ArgumentException or KeyNotFoundException) { return null; }
+        }
+        return null;
+    }
+
+    private static DateOnly? DiaNombrado(string plano, DateOnly hoy)
+    {
+        var sinFranja = plano.Replace("de la manana", " ", StringComparison.Ordinal);
+        if (Regex.IsMatch(sinFranja, @"\bmanana\b")) return hoy.AddDays(1);
+        if (Regex.IsMatch(sinFranja, @"\bhoy\b")) return hoy;
+        return null;
+    }
+
+    // Paradas en el orden en que se nombran; gana el nombre más largo si dos se superponen («Colonia» / «Colonia Valdense»).
+    private static (Parada Origen, Parada Destino)? ParadasNombradas(string plano, List<Parada> paradas)
+    {
+        var tomadas = new List<(int Inicio, int Fin, Parada Parada)>();
+        foreach (var parada in paradas.OrderByDescending(p => p.Nombre.Length))
+        {
+            var nombre = SinTildes(parada.Nombre);
+            if (nombre.Length < 3) continue;
+            foreach (Match m in Regex.Matches(plano, $@"\b{Regex.Escape(nombre)}\b"))
+                if (!tomadas.Any(t => m.Index < t.Fin && t.Inicio < m.Index + m.Length))
+                    tomadas.Add((m.Index, m.Index + m.Length, parada));
+        }
+        var orden = tomadas.OrderBy(t => t.Inicio).Select(t => t.Parada).DistinctBy(p => p.Id).ToList();
+        return orden.Count >= 2 ? (orden[0], orden[1]) : null;
+    }
+
+    private static string SinTildes(string texto)
+    {
+        var descompuesto = texto.ToLowerInvariant().Normalize(NormalizationForm.FormD);
+        return new string(descompuesto.Where(c => CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark).ToArray());
+    }
+
+    private static void AgregarItinerarios(StringBuilder texto, ViajeDetectado viaje)
+    {
+        texto.AppendLine();
+        texto.AppendLine(string.Create(CultureInfo.InvariantCulture,
+            $"Itinerarios reales de {viaje.Origen.Nombre} a {viaje.Destino.Nombre} para {viaje.Fecha:yyyy-MM-dd} (los únicos válidos para ese viaje):"));
+        if (viaje.Itinerarios.Count == 0) texto.AppendLine("No quedan itinerarios para ese día.");
+        foreach (var i in viaje.Itinerarios.Take(30))
+        {
+            texto.Append(CultureInfo.InvariantCulture, $"{i.Salida:HH:mm}–{i.Llegada:HH:mm} ${Importe(i.PrecioTotal)} ");
+            texto.Append(i.Transbordo is null ? "directo" : string.Create(CultureInfo.InvariantCulture,
+                $"con transbordo en {i.Transbordo.Parada.Nombre} ({string.Join(" y ", i.Tramos.Select(t => $"{t.Salida:HH:mm}–{t.Llegada:HH:mm}"))})"));
+            if (i.PrecioEstimado || i.SalidaEstimada || i.LlegadaEstimada) texto.Append(" (estimado)");
+            texto.AppendLine();
+        }
+    }
+
+    // Sin marcas del modelo: cada hora de salida real del viaje detectado que aparece en la respuesta genera su sugerencia.
+    private static void AgregarPorHora(List<SugerenciaViajeDto> sugerencias, string texto, ViajeDetectado? viaje)
+    {
+        if (viaje is null) return;
+        foreach (Match hora in HoraNombrada().Matches(texto))
+        {
+            if (sugerencias.Count >= MaximoSugerencias) return;
+            var h = int.Parse(hora.Groups[1].Value, CultureInfo.InvariantCulture);
+            var m = int.Parse(hora.Groups[2].Value, CultureInfo.InvariantCulture);
+            var itinerario = viaje.Itinerarios.FirstOrDefault(i => i.Salida.Hour == h && i.Salida.Minute == m);
+            if (itinerario is null || sugerencias.Any(s => s.Salida == itinerario.Salida && s.OrigenId == viaje.Origen.Id && s.DestinoId == viaje.Destino.Id)) continue;
+            sugerencias.Add(Sugerencia(viaje.Origen, viaje.Destino, viaje.Fecha, itinerario));
+        }
+    }
+
+    private static SugerenciaViajeDto Sugerencia(Parada origen, Parada destino, DateOnly fecha, ItinerarioDto itinerario) => new()
+    {
+        OrigenId = origen.Id, OrigenNombre = origen.Nombre, DestinoId = destino.Id, DestinoNombre = destino.Nombre,
+        Fecha = fecha, Salida = itinerario.Salida, Llegada = itinerario.Llegada, PrecioTotal = itinerario.PrecioTotal,
+        PrecioEstimado = itinerario.PrecioEstimado, ConTransbordo = itinerario.Transbordo is not null
+    };
 }

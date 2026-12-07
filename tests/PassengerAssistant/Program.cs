@@ -306,7 +306,7 @@ await Caso("http", async () =>
 await Caso("verificacion", async () =>
 {
     var porDefecto = ParametrosOpenRouter.Desde(new ConfigurationBuilder().Build());
-    Verificar(porDefecto.TimeoutSegundos == 40 && porDefecto.Modelo == "google/gemma-4-26b-a4b-it:free" && porDefecto.ApiKey is null,
+    Verificar(porDefecto.TimeoutSegundos == 40 && porDefecto.Modelo.EndsWith(":free") && porDefecto.ApiKey is null,
         "C4/L10: sin configuración, modelo gratuito fijo y espera de 40 s (menor que los 45 s del chat Web)");
     ParametrosOpenRouter ConModelo(string modelo) => ParametrosOpenRouter.Desde(new ConfigurationBuilder()
         .AddInMemoryCollection(new Dictionary<string, string?> { ["OpenRouter:Modelo"] = modelo }).Build());
@@ -366,6 +366,47 @@ await Caso("verificacion", async () =>
     var respuestaTope = await conTope.EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = Guid.NewGuid(), Pregunta = "Muchas opciones" });
     Verificar(respuestaTope.Sugerencias.Count == 0 && catalogo.ConsultasServicios <= 7,
         "C3: un texto con muchas marcas dispara como máximo 6 búsquedas (más la del contexto)");
+});
+
+// ---------- L11: viaje detectado, botones sin marca y texto limpio (recorrido con modelo real) ----------
+await Caso("viaje detectado", async () =>
+{
+    var porDefecto = ParametrosOpenRouter.Desde(new ConfigurationBuilder().Build());
+    Verificar(porDefecto.Modelo == "nvidia/nemotron-3.5-lightning:free"
+        && porDefecto.Alternativos.SequenceEqual(["google/gemma-4-26b-a4b-it:free", "openrouter/free"]),
+        "L11: modelo gratuito rápido por defecto, con alternativas gratuitas ante un 429");
+
+    var repo = new FakeMensajesRepository();
+    var respuestas = new Queue<string>([
+        "Mañana tenés **P1 Carmelo → P3 Mercedes**:\n- 07:30–09:10 (directo)\n- 9:00 también. A las 08:00 no hay.",
+        "Más tarde no hay otra salida directa."]);
+    var handler = new FakeOpenRouterHandler(_ => (HttpStatusCode.OK, RespuestaOpenRouter(respuestas.Dequeue())));
+    var servicio = NuevoServicio(repo, handler, Parametros() with { Alternativos = ["x/y:free"] });
+    var conversacion = Guid.NewGuid();
+    var r1 = await servicio.EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = conversacion, Pregunta = "¿Cómo llego de carmelo a MERCEDES mañana a las 8?" });
+
+    using var cuerpo = JsonDocument.Parse(handler.Pedidos[0].Cuerpo);
+    var sistema = cuerpo.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!;
+    Verificar(cuerpo.RootElement.GetProperty("models").EnumerateArray().Select(m => m.GetString()).SequenceEqual(["openrouter/free", "x/y:free"]),
+        "L11: OpenRouter recibe el modelo y sus alternativas gratuitas");
+    Verificar(sistema.Contains("Itinerarios reales de Carmelo a Mercedes para 2026-11-25") && sistema.Contains("07:30–09:10 $420 directo")
+        && sistema.Contains("09:00–10:40 $420 directo"),
+        "L11: la API detecta origen, destino y día (sin mayúsculas ni tildes) y agrega los itinerarios reales");
+    Verificar(r1.Sugerencias.Select(s => s.Salida).SequenceEqual([manana.AddHours(7.5), manana.AddHours(9)]),
+        "L11: sin marcas, cada hora real nombrada (también en viñetas «- 07:30–09:10») genera su botón; 08:00 no existe y 09:10 es llegada");
+    Verificar(r1.Respuesta == "Mañana tenés Carmelo → Mercedes:\n- 07:30–09:10 (directo)\n- 9:00 también. A las 08:00 no hay.",
+        "L11: se quitan los códigos internos de parada y el Markdown");
+
+    var r2 = await servicio.EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = conversacion, Pregunta = "¿y más tarde?" });
+    using var cuerpo2 = JsonDocument.Parse(handler.Pedidos[1].Cuerpo);
+    Verificar(cuerpo2.RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!.Contains("Itinerarios reales de Carmelo a Mercedes para 2026-11-25")
+        && r2.Sugerencias.Count == 0,
+        "L11: la repregunta sin paradas usa el viaje de la pregunta anterior del pasajero");
+
+    var sinRuta = new FakeOpenRouterHandler(_ => (HttpStatusCode.OK, RespuestaOpenRouter("Hay salidas a las 07:30.")));
+    var r3 = await NuevoServicio(new FakeMensajesRepository(), sinRuta).EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = Guid.NewGuid(), Pregunta = "¿Qué horarios hay mañana?" });
+    Verificar(r3.Sugerencias.Count == 0 && !JsonDocument.Parse(sinRuta.Pedidos[0].Cuerpo).RootElement.GetProperty("messages")[0].GetProperty("content").GetString()!.Contains("Itinerarios reales de"),
+        "L11: sin dos paradas reconocibles no se agrega bloque ni botones por hora");
 });
 
 // ---------- SQL generado (sin conexión) ----------

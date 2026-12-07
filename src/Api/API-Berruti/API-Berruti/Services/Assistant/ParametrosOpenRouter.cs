@@ -3,12 +3,15 @@ using System.Globalization;
 namespace API_Berruti.Services.Assistant;
 
 // Sección "OpenRouter". La clave es opcional al arrancar: solo falla al llamar al proveedor.
-public class ParametrosOpenRouter
+public record ParametrosOpenRouter
 {
     public string? ApiKey { get; init; }
-    // L10 (Diego, 2026-12-07): modelo gratuito fijo; openrouter/free elige al azar modelos que razonan y tardan más que la espera.
-    public const string ModeloPorDefecto = "google/gemma-4-26b-a4b-it:free";
+    // L10/L11 (Diego, 2026-12-07): modelo gratuito fijo y rápido; openrouter/free elige al azar modelos que razonan y
+    // tardan más que la espera. Si el modelo responde 429, OpenRouter prueba las alternativas, también gratuitas.
+    public const string ModeloPorDefecto = "nvidia/nemotron-3.5-lightning:free";
+    public static readonly IReadOnlyList<string> AlternativosPorDefecto = ["google/gemma-4-26b-a4b-it:free", "openrouter/free"];
     public string Modelo { get; init; } = ModeloPorDefecto;
+    public IReadOnlyList<string> Alternativos { get; init; } = AlternativosPorDefecto;
     public Uri BaseUrl { get; init; } = new("https://openrouter.ai/api/v1/");
     // Menor que los 45 s del chat en la Web (AsistenteCliente.Espera), para que el 502 llegue antes de que la Web desista.
     public const double TimeoutPorDefecto = 40;
@@ -40,6 +43,7 @@ public class ParametrosOpenRouter
         {
             ApiKey = string.IsNullOrWhiteSpace(seccion["ApiKey"]) ? null : seccion["ApiKey"]!.Trim(),
             Modelo = ModeloElegido(modelo),
+            Alternativos = AlternativosPorDefecto,
             BaseUrl = url,
             TimeoutSegundos = segundos
         };

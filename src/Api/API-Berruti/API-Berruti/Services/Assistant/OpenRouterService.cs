@@ -29,6 +29,8 @@ public class OpenRouterService : IOpenRouterService
         var cuerpo = new PedidoProveedor
         {
             Model = _parametros.Modelo,
+            // Ruteo de OpenRouter: si el primero falla (p. ej. 429 del proveedor), prueba los siguientes. Todos son gratuitos.
+            Models = new[] { _parametros.Modelo }.Concat(_parametros.Alternativos).Distinct(StringComparer.Ordinal).ToList(),
             // Los modelos gratuitos actuales razonan antes de contestar y superan la espera; se pide la respuesta directa.
             Reasoning = new RazonamientoProveedor { Enabled = false },
             Messages = mensajes.Select(m => new MensajeProveedor { Role = m.Rol, Content = m.Contenido }).ToList()
@@ -86,6 +88,7 @@ public class OpenRouterService : IOpenRouterService
     private sealed class PedidoProveedor
     {
         [JsonPropertyName("model")] public string Model { get; set; } = string.Empty;
+        [JsonPropertyName("models")] public List<string> Models { get; set; } = [];
         [JsonPropertyName("messages")] public List<MensajeProveedor> Messages { get; set; } = [];
         [JsonPropertyName("reasoning")] public RazonamientoProveedor? Reasoning { get; set; }
     }
