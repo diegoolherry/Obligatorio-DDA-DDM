@@ -159,7 +159,7 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
                     var dto = document.RootElement.Deserialize<RespuestaIngresoDto>(Json)!;
                     if (!FormaJwt(dto.Token) || !DateTimeOffset.TryParseExact(dto.VenceEnUtc, "yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'",
                         CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var vence)
-                        || vence <= clock.GetUtcNow() || vence > clock.GetUtcNow().AddDays(7))
+                        || vence <= clock.GetUtcNow() || vence > clock.GetUtcNow().AddDays(7) + DesfaseRelojTolerado)
                         return Error(status, "respuestaInvalida", "La respuesta de sesión no es válida.");
                     _token = dto.Token;
                     _vence = vence;
@@ -188,6 +188,9 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
         }
         finally { Interlocked.Exchange(ref _ocupada, 0); }
     }
+
+    // FIN-024: la API desplegada calcula el vencimiento con su propio reloj; tolera un desfase chico entre servidores.
+    private static readonly TimeSpan DesfaseRelojTolerado = TimeSpan.FromMinutes(5);
 
     // Compartida con los clientes públicos para aplicar la misma validación de Api:BaseUrl.
     internal static bool TryBaseUrl(string? value, out Uri? uri)
