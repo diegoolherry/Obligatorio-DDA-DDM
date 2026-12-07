@@ -1,3 +1,4 @@
+using API_Berruti.Models.Assistant;
 using API_Berruti.Models.Authentication;
 using API_Berruti.Models.Catalogo;
 using API_Berruti.Models.Location;
@@ -39,6 +40,7 @@ public class BerrutiDbContext : DbContext
     public DbSet<Abono> Abonos => Set<Abono>();
     public DbSet<ValidacionProcesadaRegistro> ValidacionesProcesadas => Set<ValidacionProcesadaRegistro>();
     public DbSet<Vehiculo> Vehiculos => Set<Vehiculo>();
+    public DbSet<MensajeAsistente> MensajesAsistente => Set<MensajeAsistente>();
 
     // Mismas restricciones que el esquema aprobado en scripts/database/create-auth-demo.sql.
     private const string Ascii = "ascii_bin";
@@ -217,6 +219,24 @@ public class BerrutiDbContext : DbContext
         ConfigurarCatalogo(modelo);
         ConfigurarAbonos(modelo);
         ConfigurarVehiculos(modelo);
+        ConfigurarAsistente(modelo);
+    }
+
+    // FIN-022: mensajes del asistente de IA; la conversación pertenece al pasajero por su identificador público.
+    private static void ConfigurarAsistente(ModelBuilder modelo)
+    {
+        var mensaje = modelo.Entity<MensajeAsistente>();
+        mensaje.ToTable("mensaje_asistente");
+        mensaje.HasKey(m => m.Id);
+        mensaje.Property(m => m.Id).HasColumnName("mensaje_id").ValueGeneratedOnAdd();
+        mensaje.Property(m => m.ConversacionId).HasColumnName("conversacion_id").IsRequired();
+        mensaje.Property(m => m.PasajeroId).HasColumnName("pasajero_id").HasMaxLength(43).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        mensaje.Property(m => m.Rol).HasColumnName("rol").HasMaxLength(10).IsRequired();
+        mensaje.Property(m => m.Contenido).HasColumnName("contenido").HasColumnType("text").ForMySQLHasCharset("utf8mb4").IsRequired();
+        // MySQL no guarda el Kind: al leer se marca UTC para que el JSON lleve la zona ("Z").
+        mensaje.Property(m => m.FechaUtc).HasColumnName("fecha_utc").HasColumnType("datetime(6)").IsRequired()
+            .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        mensaje.HasIndex(m => new { m.ConversacionId, m.Id }).HasDatabaseName("ix_mensaje_asistente_conversacion");
     }
 
     // FIN-002: vehículos académicos (configuración de asientos 2+2). Datos de referencia sembrados por la migración.
