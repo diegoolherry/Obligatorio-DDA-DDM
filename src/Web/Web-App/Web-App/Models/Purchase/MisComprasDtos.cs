@@ -3,7 +3,7 @@ using Web_App.Models.Operational;
 namespace Web_App.Models.Purchase;
 
 // FIN-019: contrato de GET /api/compras (enums en camelCase).
-public enum EstadoTicket { SinUsar, Utilizado, Vencido }
+public enum EstadoTicket { SinUsar, Utilizado, Vencido, Anulado }
 
 public sealed class TicketPasajeroDto
 {
