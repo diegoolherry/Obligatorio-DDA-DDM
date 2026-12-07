@@ -1,7 +1,7 @@
 // Mirrors the DTOs of POST /api/validaciones-ticket (docs/reference/api.md). JSON is camelCase.
 
-/** The five business outcomes; all are answered with HTTP 200. */
-export type ResultadoValidacion = 'valido' | 'yaUtilizado' | 'vencido' | 'tramoIncorrecto' | 'codigoInexistente';
+/** The six business outcomes; all are answered with HTTP 200. anuladoPorDevolucion: the payment was refunded; the ticket is not consumed. */
+export type ResultadoValidacion = 'valido' | 'yaUtilizado' | 'vencido' | 'tramoIncorrecto' | 'codigoInexistente' | 'anuladoPorDevolucion';
 
 export interface ValidarTicketRequestDto {
   /** Content read from the QR, sent unchanged. */

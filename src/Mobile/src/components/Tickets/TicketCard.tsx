@@ -1,7 +1,7 @@
 import { Pressable, Text, View } from 'react-native';
 import type { TicketPasajeroDto } from '../../contracts/tickets';
 import {
-  cardAccessibilityLabel, formatDate, formatTime, statusBadge,
+  cardAccessibilityLabel, cardAction, formatDate, formatTime, statusBadge,
 } from '../../services/Tickets/ticketFormat';
 import type { TicketBadgeKind } from '../../services/Tickets/ticketFormat';
 
@@ -29,7 +29,7 @@ export function TicketBadge({ estado }: { estado: TicketPasajeroDto['estado'] })
 }
 
 export function TicketCard({ ticket, onOpen }: { ticket: TicketPasajeroDto; onOpen: (ticketId: string) => void }) {
-  const action = ticket.estado === 'sinUsar' ? 'Mostrar QR' : 'Ver detalle';
+  const action = cardAction(ticket);
   return (
     <Pressable
       accessibilityRole="button" accessibilityLabel={`${cardAccessibilityLabel(ticket)}. ${action}`}
