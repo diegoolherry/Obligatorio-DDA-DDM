@@ -69,6 +69,7 @@ builder.Services.AddScoped<ICatalogoAdministracionService, CatalogoAdministracio
 builder.Services.AddSingleton(ParametrosUbicacion.Desde(builder.Configuration));
 builder.Services.AddScoped<IUbicacionRepository, UbicacionRepository>();
 builder.Services.AddScoped<IUbicacionService, UbicacionService>();
+builder.Services.AddSingleton<VigiliaBase>();
 // EF diagnostics can include provider details; keep authentication failures sanitized.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
 
@@ -94,6 +95,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UsarProxyDeDespliegue(app.Environment);
+if (app.Environment.IsProduction()) app.UseMiddleware<EsperaBaseDormida>();
 app.UseMiddleware<LimiteAutenticacion>();
 app.UseHttpsRedirection();
 

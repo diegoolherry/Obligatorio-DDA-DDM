@@ -54,6 +54,36 @@ internal static class DeployInitChecks
             espera => { esperas.Add(espera); return Task.CompletedTask; });
         check(!nunca && intentos == 4 && esperas.Count == 3, "deploy init gives up after the configured attempts without a trailing wait");
 
+        // Railway Free plan at runtime: the first request after idle waits for MySQL instead of failing (VigiliaBase).
+        var reloj = new RelojManual(new DateTimeOffset(2026, 12, 7, 1, 0, 0, TimeSpan.Zero));
+        var vigilia = new VigiliaBase(reloj);
+        var sondeos = 0;
+        var demoras = new List<TimeSpan>();
+        Func<TimeSpan, Task> demorar = d => { demoras.Add(d); return Task.CompletedTask; };
+        var lista = await vigilia.AsegurarAsync(() => Task.FromResult(++sondeos >= 3), demorar);
+        check(lista && sondeos == 3 && demoras.Count == 2 && demoras.All(d => d == TimeSpan.FromSeconds(1)),
+            "the first request waits for a sleeping database, probing every second until it answers");
+        sondeos = 0;
+        reloj.Avanzar(TimeSpan.FromSeconds(29));
+        check(await vigilia.AsegurarAsync(() => Task.FromResult(++sondeos > 0), demorar) && sondeos == 0,
+            "a database contacted less than 30 s ago is not probed again");
+        vigilia.Registrar();
+        reloj.Avanzar(TimeSpan.FromSeconds(29));
+        check(await vigilia.AsegurarAsync(() => Task.FromResult(++sondeos > 0), demorar) && sondeos == 0,
+            "a successful request refreshes the 30 s window");
+        reloj.Avanzar(TimeSpan.FromSeconds(31));
+        check(await vigilia.AsegurarAsync(() => Task.FromResult(++sondeos > 0), demorar) && sondeos == 1,
+            "after 30 s idle the database is probed again");
+        reloj.Avanzar(TimeSpan.FromMinutes(5));
+        sondeos = 0;
+        demoras.Clear();
+        check(!await vigilia.AsegurarAsync(() => { sondeos++; return Task.FromResult(false); }, demorar) && sondeos == 8 && demoras.Count == 7,
+            "the wait gives up after 8 probes (about 8 s) and lets the request fail normally");
+        var programa = File.ReadAllText(Path.Combine(raiz, "src/Api/API-Berruti/API-Berruti/Program.cs"));
+        check(programa.Contains("if (app.Environment.IsProduction()) app.UseMiddleware<EsperaBaseDormida>();")
+            && programa.IndexOf("UseMiddleware<EsperaBaseDormida>", StringComparison.Ordinal) < programa.IndexOf("app.UseMiddleware<LimiteAutenticacion>", StringComparison.Ordinal),
+            "the database wait runs only in Production and before authentication");
+
         // Verifier finding 1: the destructive local reset must never run against the deployed database.
         foreach (var nombre in new[] { "Production", "production" })
             check(await ReinicioLocal.EjecutarAsync(sinBase, Config("demo-ficticia"), new Entorno(nombre)) == 2,
@@ -66,6 +96,13 @@ internal static class DeployInitChecks
 
     private static IConfiguration Config(string? contrasena) =>
         new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["DemoSeed:Contrasena"] = contrasena }).Build();
+
+    private sealed class RelojManual(DateTimeOffset inicio) : TimeProvider
+    {
+        private DateTimeOffset _ahora = inicio;
+        public void Avanzar(TimeSpan lapso) => _ahora += lapso;
+        public override DateTimeOffset GetUtcNow() => _ahora;
+    }
 
     private sealed class Entorno(string nombre) : IHostEnvironment
     {
