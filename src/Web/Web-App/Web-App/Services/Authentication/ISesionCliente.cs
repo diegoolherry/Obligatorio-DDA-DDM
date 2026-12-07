@@ -13,5 +13,8 @@ public interface ISesionCliente
     Task<ResultadoAutenticacion> ProbarAdministradorAsync();
     Task<RespuestaApiAdministracion> SolicitarAdministradorAsync(HttpMethod metodo, string ruta, string? json = null);
     Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json = null);
+    // Igual que la anterior, con un tiempo de espera propio (p. ej. el asistente de IA); por defecto usa el habitual.
+    Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json, TimeSpan espera) =>
+        SolicitarAutenticadaAsync(metodo, ruta, json);
     void Descartar();
 }

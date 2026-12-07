@@ -44,7 +44,10 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
     public Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json = null) =>
         SolicitarAsync(metodo, ruta, json, "La API denegó el acceso a esta operación.");
 
-    private async Task<RespuestaApiAdministracion> SolicitarAsync(HttpMethod metodo, string ruta, string? json, string textoDenegado)
+    public Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json, TimeSpan espera) =>
+        SolicitarAsync(metodo, ruta, json, "La API denegó el acceso a esta operación.", espera);
+
+    private async Task<RespuestaApiAdministracion> SolicitarAsync(HttpMethod metodo, string ruta, string? json, string textoDenegado, TimeSpan? espera = null)
     {
         if (!Estado.Autenticada || string.IsNullOrEmpty(_token)) return new(false, null, null, "Ingresá con una sesión activa.");
         if (!TryBaseUrl(configuration["Api:BaseUrl"], out var baseUrl)) return new(false, null, null, "La URL de la API no está configurada correctamente.");
@@ -54,6 +57,7 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
             // El cliente nombrado limita las respuestas de autenticación a 64 KB; los listados administrativos
             // (p. ej. miles de servicios) necesitan más. El límite sigue acotado.
             client.MaxResponseContentBufferSize = LimiteRespuestaListados;
+            if (espera is not null) client.Timeout = espera.Value;
             using var request = new HttpRequestMessage(metodo, new Uri(baseUrl!, ruta));
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
             if (json != null) request.Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");

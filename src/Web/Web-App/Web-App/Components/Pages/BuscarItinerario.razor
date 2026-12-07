@@ -3,6 +3,7 @@
 @using System.Globalization
 @using Web_App.Models.Operational
 @using Web_App.Models.Purchase
+@using Web_App.Services.Assistant
 @using Web_App.Services.Authentication
 @using Web_App.Services.Operational
 @using Web_App.Services.Purchase
@@ -64,6 +65,11 @@ else
             </div>
         </EditForm>
     </Tarjeta>
+
+    @if (AvisoPrecarga is not null)
+    {
+        <Alerta>@AvisoPrecarga</Alerta>
+    }
 
     @if (ErrorPendiente is not null && CompraSeleccionada is null)
     {
@@ -146,6 +152,14 @@ else
         public DateOnly Fecha { get; set; }
     }
 
+    // FIN-022 (S8): parámetros que genera el asistente; cualquier valor inválido se ignora.
+    [SupplyParameterFromQuery(Name = "origen")] public string? OrigenConsulta { get; set; }
+    [SupplyParameterFromQuery(Name = "destino")] public string? DestinoConsulta { get; set; }
+    [SupplyParameterFromQuery(Name = "fecha")] public string? FechaConsulta { get; set; }
+    [SupplyParameterFromQuery(Name = "hora")] public string? HoraConsulta { get; set; }
+    private string? _consultaAplicada;
+    private string? AvisoPrecarga { get; set; }
+
     private BusquedaForm Form { get; } = new();
     private IReadOnlyList<ParadaDto> Paradas { get; set; } = [];
     private IReadOnlyList<ItinerarioDto> Itinerarios { get; set; } = [];
@@ -169,6 +183,32 @@ else
         Form.Fecha = DateOnly.FromDateTime(Reloj.GetLocalNow().DateTime);
         await CargarParadasAsync();
         await ConsultarPendienteAsync();
+    }
+
+    // Corre tras OnInitializedAsync (paradas y compra pendiente ya resueltas) y en cada cambio de la consulta.
+    protected override async Task OnParametersSetAsync()
+    {
+        if (CargandoParadas || ErrorParadas is not null) return;
+        if (!BusquedaPrecargada.TryCrear(OrigenConsulta, DestinoConsulta, FechaConsulta, HoraConsulta, out var precarga) || precarga is null) return;
+        var clave = $"{OrigenConsulta}|{DestinoConsulta}|{FechaConsulta}|{HoraConsulta}";
+        if (clave == _consultaAplicada) return;
+        _consultaAplicada = clave;
+        if (!precarga.ParadasExisten(Paradas)) return;
+        AvisoPrecarga = null;
+        // Una compra en curso (o no verificable) siempre gana: no se abre otra automáticamente.
+        if (CompraSeleccionada is not null)
+        {
+            AvisoPrecarga = "Tenés una compra en curso. Terminala o cerrala antes de iniciar otra.";
+            return;
+        }
+        Form.OrigenId = precarga.OrigenId;
+        Form.DestinoId = precarga.DestinoId;
+        Form.Fecha = precarga.Fecha;
+        Ultima = (precarga.OrigenId, precarga.DestinoId, precarga.Fecha);
+        await EjecutarAsync();
+        if (Estado != EstadoBusqueda.Exito || precarga.Hora is null || ErrorPendiente is not null) return;
+        if (precarga.ElegirItinerario(Itinerarios) is { } elegido) SeleccionarCompra(elegido);
+        else AvisoPrecarga = "No encontramos ese horario exacto; elegí uno de la lista.";
     }
 
     private async Task ConsultarPendienteAsync()
