@@ -13,7 +13,7 @@ Jwt__Key=
 # MercadoPago__ExpectedSellerId=
 # MercadoPago__ExpectedSiteId=
 # MercadoPago__TestCredentialOriginConfirmed=
-# Opcionales: asistente de IA (OpenRouter). La clave solo se exige al consultar al asistente; sin ella la API responde 502.
+# Opcionales: asistente de IA (OpenRouter, modelo gratuito openrouter/free; nunca cargar creditos). La clave solo se exige al consultar al asistente; sin ella la API responde 502.
 # Nunca versionar la clave real ni usarla en Web/Mobile.
 # OpenRouter__ApiKey=
 # OpenRouter__Modelo=openrouter/free

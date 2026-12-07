@@ -5,7 +5,8 @@ $env:ConnectionStrings__Berruti = 'PREVIOUS_SYNTHETIC'
 $env:Jwt__Key = 'PREVIOUS_JWT_SYNTHETIC'
 if ($AbsentPrevious) { $env:ConnectionStrings__Berruti = $null; $env:Jwt__Key = $null }
 $mpKeys = @('MercadoPago__AccessToken', 'MercadoPago__ExpectedSellerId',
-    'MercadoPago__ExpectedSiteId', 'MercadoPago__TestCredentialOriginConfirmed')
+    'MercadoPago__ExpectedSiteId', 'MercadoPago__TestCredentialOriginConfirmed',
+    'OpenRouter__ApiKey', 'OpenRouter__Modelo', 'OpenRouter__TimeoutSegundos')
 foreach ($k in $mpKeys) {
     if ($AbsentPrevious) { [Environment]::SetEnvironmentVariable($k, $null, 'Process') }
     else { [Environment]::SetEnvironmentVariable($k, 'PREVIOUS_MP_' + $k, 'Process') }

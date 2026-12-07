@@ -17,7 +17,8 @@ foreach ($tree in @($configured, $missing)) {
 $script:failures = 0
 $script:count = 0
 $mpKeys = @('MercadoPago__AccessToken', 'MercadoPago__ExpectedSellerId',
-    'MercadoPago__ExpectedSiteId', 'MercadoPago__TestCredentialOriginConfirmed')
+    'MercadoPago__ExpectedSiteId', 'MercadoPago__TestCredentialOriginConfirmed',
+    'OpenRouter__ApiKey', 'OpenRouter__Modelo', 'OpenRouter__TimeoutSegundos')
 function Check([string]$Name, [bool]$Condition) {
     $script:count++
     if ($Condition) { Write-Output "PASS $Name" }
@@ -140,6 +141,12 @@ Invoke-Probe 'mp-empty-value' ($both + "`nMercadoPago__ExpectedSellerId=")
 Invoke-Probe 'mp-wrong-case-key' ($both + "`nmercadopago__accesstoken=TEST-x")
 Invoke-Probe 'mp-export-not-supported' ($both + "`nexport MercadoPago__ExpectedSiteId=MLU")
 Invoke-Probe 'mp-colon-name-not-supported' ($both + "`nMercadoPago:AccessToken=TEST-x")
+$orAll = 'OpenRouter__ApiKey=sk-or-v1-synthetic==$(not-executed)#x' + "`nOpenRouter__Modelo=openrouter/free" + "`nOpenRouter__TimeoutSegundos=12"
+Invoke-Probe 'openrouter-all-forwarded-literal' ($both + "`n" + $mpAll + "`n" + $orAll) -Valid $true
+Invoke-Probe 'openrouter-key-only-forwarded' ($both + "`nOpenRouter__ApiKey=sk-or-v1-synthetic") -Valid $true
+Invoke-Probe 'openrouter-restore-absent-env' ($both + "`n" + $orAll) -Valid $true -AbsentPrevious
+Invoke-Probe 'openrouter-quoted-value' ($both + "`nOpenRouter__ApiKey=`"sk-or-x`"")
+Invoke-Probe 'openrouter-baseurl-not-supported' ($both + "`nOpenRouter__BaseUrl=http://127.0.0.1:1/")
 $privatePaths = @('src/Api/API-Berruti/API-Berruti/.env',
     'src/Api/API-Berruti/API-Berruti/.env.local', 'src/Api/API-Berruti/API-Berruti/.env.production',
     '.local/mysql-tests.json', 'src/Api/API-Berruti/API-Berruti/bin/probe.dll')
