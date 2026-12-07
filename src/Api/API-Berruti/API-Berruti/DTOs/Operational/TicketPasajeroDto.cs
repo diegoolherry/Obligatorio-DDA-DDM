@@ -2,12 +2,14 @@ using API_Berruti.Models.Operational;
 
 namespace API_Berruti.DTOs.Operational;
 
-// sinUsar | utilizado | vencido (camelCase en JSON).
+// sinUsar | utilizado | vencido | anulado (camelCase en JSON). FIN-013: anulado = el pago de su compra fue devuelto;
+// manda sobre los demás estados y el ticket no sirve para viajar.
 public enum EstadoTicket
 {
     SinUsar,
     Utilizado,
-    Vencido
+    Vencido,
+    Anulado
 }
 
 public sealed class TicketPasajeroDto
@@ -31,6 +33,6 @@ public sealed class ListaTicketsPasajeroDto
 {
     // Sin usar y no vencidos, por salida ascendente.
     public IReadOnlyList<TicketPasajeroDto> Vigentes { get; set; } = [];
-    // Utilizados y vencidos, el más reciente primero.
+    // Utilizados, vencidos y anulados, el más reciente primero.
     public IReadOnlyList<TicketPasajeroDto> Anteriores { get; set; } = [];
 }

@@ -345,9 +345,12 @@ await Caso("http", async () =>
                 && json.RootElement.TryGetProperty("usadoUtc", out var usado) && usado.GetDateTime() == ahora,
                 "S4: segundo escaneo → `yaUtilizado` con la hora del primer uso");
         }
+        var qrDevueltoHttp = new string('7', 64);
+        repo.Agregar(Pasajero1, Registro("TI-7", qrDevueltoHttp, SvcHoy, "Ombúes", "Radial de Conchillas", new DateTime(2026, 11, 24, 14, 0, 0)) with { PagoDevuelto = true });
         foreach (var (qr, servicioId, esperado) in new[]
         {
-            (qrOtroTramo, SvcHoy, "tramoIncorrecto"), (qrVencido, SvcAyer, "vencido"), (qrDesconocido, SvcHoy, "codigoInexistente")
+            (qrOtroTramo, SvcHoy, "tramoIncorrecto"), (qrVencido, SvcAyer, "vencido"), (qrDesconocido, SvcHoy, "codigoInexistente"),
+            (qrDevueltoHttp, SvcHoy, "anuladoPorDevolucion")
         })
         {
             using var respuesta = await http.SendAsync(Pedido(HttpMethod.Post, "/api/validaciones-ticket", tokenCobrador, new { qrOpaco = qr, servicioId }));
@@ -387,8 +390,10 @@ await Caso("http", async () =>
             using var json = JsonDocument.Parse(texto);
             var vigentes = json.RootElement.GetProperty("vigentes");
             var anteriores = json.RootElement.GetProperty("anteriores");
-            Verificar(propia.StatusCode == HttpStatusCode.OK && vigentes.GetArrayLength() == 2 && anteriores.GetArrayLength() == 3,
-                "S2: pasajero → 200 con `vigentes` y `anteriores` (tras consumir TI-1 por HTTP)");
+            Verificar(propia.StatusCode == HttpStatusCode.OK && vigentes.GetArrayLength() == 2 && anteriores.GetArrayLength() == 4,
+                "S2: pasajero → 200 con `vigentes` y `anteriores` (tras consumir TI-1 por HTTP; incluye el anulado TI-7)");
+            Verificar(anteriores.EnumerateArray().Single(t => t.GetProperty("ticketId").GetString() == "TI-7").GetProperty("estado").GetString() == "anulado",
+                "FIN-013 S3: el ticket con pago devuelto sale con estado `anulado` por HTTP");
             Verificar(anteriores.EnumerateArray().Any(t => t.GetProperty("ticketId").GetString() == "TI-1"
                     && t.GetProperty("estado").GetString() == "utilizado" && t.TryGetProperty("usadoUtc", out _))
                 && vigentes.EnumerateArray().All(t => t.GetProperty("estado").GetString() == "sinUsar"),
@@ -432,9 +437,61 @@ await Caso("contratos", () =>
         && typeof(Ticket).GetProperty("UsadoUtc")!.PropertyType == typeof(DateTime?),
         "S4: Ticket registra el uso con marca UTC anulable y el cobrador");
     Verificar(Enum.GetNames<ResultadoValidacion>().OrderBy(n => n).SequenceEqual(
-        ["CodigoInexistente", "TramoIncorrecto", "Valido", "Vencido", "YaUtilizado"]),
-        "S3: exactamente cinco resultados de validación");
+        ["AnuladoPorDevolucion", "CodigoInexistente", "TramoIncorrecto", "Valido", "Vencido", "YaUtilizado"]),
+        "S3/FIN-013: exactamente seis resultados de validación");
     return Task.CompletedTask;
+});
+
+// ---------- FIN-013: un ticket cuya compra tiene el pago Devuelto queda anulado, no se consume ni se borra ----------
+await Caso("FIN-013", async () =>
+{
+    var repo = NuevoRepo();
+    var qrDevuelto = new string('7', 64);
+    var qrDevueltoUsado = new string('8', 64);
+    var qrDevueltoOtroTramo = new string('6', 64);
+    var qrDevueltoVencido = new string('5', 64);
+    repo.Agregar(Pasajero1, Registro("TI-7", qrDevuelto, SvcHoy, "Ombúes", "Radial de Conchillas", new DateTime(2026, 11, 24, 14, 0, 0)) with { PagoDevuelto = true });
+    var usoPrevio = new DateTime(2026, 11, 24, 12, 0, 0, DateTimeKind.Utc);
+    repo.Agregar(Pasajero1, Registro("TI-8", qrDevueltoUsado, SvcHoy, "Ombúes", "Radial de Conchillas", new DateTime(2026, 11, 24, 14, 0, 0)) with { PagoDevuelto = true },
+        usadoUtc: usoPrevio);
+    repo.Agregar(Pasajero1, Registro("TI-9", qrDevueltoOtroTramo, SvcHoy2, "Radial de Conchillas", "Colonia", new DateTime(2026, 11, 24, 16, 0, 0)) with { PagoDevuelto = true });
+    repo.Agregar(Pasajero1, Registro("TI-10", qrDevueltoVencido, SvcAyer, "Ombúes", "Colonia", new DateTime(2026, 11, 23, 9, 0, 0)) with { PagoDevuelto = true });
+    var servicio = NuevoServicio(repo, new RelojPrueba(ahora));
+
+    // El pasajero los ve anulados (en «anteriores»), nunca como vigentes; el estado anulado manda sobre utilizado y vencido.
+    var lista = await servicio.ListarDelPasajeroAsync(Pasajero1);
+    Verificar(lista.Vigentes.All(t => t.TicketId is not ("TI-7" or "TI-8" or "TI-9" or "TI-10")),
+        "FIN-013 S3: ningún ticket con pago devuelto figura entre los vigentes");
+    Verificar(new[] { "TI-7", "TI-8", "TI-9", "TI-10" }.All(id => lista.Anteriores.Single(t => t.TicketId == id).Estado == EstadoTicket.Anulado),
+        "FIN-013 S3: los tickets con pago devuelto se listan como anulados, aunque estén usados o vencidos");
+    Verificar(lista.Anteriores.Single(t => t.TicketId == "TI-8").UsadoUtc == usoPrevio,
+        "FIN-013 S2: el anulado conserva la marca de uso histórica");
+    Verificar(lista.Vigentes.Single(t => t.TicketId == "TI-1").Estado == EstadoTicket.SinUsar,
+        "FIN-013 S4: un ticket con pago aprobado sigue vigente");
+
+    var anulado = await servicio.ValidarAsync(CobradorPublico, new ValidarTicketRequestDto { QrOpaco = qrDevuelto, ServicioId = SvcHoy });
+    Verificar(anulado.Resultado == ResultadoValidacion.AnuladoPorDevolucion && anulado.Ticket?.TicketId == "TI-7" && anulado.UsadoUtc is null,
+        "FIN-013 S1: escanear un ticket con pago devuelto → anuladoPorDevolucion con el tramo del ticket");
+    Verificar(repo.Estado(qrDevuelto).UsadoUtc is null && repo.Estado(qrDevuelto).UsadoPor is null,
+        "FIN-013 S1: el ticket anulado no se consume");
+    var otraVez = await servicio.ValidarAsync(CobradorPublico, new ValidarTicketRequestDto { QrOpaco = qrDevuelto, ServicioId = SvcHoy });
+    Verificar(otraVez.Resultado == ResultadoValidacion.AnuladoPorDevolucion && repo.Estado(qrDevuelto).UsadoUtc is null,
+        "FIN-013 S1: reescanearlo sigue informando anulado sin consumir");
+
+    var usado = await servicio.ValidarAsync(CobradorPublico, new ValidarTicketRequestDto { QrOpaco = qrDevueltoUsado, ServicioId = SvcHoy });
+    var otroTramo = await servicio.ValidarAsync(CobradorPublico, new ValidarTicketRequestDto { QrOpaco = qrDevueltoOtroTramo, ServicioId = SvcHoy });
+    var vencido = await servicio.ValidarAsync(CobradorPublico, new ValidarTicketRequestDto { QrOpaco = qrDevueltoVencido, ServicioId = SvcAyer });
+    Verificar(usado.Resultado == ResultadoValidacion.AnuladoPorDevolucion && otroTramo.Resultado == ResultadoValidacion.AnuladoPorDevolucion
+        && vencido.Resultado == ResultadoValidacion.AnuladoPorDevolucion,
+        "FIN-013 S1: anuladoPorDevolucion manda sobre tramo incorrecto, ya utilizado y vencido");
+    Verificar(usado.UsadoUtc is null && repo.Estado(qrDevueltoUsado).UsadoUtc == usoPrevio && repo.Estado(qrDevueltoOtroTramo).UsadoUtc is null,
+        "FIN-013 S1/S2: el rechazo no modifica las marcas de uso");
+
+    var aprobado = await servicio.ValidarAsync(CobradorPublico, new ValidarTicketRequestDto { QrOpaco = qrValido, ServicioId = SvcHoy });
+    Verificar(aprobado.Resultado == ResultadoValidacion.Valido && repo.Estado(qrValido).UsadoUtc == ahora,
+        "FIN-013 S4: un ticket con pago aprobado se valida y se consume");
+    Verificar(repo.Tickets.ContainsKey(qrDevuelto) && repo.Tickets.ContainsKey(qrDevueltoUsado) && repo.Tickets.Count == 10,
+        "FIN-013 S2: ningún ticket se borra");
 });
 
 Console.WriteLine($"{comprobaciones - fallos}/{comprobaciones} PASS");
@@ -521,7 +578,7 @@ sealed class FakeTicketsRepository : ITicketsRepository
         lock (_gate)
         {
             if (!Tickets.TryGetValue(qrOpaco, out var e)) return false;
-            if (e.UsadoUtc is not null || e.Datos.ServicioId != servicioId || e.Datos.Salida < inicioDiaLocal) return false;
+            if (e.UsadoUtc is not null || e.Datos.PagoDevuelto || e.Datos.ServicioId != servicioId || e.Datos.Salida < inicioDiaLocal) return false;
             e.UsadoUtc = ahoraUtc;
             e.UsadoPor = cobradorId;
             return true;

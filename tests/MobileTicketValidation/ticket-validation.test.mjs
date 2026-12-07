@@ -592,3 +592,30 @@ test('the screen renders any answer through describeValidation', () => {
   assert.doesNotMatch(screenSource, /describeResult\(/);
   assert.match(screenSource, /<ValidationResultCard view=\{/);
 });
+
+// ---- FIN-013: ticket anulado por devolución del pago ----------------------------------------
+
+test('anuladoPorDevolucion parses with its ticket and no usadoUtc', async () => {
+  const { service } = serviceFixture(answer(200, { resultado: 'anuladoPorDevolucion', ticket, usadoUtc: null }));
+  const result = await service.validate('qr', 'SV-01', ID);
+  assert.equal(result.ok, true);
+  assert.equal(result.data.tipo, 'ticket');
+  assert.equal(result.data.resultado, 'anuladoPorDevolucion');
+  assert.equal(result.data.ticket.ticketId, 'TI-01');
+  assert.equal(result.data.usadoUtc, null);
+});
+
+test('anuladoPorDevolucion without ticket is an invalid response', async () => {
+  const { service } = serviceFixture(answer(200, { resultado: 'anuladoPorDevolucion' }));
+  assert.equal((await service.validate('qr', 'SV-01', ID)).failure, 'invalidResponse');
+});
+
+test('anuladoPorDevolucion is shown as a rejection: «Ticket anulado», do not allow the trip', () => {
+  const chosen = { origen: 'Ombúes de Lavalle', destino: 'Radial', salida: '2026-11-13T07:00:00' };
+  const view = format.describeResult({ resultado: 'anuladoPorDevolucion', ticket, usadoUtc: null }, chosen, formatUruguayDateTime);
+  assert.deepEqual([view.tone, view.title, view.message], ['error', 'Ticket anulado', 'El pago de esta compra fue devuelto. No permitir el viaje.']);
+  assert.notEqual(view.glyph, '✓');
+  assert.deepEqual(view.rows, [
+    { label: 'Tramo', value: 'Ombúes de Lavalle a Radial' }, { label: 'Servicio', value: '07:00 · Vie 13/11/2026' },
+  ]);
+});

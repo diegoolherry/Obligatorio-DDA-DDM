@@ -63,6 +63,13 @@ await Caso("200 realista", async () =>
     Verificar(t3.Estado == EstadoTicket.Vencido && t3.PoliticaAsiento == PoliticaAsiento.SinAsiento && t3.NumeroAsiento is null, "200: ticket vencido sinAsiento");
 });
 
+await Caso("ticket anulado", async () =>
+{
+    var cuerpo = Cuerpo.Replace("\"sinUsar\"", "\"anulado\"");
+    var r = await new MisComprasCliente(new FakeSession(R(true, 200, cuerpo, "ok"))).ListarAsync();
+    Verificar(r.Error is null && r.Datos![0].Tickets[0].Estado == EstadoTicket.Anulado, "anulado: se deserializa sin error");
+});
+
 await Caso("lista vacia", async () =>
 {
     var r = await new MisComprasCliente(new FakeSession(R(true, 200, "[]", "ok"))).ListarAsync();
@@ -86,7 +93,7 @@ await Caso("formato invalido", async () =>
         ("", "cuerpo vacio"),
         (null, "cuerpo nulo"),
         (Cuerpo.Replace("\"aprobado\"", "\"inventado\""), "estadoPago desconocido"),
-        (Cuerpo.Replace("\"sinUsar\"", "\"anulado\""), "estado de ticket desconocido"),
+        (Cuerpo.Replace("\"sinUsar\"", "\"inventado\""), "estado de ticket desconocido"),
         (Cuerpo.Replace("\"sinAsiento\"", "\"otra\""), "politicaAsiento desconocida"),
         ("null", "literal null"),
     };
@@ -100,6 +107,11 @@ await Caso("formato invalido", async () =>
 Verificar(MisCompras.TextoTicket(EstadoTicket.SinUsar) == "Sin usar", "TextoTicket SinUsar");
 Verificar(MisCompras.TextoTicket(EstadoTicket.Utilizado) != "Sin usar" && MisCompras.TextoTicket(EstadoTicket.Utilizado) == "Validado", "TextoTicket Utilizado no es Sin usar");
 Verificar(MisCompras.TextoTicket(EstadoTicket.Vencido) != "Sin usar" && MisCompras.TextoTicket(EstadoTicket.Vencido) == "Vencido", "TextoTicket Vencido no es Sin usar");
+Verificar(MisCompras.TextoTicket(EstadoTicket.Anulado) == "Anulado", "TextoTicket Anulado no se presenta como vencido");
+Verificar(MisCompras.MostrarQr(EstadoTicket.SinUsar) && !new[] { EstadoTicket.Utilizado, EstadoTicket.Vencido, EstadoTicket.Anulado }.Any(MisCompras.MostrarQr), "solo SinUsar muestra QR; Anulado no");
+Verificar(MisCompras.MotivoSinQr(new TicketPasajeroDto { Estado = EstadoTicket.Anulado, UsadoUtc = DateTime.UtcNow })
+    == "El pago de esta compra fue devuelto. Este ticket está anulado y no sirve para viajar.", "motivo de ticket anulado (aunque tenga UsadoUtc)");
+Verificar(MisCompras.MotivoSinQr(new TicketPasajeroDto { Estado = EstadoTicket.Vencido }) == "El día de este viaje ya pasó. No se muestra el QR.", "motivo de ticket vencido intacto");
 Verificar(MisCompras.TextoPago(EstadoPago.Aprobado) == "Pagada", "TextoPago Aprobado");
 Verificar(MisCompras.TextoPago(EstadoPago.DevolucionPendiente) == "Devolución en curso", "TextoPago DevolucionPendiente");
 Verificar(MisCompras.TextoPago(EstadoPago.Devuelto) == "Pago devuelto", "TextoPago Devuelto");
