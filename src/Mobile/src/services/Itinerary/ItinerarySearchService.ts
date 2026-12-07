@@ -20,7 +20,7 @@ export class ItinerarySearchService implements IItinerarySearchService {
   private transport: typeof fetch;
   private timeoutMs: number;
 
-  constructor(url?: string, transport: typeof fetch = fetch, timeoutMs = 12000) {
+  constructor(url?: string, transport: typeof fetch = fetch, timeoutMs = 20000) {
     this.root = apiRoot(url);
     this.transport = transport;
     this.timeoutMs = timeoutMs;
