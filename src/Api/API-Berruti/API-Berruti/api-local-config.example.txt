@@ -17,4 +17,4 @@ Jwt__Key=
 # Nunca versionar la clave real ni usarla en Web/Mobile.
 # OpenRouter__ApiKey=
 # OpenRouter__Modelo=openrouter/free
-# OpenRouter__TimeoutSegundos=30
+# OpenRouter__TimeoutSegundos=12

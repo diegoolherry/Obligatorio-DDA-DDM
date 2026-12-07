@@ -8,7 +8,7 @@ public class ParametrosOpenRouter
     public string? ApiKey { get; init; }
     public string Modelo { get; init; } = "openrouter/free";
     public Uri BaseUrl { get; init; } = new("https://openrouter.ai/api/v1/");
-    public double TimeoutSegundos { get; init; } = 30;
+    public double TimeoutSegundos { get; init; } = 12;
 
     public static ParametrosOpenRouter Desde(IConfiguration configuracion)
     {
