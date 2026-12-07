@@ -9,8 +9,8 @@ Guía para desplegar la API y una base MySQL administrada en [Railway](https://r
 | Ítem | Estado |
 | --- | --- |
 | Código: validación de conexión en Production, encabezados del proxy, `--inicializar-despliegue`, `Dockerfile`, `railway.json` | Implementado en la rama `feature/fin-024-deploy-railway`; cubierto por pruebas unitarias (ver el PR para el resultado ejecutado). |
-| Build de la imagen Docker | **No verificado** localmente. |
-| Despliegue real en Railway, migración y seed remotos | **Pendiente.** |
+| Build de la imagen Docker | Verificado en Railway (2026-12-06). |
+| Despliegue real en Railway, migración y seed remotos | Verificado (2026-12-06, commit `7d5b984`): pre-deploy migró y sembró la demo; la API responde por HTTPS (catálogo 200; ingreso con clave incorrecta 401, no 400; HTTP plano redirige 301 a HTTPS). |
 | Recorrido ingreso, búsqueda y compra TEST contra la URL pública (Web y Mobile) | **Pendiente.** |
 | Plan de Railway | **Free** (decisión de Diego, 2026-12-06; falta la confirmación de Enzo en el PR). Límites en la sección siguiente. |
 
@@ -23,12 +23,16 @@ Según la [documentación de Railway](https://docs.railway.com/pricing/free-plan
 - Los servicios **se duermen** tras 5 a 10 minutos sin tráfico saliente y despiertan con el siguiente pedido: el primer pedido después de una pausa tarda más.
 - Si se agota el crédito, los servicios se detienen hasta el ciclo siguiente; los datos del volumen se conservan.
 
-Riesgos para la demo, a confirmar en el primer deploy: que MySQL entre en 0,5 GB de RAM y 0,5 GB de volumen con el seed completo, y que el crédito alcance si los servicios no llegan a dormirse.
+Observado en el primer deploy:
+
+- La plantilla de MySQL arranca con `--innodb-buffer-pool-size=1G`, más que la RAM del plan. Se bajó a `128M` en el *Start Command* del servicio MySQL (*Settings → Deploy*).
+- MySQL se duerme a los pocos segundos sin uso y tarda 5 a 7 s en despertar. El pre-deploy reintenta la conexión cada 5 s hasta 2 minutos. En uso normal, el primer pedido tras una pausa puede fallar o tardar; el siguiente funciona.
+- Pendiente: comprobar que el crédito mensual alcance.
 
 ## 1. Desplegar
 
 1. En Railway, creá un proyecto nuevo y agregá el servicio **MySQL** (plantilla de base de datos).
-2. Agregá un servicio desde el repositorio de GitHub. En *Settings → Source → Root Directory* ingresá `src/Api/API-Berruti`, y en *Settings → Config-as-code → Railway Config File* ingresá la ruta absoluta `/src/Api/API-Berruti/railway.json`: el archivo de configuración no sigue al Root Directory. Railway construye con el [`Dockerfile`](../../src/Api/API-Berruti/Dockerfile) y toma el pre-deploy de [`railway.json`](../../src/Api/API-Berruti/railway.json). Comprobá en el log del primer deploy que aparezca «Inicialización del despliegue: migraciones aplicadas».
+2. Agregá un servicio desde el repositorio de GitHub. Conectalo desde el dashboard (*Settings → Source → Connect Repo*): si se configura solo por CLI, Railway no recibe los pushes y hay que desplegar con `railway redeploy --service api --from-source`. La configuración también puede fijarse en el servicio (*Settings*: builder Dockerfile, *Pre-deploy Command*), que fue lo que se usó en el primer deploy. En *Settings → Source → Root Directory* ingresá `src/Api/API-Berruti`, y en *Settings → Config-as-code → Railway Config File* ingresá la ruta absoluta `/src/Api/API-Berruti/railway.json`: el archivo de configuración no sigue al Root Directory. Railway construye con el [`Dockerfile`](../../src/Api/API-Berruti/Dockerfile) y toma el pre-deploy de [`railway.json`](../../src/Api/API-Berruti/railway.json). Comprobá en el log del primer deploy que aparezca «Inicialización del despliegue: migraciones aplicadas».
 3. Creá el usuario de la aplicación en MySQL (sección 2) y cargá las variables (sección 3).
 4. En *Settings → Networking* del servicio de la API, generá un dominio público. Railway termina HTTPS y reenvía HTTP al contenedor, que escucha en `PORT`.
 5. Desplegá. Antes de iniciar cada versión, Railway ejecuta `dotnet API-Berruti.dll --inicializar-despliegue`: exige `DemoSeed__Contrasena`, aplica las migraciones pendientes y siembra la demo **solo si no hay usuarios**. Nunca borra tablas. Si la configuración es inválida termina con código 2 y el deploy falla. `--reset-local` se rechaza en Production.
