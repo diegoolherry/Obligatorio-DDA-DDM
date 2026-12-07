@@ -25,8 +25,8 @@ public sealed class ValidacionDeOtroCobradorException : Exception
     public ValidacionDeOtroCobradorException() : base("El identificador de validación pertenece a otro cobrador.") { }
 }
 
-// MVP-005. Estado de un ticket: utilizado (tiene marca de uso) > vencido (su día de servicio, en hora de Uruguay, es
-// anterior al día actual de Uruguay) > sinUsar. La zona horaria es la académica de la sección "Ubicacion".
+// MVP-005. Estado de un ticket: anulado (FIN-013: el pago de su compra fue devuelto) > utilizado (tiene marca de uso) >
+// vencido (su día de servicio, en hora de Uruguay, es anterior al día actual de Uruguay) > sinUsar. La zona horaria es la académica de la sección "Ubicacion".
 public sealed class TicketsService : ITicketsService
 {
     // qr_opaco mide hasta 128 caracteres ASCII; el emitido son 64 hexadecimales. Cualquier otra cosa no puede existir.
@@ -125,13 +125,16 @@ public sealed class TicketsService : ITicketsService
             return new ResultadoValidacionTicketDto { Resultado = ResultadoValidacion.Valido, Ticket = Describir(registro), UsadoUtc = ahoraUtc };
         }
 
-        // Prioridad de los rechazos: otro tramo, ya utilizado, vencido (el tramo ajeno manda aunque el ticket esté usado).
+        // Prioridad de los rechazos: anulado por devolución, otro tramo, ya utilizado, vencido (un pago devuelto invalida el
+        // ticket en cualquier tramo; el tramo ajeno manda aunque el ticket esté usado).
         if (registro is null)
         {
             // MVP-006: no es un ticket; el mismo escáner puede traer un abono. Sin repositorio de abonos o sin abono: inexistente.
             var abono = _abonos is null ? null : await ValidarAbonoAsync(qr, servicioId, hoy, cancellationToken);
             return abono ?? new ResultadoValidacionTicketDto { Resultado = ResultadoValidacion.CodigoInexistente };
         }
+        if (registro.PagoDevuelto)
+            return new ResultadoValidacionTicketDto { Resultado = ResultadoValidacion.AnuladoPorDevolucion, Ticket = Describir(registro) };
         if (!string.Equals(registro.ServicioId, servicioId, StringComparison.OrdinalIgnoreCase))
             return new ResultadoValidacionTicketDto { Resultado = ResultadoValidacion.TramoIncorrecto, Ticket = Describir(registro) };
         if (registro.UsadoUtc is not null)
@@ -231,7 +234,8 @@ public sealed class TicketsService : ITicketsService
     internal static TicketPasajeroDto Mapear(TicketRegistro registro, DateTime hoy) => new()
     {
         TicketId = registro.TicketId,
-        Estado = registro.UsadoUtc is not null ? EstadoTicket.Utilizado
+        Estado = registro.PagoDevuelto ? EstadoTicket.Anulado
+            : registro.UsadoUtc is not null ? EstadoTicket.Utilizado
             : registro.Salida.Date < hoy ? EstadoTicket.Vencido
             : EstadoTicket.SinUsar,
         ServicioId = registro.ServicioId,

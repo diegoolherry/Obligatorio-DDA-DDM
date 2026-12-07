@@ -82,6 +82,7 @@ static async Task RunAsync()
     var a1 = await SembrarCompraAsync(conexion, pasajeroPublico, servicioA, hoy.AddHours(14), servicioB, hoy.AddHours(16));
     var vencida = await SembrarCompraAsync(conexion, pasajeroPublico, servicioA, ayer.AddHours(9), servicioB, ayer.AddHours(11));
     var ajena = await SembrarCompraAsync(conexion, otroPasajeroPublico, servicioA, hoy.AddHours(14), servicioB, hoy.AddHours(16));
+    var devuelta = await SembrarCompraAsync(conexion, pasajeroPublico, servicioA, hoy.AddHours(14), servicioB, hoy.AddHours(16), EstadoPago.Devuelto);
 
     ITicketsService Servicio(BerrutiDbContext contexto) =>
         new TicketsService(new TicketsRepository(contexto), TimeProvider.System, new ParametrosUbicacion { ZonaHoraria = zona });
@@ -116,6 +117,26 @@ static async Task RunAsync()
     var minusculas = await Escanear(a1.Qr2.ToLowerInvariant(), servicioB);
     Verificar(minusculas.Resultado == ResultadoValidacion.CodigoInexistente && (await LeerUsoAsync(conexion, a1.Qr2)).UsadoUtc is null,
         "QR comparison is case-sensitive (ascii_bin): a different-case code does not consume");
+
+    // FIN-013: el UPDATE real une pago y exige estado <> 'Devuelto'. Un ticket con el pago Devuelto no se consume y se conserva;
+    // el de la compra con pago Aprobado (a1, arriba) sí se consumió. Se comprueba además con una compra aprobada nueva.
+    var anulado = await Escanear(devuelta.Qr1, servicioA);
+    Verificar(anulado.Resultado == ResultadoValidacion.AnuladoPorDevolucion && anulado.Ticket is not null && anulado.UsadoUtc is null
+        && (await LeerUsoAsync(conexion, devuelta.Qr1)).UsadoUtc is null,
+        "ticket whose payment is Devuelto is reported anuladoPorDevolucion and not consumed (real SQL)");
+    var anuladoOtroTramo = await Escanear(devuelta.Qr2, servicioA);
+    Verificar(anuladoOtroTramo.Resultado == ResultadoValidacion.AnuladoPorDevolucion && (await LeerUsoAsync(conexion, devuelta.Qr2)).UsadoUtc is null,
+        "refund wins over wrong segment (priority) and the ticket stays unused");
+    var aprobada = await SembrarCompraAsync(conexion, pasajeroPublico, servicioA, hoy.AddHours(14), servicioB, hoy.AddHours(16));
+    var consumido = await Escanear(aprobada.Qr1, servicioA);
+    Verificar(consumido.Resultado == ResultadoValidacion.Valido && consumido.UsadoUtc is not null && (await LeerUsoAsync(conexion, aprobada.Qr1)).UsadoUtc is not null,
+        "ticket whose payment is Aprobado is valid and consumed (real SQL)");
+    Verificar(await ContarFilasDeCompraAsync(conexion, devuelta.Qr1) == (2, 1, 1, 1),
+        "refunded purchase keeps its two tickets, compra_servicio rows, compra and pago (nothing is deleted)");
+    var pasajeroLista = await Servicio(Crear(conexion)).ListarDelPasajeroAsync(pasajeroPublico);
+    Verificar(pasajeroLista.Anteriores.Any(t => t.QrOpaco == devuelta.Qr1 && t.Estado == EstadoTicket.Anulado)
+        && !pasajeroLista.Vigentes.Any(t => t.QrOpaco == devuelta.Qr1),
+        "passenger sees the refunded ticket as anulado under anteriores, never vigente");
 
     // Concurrencia real: N escaneos simultáneos del mismo ticket, cada uno con su propia conexión, en varias rondas.
     for (var ronda = 1; ronda <= 5; ronda++)
@@ -192,9 +213,10 @@ static async Task<(string CobradorPublico, string OtroPasajeroPublico, string Co
     return (cobrador.IdentificadorPublico, otro.IdentificadorPublico, sinAsignar.IdentificadorPublico);
 }
 
-// Siembra intento → tramos → pago aprobado → compra → dos compra_servicio → dos tickets, con IDs de los contadores.
+// Siembra intento → tramos → pago (aprobado salvo que se indique otro estado) → compra → dos compra_servicio → dos tickets, con IDs de los contadores.
 static async Task<(string Qr1, string Qr2)> SembrarCompraAsync(
-    string conexion, string pasajeroPublico, string servicio1, DateTime salida1, string servicio2, DateTime salida2)
+    string conexion, string pasajeroPublico, string servicio1, DateTime salida1, string servicio2, DateTime salida2,
+    EstadoPago estadoPago = EstadoPago.Aprobado)
 {
     await using var contexto = Crear(conexion);
     var usuarioId = await contexto.Usuarios.Where(u => u.IdentificadorPublico == pasajeroPublico).Select(u => u.Identificador).SingleAsync();
@@ -221,7 +243,7 @@ static async Task<(string Qr1, string Qr2)> SembrarCompraAsync(
     contexto.TramosIntentoCompra.AddRange(Tramo(1, servicio1, salida1), Tramo(2, servicio2, salida2));
     contexto.Set<Pago>().Add(new Pago
     {
-        Id = pagoId, IntentoId = intentoId, ImporteEsperado = 200m, ImportePagado = 200m, Moneda = "UYU", Estado = EstadoPago.Aprobado,
+        Id = pagoId, IntentoId = intentoId, ImporteEsperado = 200m, ImportePagado = 200m, Moneda = "UYU", Estado = estadoPago,
         ClaveCreacion = Guid.NewGuid(), OrdenProveedorId = $"TEST-{Guid.NewGuid():N}", CreadoUtc = ahora.AddMinutes(-4), ActualizadoUtc = ahora.AddMinutes(-3)
     });
     contexto.Set<TramoPago>().AddRange(
@@ -246,6 +268,27 @@ static async Task<(DateTime? UsadoUtc, string? ValidadoPor)> LeerUsoAsync(string
     await using var contexto = Crear(conexion);
     var fila = await contexto.Set<Ticket>().AsNoTracking().Where(t => t.QrOpaco == qr).Select(t => new { t.UsadoUtc, t.ValidadoPorUsuarioId }).SingleAsync();
     return (fila.UsadoUtc, fila.ValidadoPorUsuarioId);
+}
+
+// (tickets de la compra, compra_servicio, compra, pago) de la compra a la que pertenece el QR.
+static async Task<(long Tickets, long CompraServicios, long Compras, long Pagos)> ContarFilasDeCompraAsync(string conexion, string qr)
+{
+    await using var contexto = Crear(conexion);
+    await contexto.Database.OpenConnectionAsync();
+    await using var comando = contexto.Database.GetDbConnection().CreateCommand();
+    comando.CommandText = @"SELECT
+        (SELECT COUNT(*) FROM ticket t2 JOIN compra_servicio c2 ON c2.compra_servicio_id = t2.compra_servicio_id WHERE c2.compra_id = cs.compra_id),
+        (SELECT COUNT(*) FROM compra_servicio c3 WHERE c3.compra_id = cs.compra_id),
+        (SELECT COUNT(*) FROM compra c4 WHERE c4.compra_id = cs.compra_id),
+        (SELECT COUNT(*) FROM pago p WHERE p.pago_id = cs.pago_id)
+        FROM ticket t JOIN compra_servicio cs ON cs.compra_servicio_id = t.compra_servicio_id WHERE t.qr_opaco = @qr";
+    var parametro = comando.CreateParameter();
+    parametro.ParameterName = "@qr";
+    parametro.Value = qr;
+    comando.Parameters.Add(parametro);
+    await using var lector = await comando.ExecuteReaderAsync();
+    Verificar(await lector.ReadAsync(), "purchase rows are readable for the QR");
+    return (lector.GetInt64(0), lector.GetInt64(1), lector.GetInt64(2), lector.GetInt64(3));
 }
 
 static void Verificar(bool condicion, string afirmacion)
