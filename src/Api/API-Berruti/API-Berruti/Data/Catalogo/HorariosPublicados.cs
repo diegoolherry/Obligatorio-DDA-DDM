@@ -106,7 +106,7 @@ public static class HorariosPublicados
         Parada ObtenerParada(string nombre)
         {
             if (paradas.TryGetValue(nombre, out var existente)) return existente;
-            var parada = new Parada { Nombre = nombre };
+            var parada = EscenarioOperativoDemo.CrearParada(nombre);
             paradas[nombre] = parada;
             nuevas.Add(parada);
             return parada;

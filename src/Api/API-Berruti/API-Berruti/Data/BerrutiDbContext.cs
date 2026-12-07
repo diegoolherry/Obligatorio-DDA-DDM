@@ -98,10 +98,16 @@ public class BerrutiDbContext : DbContext
         contador.Property(c => c.Ultimo).HasColumnName("ultimo");
 
         var parada = modelo.Entity<Parada>();
-        parada.ToTable("parada");
+        parada.ToTable("parada", t =>
+        {
+            t.HasCheckConstraint("ck_parada_latitud", "latitud BETWEEN -90 AND 90");
+            t.HasCheckConstraint("ck_parada_longitud", "longitud BETWEEN -180 AND 180");
+        });
         parada.HasKey(p => p.Id);
         parada.Property(p => p.Id).HasColumnName("parada_id").HasMaxLength(36).ValueGeneratedNever();
         parada.Property(p => p.Nombre).HasColumnName("nombre").HasMaxLength(100).IsRequired();
+        parada.Property(p => p.Latitud).HasColumnName("latitud").HasPrecision(9, 6);
+        parada.Property(p => p.Longitud).HasColumnName("longitud").HasPrecision(9, 6);
 
         var tramo = modelo.Entity<Tramo>();
         tramo.ToTable("tramo");
