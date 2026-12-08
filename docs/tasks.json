@@ -1491,11 +1491,11 @@
       "area": [
         "Mobile"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-08T18:08:20-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-08T18:12:08-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [

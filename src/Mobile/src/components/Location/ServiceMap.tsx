@@ -25,7 +25,7 @@ export function ServiceMap({ view, title }: { view: ServiceMapView; title: strin
         ? `Mapa con la última posición del servicio ${title}`
         : `Mapa sin marcador vigente: la última posición del servicio ${title} está desactualizada`}
     >
-      {/* The map lives inside the screen's list: dragging scrolls the list, pinching still zooms. */}
+      {/* The map lives inside the detail screen's ScrollView: dragging scrolls the screen, pinching still zooms. */}
       <MapView style={{ flex: 1 }} initialRegion={{ latitude, longitude, ...delta }} scrollEnabled={false}>
         {view.showMarker && <Marker coordinate={{ latitude, longitude }} title={title} description="Última posición publicada" />}
       </MapView>
