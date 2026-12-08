@@ -201,7 +201,7 @@
         "Los cambios administrativos relevantes registran quién los realizó y cuándo.",
         "Las operaciones administrativas permanecen protegidas por la autorización de la API."
       ],
-      "evidence": "(1) Excepción de inicio autorizada por Enzo sobre main 4f73de9; MVP-006 sigue in_progress y su prueba manual queda a cargo de Diego. Commit local ca408b3; PR pendiente (sin push autorizado).\n(2) Directorio: 9/9; AuthenticationSessions: 78/78; build Web: 0 errores. MySQL y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente; sin cierre."
+      "evidence": "(1) PR #158; commit rebased e4f333358cd24b235b38d32cc8b0568b0cefd1c7.\n(2) Directorio 9/9; API build 0 advertencias/0 errores; Web build 0 advertencias/0 errores. AuthenticationSessions, HTTP autenticado real, MySQL y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente."
     },
     {
       "id": "MVP-008",
@@ -1526,7 +1526,7 @@
       "startedAt": "2026-12-04T15:34:49-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) Commit local ca408b3; PR pendiente, sin push autorizado.\n(2) Directorio 9/9; AuthenticationSessions 78/78; build Web 0 errores. UI manual y MySQL pendientes.\n(3) Revisor Diego: confirmación pendiente; tarea en curso.",
+      "evidence": "(1) PR #158; commit rebased e4f333358cd24b235b38d32cc8b0568b0cefd1c7.\n(2) Directorio 9/9; API build 0 advertencias/0 errores; Web build 0 advertencias/0 errores. AuthenticationSessions, HTTP autenticado real, MySQL y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
       "dependencies": [
         "MVP-001"
       ],

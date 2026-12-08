@@ -6,9 +6,9 @@ Enzo implements; Diego reviews. Do not complete MVP-007 or change MVP-006 tracki
 The parent acceptance criteria in `docs/tasks.json` remain authoritative.
 
 ## Authorized start exception
-Enzo explicitly authorized starting MVP-007 on the integrated MVP-006 code (`main` at `4f73de9`).
-MVP-006 remains in progress; its pending two-phone camera check belongs to Diego.
-Keep the dependency: MVP-007 cannot become done until all dependencies are done and cross-review is confirmed.
+Enzo authorized this start on 2026-12-04, when MVP-006 was in progress, against `main` at `4f73de9`.
+MVP-006 is now done through PRs #143–#146; this historical exception did not change the dependency gate.
+MVP-007 cannot become done until all dependencies are done and cross-review is confirmed.
 
 ## Delivery and constraints
 - Strategy: stacked-to-main, one branch/PR per functional child, no tracker PR.
@@ -41,11 +41,13 @@ Run only affected builds/tests. Manual UI checks, real MySQL checks and Diego's 
 Do not run MVP-006's manual camera check. Preserve its task/document unchanged.
 
 ## Progress and next step
-U1 is implemented as a read-only API/Blazor directory; the MVP-007 parent and child remain in progress until delivery and cross-review are complete.
+U1 is implemented as a read-only API/Blazor directory. MVP-007 remains pending and MVP-007-01 remains in progress; neither is done. The local rebase for PR #158 is complete and awaits Diego's cross-review and authorization to publish the rebased commit.
+Current route reuses U1's delegated implementation and rebase; no new task file was created.
 
-- Verification: writer focused checks 9/9; independent focused checks 9/9; AuthenticationSessions 78/78; Web build 0 warnings and 0 errors.
-- Scope limits: `NU1900` vulnerability-feed lookup was unavailable. The synthetic authorization-policy middleware covers 401/403/200, not real JWT/controller HTTP. Real MySQL, manual browser checks, and Diego's review remain pending. No task is marked done.
+- Fresh verification: `dotnet run --project tests/AdministrativeDirectory/AdministrativeDirectory.csproj --no-restore` — 9/9; `dotnet build src/Api/API-Berruti/API-Berruti.slnx --no-restore` — 0 warnings, 0 errors; `dotnet build src/Web/Web-App/Web-App.slnx --no-restore` — 0 warnings, 0 errors.
+- Pending: AuthenticationSessions, authenticated HTTP and controller requests, MySQL, manual browser/E2E checks, and Diego's cross-review. The synthetic authorization-policy middleware test covers 401/403/200, not real requests through authentication and the controller. No task is marked done.
+- Historical environment note (pre-rebase): `NU1900` vulnerability-feed lookup was unavailable; the current builds reported no warnings.
 
-Evidence: local implementation commit `ca408b3`; parent spot-check 9/9 and whitespace check passed. Complete slice: 376 added/deleted lines before this evidence update.
-Assessment: native mode on; committed slice assessed medium / under_budget (377 lines); no native review started or approval claimed.
-Next: manual browser/MySQL verification and Diego cross-review. No push, PR, merge, or receipt exists. U2 depends on U1 delivery; U3 can proceed independently.
+Evidence: PR #158; implementation commit `e4f333358cd24b235b38d32cc8b0568b0cefd1c7`. The local rebase is complete; this rebased commit has not been pushed and awaits Diego's cross-review and authorization to publish.
+Historical assessment (pre-rebase): native mode on; committed slice assessed medium / under_budget (377 lines); no native review started or approval claimed.
+Next: Diego's cross-review and authorization to publish the rebased commit, followed by pending manual browser/MySQL checks. No merge or receipt exists. U2 depends on U1 delivery; U3 can proceed independently.
