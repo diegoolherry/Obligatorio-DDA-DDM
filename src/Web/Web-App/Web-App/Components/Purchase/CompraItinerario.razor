@@ -21,9 +21,31 @@
             <p>Ingresá con tu cuenta de pasajero antes de iniciar la compra.</p>
         }
         <p>Pago de prueba con Mercado Pago. No ingreses datos de tarjeta en esta aplicación.</p>
-        @if (_intento is null && !_creacionAmbigua)
+        @if (_intento is null && !_creacionAmbigua && !_disponibilidadCargada)
         {
-            <button type="button" class="btn btn-primary" disabled="@Ocupado" @onclick="CrearIntentoAsync">@(Ocupado ? "Iniciando…" : "Iniciar compra")</button>
+            <button type="button" class="btn btn-primary" disabled="@Ocupado" @onclick="PrepararCompraAsync">@(Ocupado ? "Consultando asientos…" : TieneTramosConAsiento ? _estado == EstadoCompra.Error ? "Reintentar consulta de asientos" : "Consultar asientos" : "Iniciar compra")</button>
+        }
+        @if (_disponibilidadCargada && _intento is null && !_creacionAmbigua)
+        {
+            <h3 class="h6 mt-3">Disponibilidad de asientos</h3>
+            @if (_requiereConfirmacionAsientos)
+            {
+                <p role="status">La disponibilidad cambió. Revisá cada tramo y confirmá una elección antes de volver a intentar.</p>
+            }
+            @foreach (var tramo in TramosConAsiento)
+            {
+                var disponibilidad = _disponibilidadPorTramo[tramo.Orden];
+                <SelectorAsiento @key="tramo.Orden" Orden="@tramo.Orden" Disponibilidad="@disponibilidad"
+                                 NumeroSeleccionado="@AsientoSeleccionado(tramo.Orden)"
+                                 ConfirmacionPendiente="@(_requiereConfirmacionAsientos && !_asientosConfirmados.Contains(tramo.Orden))"
+                                 Deshabilitado="@Ocupado"
+                                 AlCambiar="@(numero => CambiarAsiento(tramo.Orden, numero))" />
+            }
+            @if (TramosConAsiento.Any(tramo => _disponibilidadPorTramo[tramo.Orden].Asientos.Count == 0))
+            {
+                <p role="status">No hay asientos disponibles para elegir en uno o más tramos. Podés pedir asignación automática al servidor.</p>
+            }
+            <button type="button" class="btn btn-primary" disabled="@(Ocupado || !PuedeIniciarIntento)" @onclick="CrearIntentoAsync">Iniciar compra</button>
         }
         @if (_creacionAmbigua)
         {
@@ -121,6 +143,7 @@
     private enum EstadoCompra
     {
         Inicial,
+        ConsultandoDisponibilidad,
         CreandoIntento,
         CargandoCotizacion,
         EsperandoAceptacion,
@@ -141,7 +164,18 @@
     private CompraConfirmadaResponseDto? _compra;
     private string? _mensaje;
     private bool _creacionAmbigua;
-    private bool Ocupado => _estado is EstadoCompra.CreandoIntento or EstadoCompra.CargandoCotizacion or EstadoCompra.IniciandoPago or EstadoCompra.CargandoSincronizacion;
+    private readonly Dictionary<int, AsientosServicioDto> _disponibilidadPorTramo = [];
+    private readonly Dictionary<int, int> _asientosElegidos = [];
+    private readonly HashSet<int> _asientosConfirmados = [];
+    private bool _disponibilidadCargada;
+    private bool _requiereConfirmacionAsientos;
+    private IEnumerable<TramoItinerarioDto> TramosConAsiento => Itinerario.Tramos
+        .Where(tramo => tramo.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica)
+        .OrderBy(tramo => tramo.Orden);
+    private bool TieneTramosConAsiento => TramosConAsiento.Any();
+    private bool PuedeIniciarIntento => !_requiereConfirmacionAsientos
+        || TramosConAsiento.All(tramo => _asientosConfirmados.Contains(tramo.Orden));
+    private bool Ocupado => _estado is EstadoCompra.ConsultandoDisponibilidad or EstadoCompra.CreandoIntento or EstadoCompra.CargandoCotizacion or EstadoCompra.IniciandoPago or EstadoCompra.CargandoSincronizacion;
     private bool Vencio => _intento is not null && DateTime.UtcNow >= AUtc(_intento.HoldVenceEn);
     private bool CheckoutSeguro => Uri.TryCreate(_pago?.CheckoutUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo);
     private static DateTime AUtc(DateTime fecha) => fecha.Kind == DateTimeKind.Utc ? fecha : DateTime.SpecifyKind(fecha, DateTimeKind.Utc);
@@ -187,7 +221,7 @@
 
     private async Task CrearIntentoAsync()
     {
-        if (Ocupado || _intento is not null || _creacionAmbigua)
+        if (Ocupado || _intento is not null || _creacionAmbigua || (TieneTramosConAsiento && !_disponibilidadCargada) || !PuedeIniciarIntento)
         {
             return;
         }
@@ -197,8 +231,23 @@
             return;
         }
         _mensaje = null;
+        foreach (var tramo in TramosConAsiento)
+        {
+            if (_asientosElegidos.TryGetValue(tramo.Orden, out var numero)
+                && !_disponibilidadPorTramo[tramo.Orden].Asientos.Any(asiento => asiento.Numero == numero && asiento.Disponible))
+            {
+                _mensaje = "Ese asiento ya no figura disponible. Actualizá la disponibilidad antes de iniciar.";
+                return;
+            }
+        }
         _estado = EstadoCompra.CreandoIntento;
-        var seleccion = Itinerario.Tramos.OrderBy(t => t.Orden).Select(t => new SeleccionTramoCompraDto { Orden = t.Orden, ServicioId = t.ServicioId }).ToArray();
+        var seleccion = Itinerario.Tramos.OrderBy(t => t.Orden).Select(t => new SeleccionTramoCompraDto
+        {
+            Orden = t.Orden,
+            ServicioId = t.ServicioId,
+            NumeroAsiento = t.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica
+                && _asientosElegidos.TryGetValue(t.Orden, out var numero) ? numero : null
+        }).ToArray();
         var resultado = await Cliente.CrearIntentoAsync(seleccion);
         if (resultado.Tipo == TipoResultadoCompra.Exito && resultado.Datos is not null)
         {
@@ -218,7 +267,74 @@
             _mensaje = resultado.EstadoHttp == 409
                 ? "El intento venció o la selección ya no está disponible. El hold original no se extiende."
                 : resultado.Mensaje;
+            if (resultado.EstadoHttp == 409 && TieneTramosConAsiento)
+            {
+                _asientosElegidos.Clear();
+                _asientosConfirmados.Clear();
+                _requiereConfirmacionAsientos = true;
+                if (await CargarDisponibilidadAsync())
+                    _mensaje = "La disponibilidad cambió. Volvé a elegir o confirmá la asignación automática antes de reintentar.";
+                else
+                    _mensaje = "La disponibilidad cambió y no se pudo actualizar. " + _mensaje;
+            }
         }
+    }
+
+    private async Task PrepararCompraAsync()
+    {
+        if (Ocupado || _intento is not null || _creacionAmbigua)
+            return;
+        if (!Sesion.Estado.Autenticada)
+        {
+            _mensaje = "Ingresá con tu cuenta de pasajero.";
+            return;
+        }
+        _mensaje = null;
+        if (!TieneTramosConAsiento)
+        {
+            await CrearIntentoAsync();
+            return;
+        }
+        await CargarDisponibilidadAsync();
+    }
+
+    private async Task<bool> CargarDisponibilidadAsync()
+    {
+        _estado = EstadoCompra.ConsultandoDisponibilidad;
+        _disponibilidadCargada = false;
+        _disponibilidadPorTramo.Clear();
+        foreach (var tramo in TramosConAsiento)
+        {
+            var resultado = await Cliente.ConsultarDisponibilidadAsientosAsync(tramo.ServicioId);
+            if (resultado.Tipo != TipoResultadoCompra.Exito || resultado.Datos is null)
+            {
+                _estado = EstadoCompra.Error;
+                _mensaje = resultado.EstadoHttp == 409
+                    ? "El servicio no tiene un plano de asientos. No se inició la compra."
+                    : resultado.Mensaje;
+                return false;
+            }
+            _disponibilidadPorTramo[tramo.Orden] = resultado.Datos;
+        }
+        _disponibilidadCargada = true;
+        _estado = EstadoCompra.Inicial;
+        return true;
+    }
+
+    private int? AsientoSeleccionado(int orden) => _asientosElegidos.TryGetValue(orden, out var numero) ? numero : null;
+
+    private Task CambiarAsiento(int orden, int? numero)
+    {
+        if (!_disponibilidadPorTramo.TryGetValue(orden, out var disponibilidad))
+            return Task.CompletedTask;
+        if (numero is int elegido && !disponibilidad.Asientos.Any(asiento => asiento.Numero == elegido && asiento.Disponible))
+            return Task.CompletedTask;
+        if (numero is int seleccionado)
+            _asientosElegidos[orden] = seleccionado;
+        else
+            _asientosElegidos.Remove(orden);
+        _asientosConfirmados.Add(orden);
+        return Task.CompletedTask;
     }
 
     private async Task CargarCotizacionAsync()

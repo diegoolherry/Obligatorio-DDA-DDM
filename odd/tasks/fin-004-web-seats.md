@@ -15,7 +15,7 @@ Stop and report any blocker or limit overrun; never compress code, remove tests 
 
 ## Tasks
 - [x] T1 — Typed seat availability query and existing-console-harness tests. Branch: `feature/fin-004-01-seat-availability` from `main`.
-- [ ] T2 — Academic 2+2 selector, independent choices per leg, `NumeroAsiento` request and conflict/remote states. Branch: `feature/fin-004-02-seat-selection` from T1.
+- [x] T2 — Academic 2+2 selector, independent choices per leg, `NumeroAsiento` request and conflict/remote states. Branch: `feature/fin-004-02-seat-selection` from T1.
 - [ ] T3 — Stable creation key and explicit retry of an ambiguous creation, retaining the same payload. Branch: `feature/fin-004-03-idempotent-retry` from T2.
 All tasks use delegated direct execution: multiple non-trivial files and preparation for writing require a bounded writer.
 Each slice includes focused tests and documentation and closes with a local Conventional Commit only after observed checks.
@@ -32,5 +32,5 @@ Read-only native review mode is on by default; follow candidate consent without 
 ## Evidence and next step
 Preflight: clean updated main; #174 is open, sharing only the backlog with the intended edits. Do not edit its layout/Mobile/configuration surfaces.
 T1 implementation commit: `acac0a4b83210449bf600b7824cea2975260e8fe`; 131 changed lines against main, including tests and documentation. Baseline WebPurchase: 219/219; RED: availability method absent; GREEN: 230/230. Web-App no-restore build: 0 warnings/errors. JSON and diff checks passed; parent repeated `git diff --check`.
-T2/T3 remain pending. MVP-008 dependency PR #174, Diego's cross-review and full acceptance/E2E proof remain pending. Native assessment/review is pending; checkbox records implementation verification, not task acceptance.
-Next: assess the committed T1 candidate and follow native consent; then T2 if unblocked. Mirror: `odd/fin-004-web-seats/tasks`.
+T1 native assessment: medium, under_budget; review is not due yet. T2 implementation adds per-leg academic 2+2 seat choices before attempt creation, leaves SinAsiento legs unqueried and unmodified, and refreshes availability after 409 while requiring each leg to be reconfirmed. T2 RED: missing NumeroAsiento DTO property; GREEN: WebPurchase 239/239. Visible ✓/× markers and text summaries distinguish choices without color alone. Web-App no-restore build: 0 warnings/errors; diff check passed. T2 is 310 changed lines and verified but remains unchecked pending parent commit/review. T3, MVP-008 dependency PR #174, Diego's cross-review and full acceptance/E2E proof remain pending.
+Next: parent records the T2 work-unit commit and handles native review; then proceed to T3 if unblocked. Mirror: `odd/fin-004-web-seats/tasks`.
