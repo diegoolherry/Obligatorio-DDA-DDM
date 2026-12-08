@@ -174,6 +174,7 @@ sealed class Checks
         }
 
         await CheckPendingAttemptAsync(attempt, validPago);
+        await SeatAvailabilityChecks.RunAsync((condition, name) => True(condition, name));
         CheckRazorAttributes();
         CheckEstimateLabels();
     }

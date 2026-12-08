@@ -43,6 +43,24 @@ public sealed class CompraCliente
         return valido ? resultado : Error<IntentoPendienteResponseDto>(resultado.EstadoHttp, ErrorSeguro);
     }
 
+    public async Task<ResultadoCompra<AsientosServicioDto>> ConsultarDisponibilidadAsientosAsync(string servicioId)
+    {
+        if (!EsIdentificadorValido(servicioId))
+            return Error<AsientosServicioDto>(null, "El servicio no es válido.");
+
+        var resultado = await EnviarAsync<AsientosServicioDto>(HttpMethod.Get,
+            $"/api/servicios/{servicioId}/asientos", cuerpo: null, ambigua: false);
+        if (resultado.Tipo != TipoResultadoCompra.Exito || resultado.Datos is not { } disponibilidad)
+            return resultado;
+
+        var valida = string.Equals(disponibilidad.ServicioId, servicioId, StringComparison.Ordinal)
+            && !string.IsNullOrWhiteSpace(disponibilidad.SalidaId)
+            && disponibilidad.Asientos is not null
+            && disponibilidad.Asientos.All(asiento => asiento is not null && asiento.Numero > 0)
+            && disponibilidad.Asientos.Select(asiento => asiento.Numero).Distinct().Count() == disponibilidad.Asientos.Count;
+        return valida ? resultado : Error<AsientosServicioDto>(resultado.EstadoHttp, ErrorSeguro);
+    }
+
     public Task<ResultadoCompra<CotizarCompraResponseDto>> ObtenerCotizacionAsync(string intentoId) =>
         EnviarAsync<CotizarCompraResponseDto>(HttpMethod.Get, Ruta(intentoId, "/cotizacion"), cuerpo: null, ambigua: false);
 
