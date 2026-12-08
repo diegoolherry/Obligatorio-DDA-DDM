@@ -1,4 +1,4 @@
-# FIN-004 — Web seat selection
+﻿# FIN-004 — Web seat selection
 
 ## Objective and authorized scope
 Complete only the first three approved implementation slices using the existing API and professor's component/client/DTO architecture.
@@ -20,7 +20,7 @@ Stop and report any blocker or limit overrun; never compress code, remove tests 
 R1 correction commit: `04b18232d19d78be44f7369612d518b83295231b`; full T1: 152 changed lines, assessment medium/under_budget. Propagated to T2 by merge `10b0833`, without rewriting existing commits.
 - [x] T1 — Typed seat availability query and existing-console-harness tests. Branch: `feature/fin-004-01-seat-availability` from `main`.
 - [x] T2 — Academic 2+2 selector, independent choices per leg, `NumeroAsiento` request and conflict/remote states. Branch: `feature/fin-004-02-seat-selection` from T1.
-- [x] T3 — Stable creation key and explicit retry of an ambiguous creation, retaining the same payload. Branch: `feature/fin-004-03-idempotent-retry` from R2; implementation verified, parent owns commit and native assessment.
+- [x] T3 — Stable creation key and explicit retry of an ambiguous creation, retaining the same payload. Branch: `feature/fin-004-03-idempotent-retry` from R2; implementation commit `818a955718ce1945566d6e995555086353f8b770`.
 All tasks use delegated direct execution: multiple non-trivial files and preparation for writing require a bounded writer.
 Each slice includes focused tests and documentation and closes with a local Conventional Commit only after observed checks.
 
@@ -42,3 +42,15 @@ R2 component-logic checks invoke the existing `CompraItinerario` handlers by ref
 R2 implementation commit: `184fe957f43413a8c46c64daf8b2f671767ca528`; final additional slice including this evidence: 106 lines against T2 tip `fb09c86`. Revised full slice sizes: T1 152, T2 319. New delta assessment: medium/under_budget; native review is not yet due for the follow-up range.
 Original T1/T2 native review: approved with two non-blocking warnings; exact acknowledgement burned its authority. Both warnings are now addressed by separately authorized later work (R1 in T1 and R2 in its additional slice). That consumed candidate must not be reopened.
 T3 creates one GUID and frozen ordered-leg payload per creation action, sends both on the existing POST, and preserves them for the explicit retry only while the result is ambiguous; a definitive failure releases them, and 409 retains T2's seat refresh/reconfirmation flow. The retry handler is blocked while busy and ignores seat changes; successful retry stores the returned attempt and continues the existing quote flow. The session's existing logout navigation leaves the search page, so the pending component-only state is not shared with a later login; retry also requires an authenticated session. Baseline WebPurchase: 252/252; RED: explicit retry handler absent; GREEN: 270/270, including same-key/body retries after network failure, malformed successful response without attempt ID, and HTTP 503; frozen seats, no parallel retry, no duplicate after success, 409 reset and fresh key. `CompraCliente` already classifies invalid 2xx attempt responses, 5xx and unknown transport status as `Ambiguo`, so no additional production change was needed. Web-App no-restore build: 0 warnings/errors; `git diff --check` passed. T3 is implementation-complete only; parent owns commit and native assessment. Current T3 delta is 172 lines before this task-document update, including 120 lines of new untracked files. Component-handler tests do not render Blazor or verify browser/device behavior. FIN-004 acceptance, Diego's cross-review, E2E proof and MVP-008 dependency remain pending. Mirror: `odd/fin-004-web-seats/tasks`.
+
+## Final implementation snapshot
+Earlier intermediate counts and pending-commit notes above are historical; this snapshot records the verified local outcome.
+T1/R1: `feature/fin-004-01-seat-availability`, tip `04b1823`, 152 changed lines against main.
+T2: `feature/fin-004-02-seat-selection`, tip `fb09c86`, 319 changed lines against revised T1.
+R2: `feature/fin-004-02b-seat-behavior-tests`, tip `06ad2a7`, 106 changed lines against T2; no meaningful RED for coverage-only work.
+T3: `feature/fin-004-03-idempotent-retry`, implementation `818a955`, 186 changed lines against R2; baseline 252, RED missing retry handler, GREEN 270.
+Independent functional verification on `818a955`: WebPurchase 270/270 PASS, no-restore Web build 0 warnings/errors, diff check PASS; no failures. Parent also repeated diff/JSON checks.
+Latest native follow-up assessment: medium/under_budget (301 changed lines from last reviewed boundary `9af72f6` at `818a955`); no new review due. The original approved review is closed, not reopened.
+All four slices include tests/documentation and remain individually within 400 lines. No E2E, DOM/device, real payment-provider or database execution was performed; handler tests use the existing fake session.
+FIN-004 remains in progress with MVP-008/#174, full acceptance/E2E evidence and Diego's cross-review pending. No push or PR was published.
+Next: human review of the local slices; await explicit authorization before publication or E2E work. Mirror: `odd/fin-004-web-seats/tasks`.
