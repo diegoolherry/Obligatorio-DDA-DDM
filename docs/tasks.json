@@ -1482,6 +1482,32 @@
         "Una guía en docs/how-to explica cómo compilar, instalar y actualizar el APK y cambiar la URL de la API, y el informe registra el despliegue Mobile distinguiendo lo comprobado de lo pendiente (iOS y tiendas fuera de alcance)."
       ],
       "evidence": ""
+    },
+    {
+      "id": "FIN-026",
+      "name": "Detalle del servicio en una pantalla aparte (Mobile)",
+      "description": "Propuesta de Enzo al probar el APK de FIN-025 (2026-12-08): «viste que te salen todos los viajes», «para llegar a abajo de todo que es donde se ve el coso», «tenes que pasar por todos», «un filtro». Diego (2026-12-08): «es buena la primera pero al cobrador tambien le pasa lo mismo, tiene que ir bajando y esperando a la flatlist a que llege al final para ver los puntos 2 y 3 y el boton de compartir». Hoy «Ubicación del servicio» (pasajero) y «Compartir ubicación» (cobrador) muestran el servicio elegido al final de la lista de servicios del día, así que hay que desplazarse por toda la lista. Se propone un patrón lista → detalle: al tocar un servicio se abre su pantalla de detalle con lo importante arriba y «Volver» regresa a la lista.",
+      "priority": "media",
+      "area": [
+        "Mobile"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-08T18:08:20-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "MVP-009",
+        "FIN-016"
+      ],
+      "acceptanceCriteria": [
+        "En «Ubicación del servicio» (pasajero), tocar un servicio abre una pantalla de detalle con la posición y el mapa (o su aviso cuando no está disponible) visibles sin desplazarse por la lista; «Volver» regresa a la lista conservando la posición.",
+        "En «Compartir ubicación» (cobrador), tocar un servicio abre una pantalla de detalle con los pasos y el botón «Compartir»/«Detener» visibles sin desplazarse por la lista; la publicación en curso no se interrumpe al volver a la lista ni al cambiar de pestaña.",
+        "Se conservan los estados de carga, vacío, error y reintento, los permisos de ubicación y las reglas existentes del marcador y la posición desactualizada; el recorrido se verifica manualmente en Expo Go y en el APK de prueba."
+      ],
+      "evidence": "Creada a pedido de Diego a partir de la prueba del APK de FIN-025 (PR #187). FIN-016 tiene su PR #182 mergeado y su cierre pendiente."
     }
   ]
 }
