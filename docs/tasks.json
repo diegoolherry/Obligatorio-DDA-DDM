@@ -1206,14 +1206,14 @@
       "area": [
         "Mobile"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-11-23T16:52:48-03:00",
       "startedAt": "2026-12-07T09:43:41-03:00",
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "Librería elegida por Diego (2026-12-07): react-native-maps, instalada con npx expo install; no fue demostrada en el curso.",
+      "completedAt": "2026-12-08T19:07:21-03:00",
+      "completedBy": "Diego",
+      "evidence": "PR #182 (merge f6164c9), rama feature/fin-016-mapa-mobile; react-native-maps elegida por Diego (2026-12-07), no demostrada en el curso.\nnpm run typecheck OK, tests/Mobile* sin fallos (Location 23), export:android OK, CI validate OK; recorrido en Expo Go confirmado por Diego el 2026-12-08: mapa centrado con marcador, «Actualizar ubicación» lo mueve, sin posición o desactualizada no hay marcador vigente. En el APK sin clave de Google Maps el mapa se oculta (FIN-025, commit 04620b6).\nRevisor: Enzo; aprobación de #182 confirmada por Diego el 2026-12-08, posterior al merge (no registrada en GitHub).",
       "dependencies": [
         "MVP-009",
         "FIN-014"
