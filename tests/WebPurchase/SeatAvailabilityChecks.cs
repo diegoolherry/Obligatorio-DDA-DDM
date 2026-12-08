@@ -20,6 +20,24 @@ internal static class SeatAvailabilityChecks
             && available.Calls[0].Ruta == "/api/servicios/SV-01/asientos" && available.Calls[0].Json is null,
             "availability uses the public GET route without a request body");
 
+        foreach (var malformedJson in new[]
+        {
+            "{\"servicioId\":\"SV-01\",\"salidaId\":\"SA-01\"}",
+            "{\"servicioId\":\"SV-01\",\"salidaId\":\"SA-01\",\"asientos\":null}"
+        })
+        {
+            var malformed = new SeatAvailabilitySession(new RespuestaApiAdministracion(true, 200, malformedJson, "ok"));
+            var error = await new CompraCliente(malformed).ConsultarDisponibilidadAsientosAsync("SV-01");
+            check(error.Tipo == TipoResultadoCompra.Error && error.Datos is null,
+                "availability rejects missing or null seat arrays");
+        }
+
+        var empty = new SeatAvailabilitySession(new RespuestaApiAdministracion(true, 200,
+            "{\"servicioId\":\"SV-01\",\"salidaId\":\"SA-01\",\"asientos\":[]}", "ok"));
+        var emptyResult = await new CompraCliente(empty).ConsultarDisponibilidadAsientosAsync("SV-01");
+        check(emptyResult.Tipo == TipoResultadoCompra.Exito && emptyResult.Datos?.Asientos.Count == 0,
+            "availability accepts a present empty seat array");
+
         foreach (var status in new[] { (int)HttpStatusCode.NotFound, (int)HttpStatusCode.Conflict, 500 })
         {
             var failed = new SeatAvailabilitySession(new RespuestaApiAdministracion(false, status, null, "internal detail"));

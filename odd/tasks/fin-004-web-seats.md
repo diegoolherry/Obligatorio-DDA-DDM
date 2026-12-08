@@ -4,16 +4,19 @@
 Complete only the first three approved implementation slices using the existing API and professor's component/client/DTO architecture.
 Base: `main` at `b779fd7ad9e74b0060a659c91c210f706e7df878`.
 FIN-003 is done; MVP-008 is pending with open dependency PR #174. Record that dependency; FIN-004 cannot finish until MVP-008 is done.
-No database, API, Mobile, configuration, previous branch, dependency installation, E2E, push or PR publication changes.
+No database, API, Mobile, configuration, unrelated previous branch, dependency installation, E2E, push or PR publication changes. The user now authorizes incorporating the review follow-ups into the corresponding FIN-004 slices, without rewriting history.
 FIN-004 remains in progress; Diego's cross-review and complete acceptance/E2E proof remain pending.
 
 ## Delivery and limits
 Strategy: local stacked branches, one per slice, each based on its predecessor; no tracker PR.
 Hard limit: 400 additions + deletions per slice, including tests and this document/backlog changes.
+Review follow-ups are separately authorized later work, not a reopening of the consumed approved review. Integrate R1 into T1 and try R2 in T2; use an additional slice only if a cohesive correction cannot fit. Propagate T1 to T2 by a normal merge, preserving existing commits.
 Forecast: T1 220–330, T2 260–380, T3 180–280 changed lines; measure actual diffs before each commit.
 Stop and report any blocker or limit overrun; never compress code, remove tests or silently expand scope.
 
 ## Tasks
+- [x] R1 — Reject successful availability responses with missing/null seat arrays; existing runner regression tests (T1). RED: missing `asientos` was accepted because the DTO defaulted to `[]`; GREEN: 233/233 with missing/null rejected and present empty accepted.
+- [ ] R2 — Exercise independent per-leg choices and conflict reconfirmation using the existing runner, without E2E (T2 if within budget).
 - [x] T1 — Typed seat availability query and existing-console-harness tests. Branch: `feature/fin-004-01-seat-availability` from `main`.
 - [ ] T2 — Academic 2+2 selector, independent choices per leg, `NumeroAsiento` request and conflict/remote states. Branch: `feature/fin-004-02-seat-selection` from T1.
 - [ ] T3 — Stable creation key and explicit retry of an ambiguous creation, retaining the same payload. Branch: `feature/fin-004-03-idempotent-retry` from T2.
