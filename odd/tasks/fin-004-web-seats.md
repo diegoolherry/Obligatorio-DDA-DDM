@@ -1,4 +1,4 @@
-﻿# FIN-004 — Web seat selection
+# FIN-004 — Web seat selection
 
 ## Objective and authorized scope
 Complete only the first three approved implementation slices using the existing API and professor's component/client/DTO architecture.
