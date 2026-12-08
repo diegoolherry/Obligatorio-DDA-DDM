@@ -61,7 +61,7 @@ export function TicketValidationScreen({ session, service, locations, active }: 
   const loadServices = useCallback(() => {
     const id = ++loadCounter.current;
     setServices({ status: 'loading' });
-    void loadAllPages(locations.listCollectorServices).then(result => {
+    void loadAllPages((page, size) => locations.listCollectorServices(page, size)).then(result => {
       if (!mounted.current || id !== loadCounter.current) return;
       if (!result.ok) setServices({ status: 'error', message: result.message });
       else setServices(result.data.length === 0 ? { status: 'empty' } : { status: 'ready', services: result.data });
