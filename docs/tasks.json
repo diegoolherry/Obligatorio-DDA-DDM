@@ -1376,14 +1376,14 @@
         "API",
         "Web"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-03T19:36:53-03:00",
       "startedAt": "2026-12-07T10:03:03-03:00",
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "completedAt": "2026-12-07T21:01:39-03:00",
+      "completedBy": "Diego",
+      "evidence": "PRs encadenados #184 (merge 216f504) y #185 (merge b779fd7); Railway despliega main b779fd7 con la migración AgregarMensajesAsistente aplicada y OpenRouter__ApiKey cargada; modelo gratuito nvidia/nemotron-3.5-lightning:free.\nPassengerAssistant 65/65, WebAssistant 68/68, WebPurchase 219/219, WebAuthentication 217/217, ApiLocalEnv 50/50, CI validate OK; e2e en ego-browser con el modelo real (7/7) y prueba en Railway confirmada por Diego.\nRevisor: Enzo; aprobación de #184 y #185 confirmada por Diego el 2026-12-07, posterior al merge (no registrada en GitHub).",
       "dependencies": [
         "MVP-003"
       ],
