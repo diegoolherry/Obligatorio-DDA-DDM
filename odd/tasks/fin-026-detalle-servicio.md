@@ -11,7 +11,7 @@ List → detail pattern for «Ubicación del servicio» (passenger) and «Compar
 
 ## Tasks
 
-- T1 (S1-S3) worker: wire `ListWithDetail` / `ServiceDetailScreen` (already in `LocationParts.tsx`) into `ServiceLocation.tsx` and `LocationSharing.tsx`. Commit: pending.
+- T1 (S1-S3) worker: wire `ListWithDetail` / `ServiceDetailScreen` (already in `LocationParts.tsx`) into `ServiceLocation.tsx` and `LocationSharing.tsx`. Commit: 8a40bc7.
 - T2 (S3) manual: Expo Go and test APK walkthrough by the team; described in the PR. Commit: n/a.
 
 ## Log
