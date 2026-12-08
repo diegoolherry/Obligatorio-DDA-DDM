@@ -31,6 +31,6 @@ Read-only native review mode is on by default; follow candidate consent without 
 
 ## Evidence and next step
 Preflight: clean updated main; #174 is open, sharing only the backlog with the intended edits. Do not edit its layout/Mobile/configuration surfaces.
-T1 implementation is present; completion remains pending until parent-owned commit/review handoff. Baseline WebPurchase was 219/219 before T1; T1 checks observed RED when the availability method was absent, then 230/230 PASS. Final `dotnet run --no-restore --project tests/WebPurchase/WebPurchase.csproj`: 230/230 PASS; `dotnet build --no-restore src/Web/Web-App/Web-App/Web-App.csproj`: success, 0 warnings/errors; `git diff --check` and JSON parse passed. The current slice is 131 changed lines before parent metadata updates; parent must record final count and commit identity.
-T2/T3 remain pending. MVP-008 is still open under dependency PR #174; Diego's cross-review and the full acceptance/E2E proof remain pending. No native review or commit has been performed in this worker scope.
-Next: finish the authorized T1 checks, then parent records the work-unit commit and handles review; mirror updates to Engram topic `odd/fin-004-web-seats/tasks` after each slice.
+T1 implementation commit: `acac0a4b83210449bf600b7824cea2975260e8fe`; 131 changed lines against main, including tests and documentation. Baseline WebPurchase: 219/219; RED: availability method absent; GREEN: 230/230. Web-App no-restore build: 0 warnings/errors. JSON and diff checks passed; parent repeated `git diff --check`.
+T2/T3 remain pending. MVP-008 dependency PR #174, Diego's cross-review and full acceptance/E2E proof remain pending. Native assessment/review is pending; checkbox records implementation verification, not task acceptance.
+Next: assess the committed T1 candidate and follow native consent; then T2 if unblocked. Mirror: `odd/fin-004-web-seats/tasks`.
