@@ -1491,13 +1491,13 @@
       "area": [
         "Mobile"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-08T18:08:20-03:00",
       "startedAt": "2026-12-08T18:12:08-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-08T19:52:55-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "MVP-009",
         "FIN-016"
@@ -1507,7 +1507,7 @@
         "En «Compartir ubicación» (cobrador), tocar un servicio abre una pantalla de detalle con los pasos y el botón «Compartir»/«Detener» visibles sin desplazarse por la lista; la publicación en curso no se interrumpe al volver a la lista ni al cambiar de pestaña.",
         "Se conservan los estados de carga, vacío, error y reintento, los permisos de ubicación y las reglas existentes del marcador y la posición desactualizada; el recorrido se verifica manualmente en Expo Go y en el APK de prueba."
       ],
-      "evidence": "Creada a pedido de Diego a partir de la prueba del APK de FIN-025 (PR #187). FIN-016 tiene su PR #182 mergeado y su cierre pendiente."
+      "evidence": "PR #191 (merge d886efa), rama feature/fin-026-detalle-servicio.\nnpx tsc --noEmit OK, tests/Mobile* 169/169, CI validate OK; gentle-ai-verify S1-S3 OK; recorrido en Expo Go (iPhone) y en el APK EAS 3e5954d4 (Android) confirmado por Diego el 2026-12-08: detalle de pasajero y cobrador, envío sin cortes al volver o cambiar de pestaña, sin clave de mapa no se cierra.\nRevisor: Enzo; aprobación de #191 confirmada por Diego el 2026-12-08 (no registrada en GitHub)."
     },
     {
       "id": "FIN-027",
