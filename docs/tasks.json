@@ -1464,11 +1464,11 @@
         "Mobile",
         "Docs"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-07T09:46:19-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-08T10:38:22-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -1481,7 +1481,7 @@
         "En un Android físico, con el APK instalado y sin Metro, funcionan el ingreso, la búsqueda Ombúes–Colonia, la compra TEST y los tickets con QR contra Railway, incluida la espera cuando la API o MySQL están dormidos; si FIN-016 está integrado, el mapa se ve en el APK con su configuración nativa fuera del repositorio.",
         "Una guía en docs/how-to explica cómo compilar, instalar y actualizar el APK y cambiar la URL de la API, y el informe registra el despliegue Mobile distinguiendo lo comprobado de lo pendiente (iOS y tiendas fuera de alcance)."
       ],
-      "evidence": ""
+      "evidence": "PR #187, commits 3570ac0..d3f3c99.\nChecks: tsc 0, expo-doctor 20/20, node --test tests/Mobile*/*.test.mjs 166/166; builds EAS #1 536dc171 (cierre al abrir, corregido en d3f3c99) y #2 7069fc4d (versionCode 1, preview).\nEnzo probó el APK #2 (recorrido S4 salvo el mapa, informado por Diego); revisión cruzada del PR pendiente."
     },
     {
       "id": "FIN-026",

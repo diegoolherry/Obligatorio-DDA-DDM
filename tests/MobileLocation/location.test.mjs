@@ -298,3 +298,12 @@ test('map centers on the last position with a marker only while it is current', 
     assert.equal(format.serviceMapView({ ...query, ultimaPosicion: { ...query.ultimaPosicion, latitud: bad, longitud: bad } }), null);
   }
 });
+
+test('map is hidden only on Android builds outside Expo Go without a Google Maps key', () => {
+  assert.equal(format.mapAvailable('android', 'standalone', undefined), false);
+  assert.equal(format.mapAvailable('android', 'standalone', ''), false);
+  assert.equal(format.mapAvailable('android', 'standalone', '   '), false);
+  assert.equal(format.mapAvailable('android', 'standalone', 'AIza-key'), true);
+  assert.equal(format.mapAvailable('android', 'storeClient', undefined), true);
+  assert.equal(format.mapAvailable('ios', 'standalone', undefined), true);
+});

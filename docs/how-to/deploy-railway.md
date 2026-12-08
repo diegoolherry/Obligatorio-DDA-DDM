@@ -99,7 +99,7 @@ Cambiá la variable en Railway y redesplegá.
 Sin cambios de código; la URL es la raíz HTTPS del dominio público, sin ruta ([detalle](client-api-configuration.md)):
 
 - Web: `Api__BaseUrl=https://<dominio>.up.railway.app`.
-- Mobile: `EXPO_PUBLIC_API_URL=https://<dominio>.up.railway.app` y reiniciar Metro con `-c`.
+- Mobile: `EXPO_PUBLIC_API_URL=https://<dominio>.up.railway.app` y reiniciar Metro con `-c`. Para un APK instalable sin Metro, ver [APK Mobile con EAS](mobile-apk-eas.md).
 
 ## Límites conocidos
 
