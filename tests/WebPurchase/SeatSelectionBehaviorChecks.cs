@@ -59,6 +59,13 @@ internal static class SeatSelectionBehaviorChecks
             "an invalid occupied choice is ignored without confirming that leg");
         await InvokeAsync(component, "CambiarAsiento", 1, (int?)2);
         await InvokeAsync(component, "CrearIntentoAsync");
+        check(!ReadField<bool>(component, "_creacionAmbigua")
+            && component.GetType().GetField("_creacionPendiente", InstanceMembers)!.GetValue(component) is null,
+            "a definitive 409 releases the pending creation and hides its retry state");
+        var callCountAfterConflict = session.Calls.Count;
+        await InvokeAsync(component, "ReintentarCreacionAsync");
+        check(session.Calls.Count == callCountAfterConflict,
+            "a definitive 409 cannot invoke the ambiguous retry action");
         check(session.Calls.Count == 5, "confirming only the first leg blocks resubmission");
 
         await InvokeAsync(component, "CambiarAsiento", 2, (int?)7);
@@ -67,6 +74,10 @@ internal static class SeatSelectionBehaviorChecks
             "reconfirming both legs allows a new attempt request");
         using var request = JsonDocument.Parse(session.Calls[5].Json!);
         var legs = request.RootElement.GetProperty("tramos");
+        using var firstRequest = JsonDocument.Parse(session.Calls[2].Json!);
+        check(firstRequest.RootElement.GetProperty("claveCreacion").GetGuid()
+            != request.RootElement.GetProperty("claveCreacion").GetGuid(),
+            "a new logical attempt after a conflict gets a fresh creation key");
         check(legs[0].GetProperty("numeroAsiento").GetInt32() == 2
             && legs[1].GetProperty("numeroAsiento").GetInt32() == 7,
             "the retried request carries each reconfirmed seat for its own leg");

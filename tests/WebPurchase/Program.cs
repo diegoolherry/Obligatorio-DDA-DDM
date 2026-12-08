@@ -177,6 +177,7 @@ sealed class Checks
         await SeatAvailabilityChecks.RunAsync((condition, name) => True(condition, name));
         await SeatSelectionChecks.RunAsync((condition, name) => True(condition, name));
         await SeatSelectionBehaviorChecks.RunAsync((condition, name) => True(condition, name));
+        await CreationRetryChecks.RunAsync((condition, name) => True(condition, name));
         CheckRazorAttributes();
         CheckEstimateLabels();
     }
@@ -284,6 +285,7 @@ sealed class FakeSession(params RespuestaApiAdministracion[] responses) : ISesio
 {
     private readonly Queue<RespuestaApiAdministracion> _responses = new(responses);
     public List<(HttpMethod Metodo, string Ruta, string? Json)> Calls { get; } = [];
+    public Func<HttpMethod, string, string?, Task<RespuestaApiAdministracion>>? Handler { get; set; }
     public EstadoSesion Estado => new(true, false, RolIngreso.Pasajero);
     public Task<ResultadoAutenticacion> IngresarAsync(SolicitudIngresoDto solicitud) => throw new NotImplementedException();
     public Task<ResultadoAutenticacion> SalirAsync() => throw new NotImplementedException();
@@ -294,6 +296,7 @@ sealed class FakeSession(params RespuestaApiAdministracion[] responses) : ISesio
     public Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json = null)
     {
         Calls.Add((metodo, ruta, json));
+        if (Handler is not null) return Handler(metodo, ruta, json);
         return Task.FromResult(_responses.Dequeue());
     }
     public void Descartar() { }

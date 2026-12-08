@@ -392,7 +392,7 @@
         "Pruebas end-to-end cubren relevo adyacente, superposición rechazada, competencia concurrente, cambio de vehículo, reintento idempotente y pagos TEST incluidos casos tardíos según la política previamente aprobada.",
         "La evidencia de revisión cruzada y comandos/resultados acredita tickets solo tras confirmación autoritativa; selección del cliente no se presenta como venta ni implementación sin pruebas."
       ],
-      "evidence": "PR pendiente; dependencia MVP-008: PR #174 abierta. T1 asignada a Enzo; sin cambios fuera del corte.\nBaseline WebPurchase: 219/219; T1 RED por método ausente; final WebPurchase 230/230 PASS, Web-App build success (0 warnings/errors), diff --check y JSON parse PASS.\nRevisión cruzada de Diego pendiente; MVP-008 y recorrido E2E pendientes."
+      "evidence": "PR sin publicar; cortes locales T1 04b1823, T2 fb09c86, pruebas 06ad2a7 y T3 en feature/fin-004-03-idempotent-retry; dependencia MVP-008: PR #174.\nWebPurchase 270/270 PASS; dotnet build Web-App --no-restore: 0 advertencias/errores; git diff --check PASS; evidencia detallada en odd/tasks/fin-004-web-seats.md.\nRevisor: Diego; revisión cruzada pendiente. FIN-004 sigue en curso: MVP-008 y pruebas E2E pendientes; no se acredita aceptación completa."
     },
     {
       "id": "MVP-001-01",
