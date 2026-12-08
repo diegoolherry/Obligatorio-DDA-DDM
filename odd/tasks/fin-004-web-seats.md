@@ -16,10 +16,11 @@ Stop and report any blocker or limit overrun; never compress code, remove tests 
 
 ## Tasks
 - [x] R1 — Reject successful availability responses with missing/null seat arrays; existing runner regression tests (T1). RED: missing `asientos` was accepted because the DTO defaulted to `[]`; GREEN: 233/233 with missing/null rejected and present empty accepted.
-- [ ] R2 — Exercise independent per-leg choices and conflict reconfirmation using the existing runner, without E2E (T2 if within budget).
+- [ ] R2 — Exercise independent per-leg choices and conflict reconfirmation using the existing runner, without E2E. Additional branch: `feature/fin-004-02b-seat-behavior-tests` from T2; preflight predicts the cohesive checks exceed T2's remaining budget. Baseline: 242/242.
+R1 correction commit: `04b18232d19d78be44f7369612d518b83295231b`; full T1: 152 changed lines, assessment medium/under_budget. Propagated to T2 by merge `10b0833`, without rewriting existing commits.
 - [x] T1 — Typed seat availability query and existing-console-harness tests. Branch: `feature/fin-004-01-seat-availability` from `main`.
 - [x] T2 — Academic 2+2 selector, independent choices per leg, `NumeroAsiento` request and conflict/remote states. Branch: `feature/fin-004-02-seat-selection` from T1.
-- [ ] T3 — Stable creation key and explicit retry of an ambiguous creation, retaining the same payload. Branch: `feature/fin-004-03-idempotent-retry` from T2.
+- [ ] T3 — Stable creation key and explicit retry of an ambiguous creation, retaining the same payload. Branch: `feature/fin-004-03-idempotent-retry` from R2.
 All tasks use delegated direct execution: multiple non-trivial files and preparation for writing require a bounded writer.
 Each slice includes focused tests and documentation and closes with a local Conventional Commit only after observed checks.
 
@@ -37,4 +38,5 @@ Preflight: clean updated main; #174 is open, sharing only the backlog with the i
 T1 implementation commit: `acac0a4b83210449bf600b7824cea2975260e8fe`; 131 changed lines against main, including tests and documentation. Baseline WebPurchase: 219/219; RED: availability method absent; GREEN: 230/230. Web-App no-restore build: 0 warnings/errors. JSON and diff checks passed; parent repeated `git diff --check`.
 T1 native assessment: medium, under_budget; review is not due yet. T2 implementation adds per-leg academic 2+2 seat choices before attempt creation, leaves SinAsiento legs unqueried and unmodified, and refreshes availability after 409 while requiring each leg to be reconfirmed. T2 RED: missing NumeroAsiento DTO property; GREEN: WebPurchase 239/239. Visible ✓/× markers and text summaries distinguish choices without color alone. Web-App no-restore build: 0 warnings/errors; diff check passed. T2 is 310 changed lines and verified but remains unchecked pending parent commit/review. T3, MVP-008 dependency PR #174, Diego's cross-review and full acceptance/E2E proof remain pending.
 T2 implementation commit: `4d726d8d17d9c7ae1af2f8c0a5a1196b8c791cb0`; verified 239/239 WebPurchase and no-restore Web build with 0 warnings/errors. Parent repeated diff check. Final slice count including this evidence: 313 lines against T1 tip `31a21a1`.
-Next: assess the committed T2 slice and follow native consent if due; then T3 if unblocked. Mirror: `odd/fin-004-web-seats/tasks`.
+Original T1/T2 native review: approved with two non-blocking warnings; exact acknowledgement burned its authority. R1 is corrected; R2 now has a separately authorized additional slice. That consumed candidate must not be reopened.
+Next: implement R2's component-logic checks without E2E or new dependencies, then T3. Existing implementation evidence above is historical; FIN-004 acceptance and Diego's review remain pending. Mirror: `odd/fin-004-web-seats/tasks`.
