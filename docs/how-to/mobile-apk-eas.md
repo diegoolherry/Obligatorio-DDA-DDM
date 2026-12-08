@@ -27,10 +27,10 @@ La URL de la API **no** está en el repositorio: es una variable del entorno `pr
 3. Cargar la URL pública de la API en el entorno `preview`:
 
    ```powershell
-   npx eas-cli@latest env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://api-production-197d1f77.up.railway.app --visibility plaintext
+   npx eas-cli@latest env:set --environment preview --name EXPO_PUBLIC_API_URL --value https://api-production-197d1f77.up.railway.app --visibility plaintext
    ```
 
-   La guía docente muestra `eas env:set`; en `eas-cli` actual el comando es `env:create` (y `env:update` para cambiarla).
+   Es el comando `eas env:set` de la guía docente; sirve tanto para crear la variable como para cambiarla (en `eas-cli` 28, `env:create` y `env:update` están deprecados).
 
 > **Regla de oro (guía docente):** el prefijo `EXPO_PUBLIC_` incrusta el valor en el JavaScript del APK. Solo la URL de la API lo usa; ningún JWT, clave de Mercado Pago u OpenRouter ni contraseña lleva ese prefijo.
 
@@ -65,7 +65,7 @@ La primera consulta puede tardar: si la API o MySQL de Railway están dormidos, 
 ## 5. Actualizar el APK o cambiar la URL de la API
 
 - **Código nuevo:** volver a correr el paso 3 e instalar el nuevo APK encima. Si Android rechaza la instalación (firma distinta o `versionCode` inferior), desinstalar la app anterior primero.
-- **Otra URL de API:** `npx eas-cli@latest env:update --environment preview --variable-name EXPO_PUBLIC_API_URL --value https://<dominio>.up.railway.app` y recompilar. La URL queda fija dentro de cada APK: cambiar la variable no modifica los APK ya instalados.
+- **Otra URL de API:** `npx eas-cli@latest env:set --environment preview --name EXPO_PUBLIC_API_URL --value https://<dominio>.up.railway.app --visibility plaintext` y recompilar. La URL queda fija dentro de cada APK: cambiar la variable no modifica los APK ya instalados.
 
 ## Límites conocidos
 
