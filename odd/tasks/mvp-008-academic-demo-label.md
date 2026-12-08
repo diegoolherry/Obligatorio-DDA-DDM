@@ -56,6 +56,6 @@ MVP-008 exige identificar los datos y mensajes de demostración como ficticios s
 - Revisión visual independiente de cuatro capturas aportadas por Enzo (Inicio/Ingreso Web en desktop; Buscar/Ingreso Mobile en teléfono): el aviso se ve idéntico, sin recorte ni superposición, con controles/navegación visibles y footer preservado. Es inspección de capturas, no una interacción ejecutada por el agente.
 - Quedan sin verificar teclado, escalado de fuente, otros anchos, estados por rol y los recorridos remotos/E2E. Los errores visibles por API sin configurar son esperables y no bloquean la etiqueta.
 - La tarea T1 de etiqueta queda completada. MVP-008 permanece `in_progress`: faltan el recorrido E2E de compra/validación/abonos y roles, el cierre de MVP-007, la revisión cruzada de Diego y otros puntos de integración; consultar a Diego antes de retomar MySQL/JWT/auditoría pausados.
-- Se preparará un único PR para este corte cuando lo decida el equipo; el título y cuerpo se entregan en el chat. No se creó PR ni se hizo push.
+- El corte está en el PR #174. Diego solicitó cambios en la revisión; la corrección local de evidencia no implica aprobación ni una nueva revisión.
 - Commit de trabajo: `880b452a3316a490cd10236152bab9a1bbca9d92` (`feat(ui): identify academic demo in web and mobile`); cinco archivos, 69 líneas agregadas/eliminadas.
-- Próximo paso: el equipo crea/revisa el PR único de este corte; después completar la integración y los recorridos E2E de MVP-008 cuando la dependencia MVP-007 esté terminada, y obtener la revisión cruzada de Diego.
+- Próximo paso: atender la revisión de Diego en el PR #174; después completar la integración y los recorridos E2E de MVP-008 cuando la dependencia MVP-007 esté terminada y obtener la revisión cruzada.
