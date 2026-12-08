@@ -1,6 +1,8 @@
-import { View } from 'react-native';
+import Constants from 'expo-constants';
+import { Platform, Text, View } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
-import type { ServiceMapView } from '../../services/Location/locationFormat';
+import { parts } from './LocationParts';
+import { mapAvailable, type ServiceMapView } from '../../services/Location/locationFormat';
 
 // About 2 km around the position: close enough to read the streets near the bus.
 const delta = { latitudeDelta: 0.02, longitudeDelta: 0.02 };
@@ -11,6 +13,10 @@ const delta = { latitudeDelta: 0.02, longitudeDelta: 0.02 };
  */
 export function ServiceMap({ view, title }: { view: ServiceMapView; title: string }) {
   const { latitude, longitude } = view.center;
+  // Without a Google Maps key the Android SDK closes the app as soon as MapView mounts, so it is not mounted.
+  if (!mapAvailable(Platform.OS, Constants.executionEnvironment, Constants.expoConfig?.android?.config?.googleMaps?.apiKey)) {
+    return <Text className={parts.muted}>Mapa no disponible en esta versión.</Text>;
+  }
   return (
     <View
       className="h-64 w-full overflow-hidden rounded-lg border border-border-200"
