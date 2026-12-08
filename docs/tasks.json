@@ -966,7 +966,7 @@
         "Desde la copia guardada se puede mostrar el QR del ticket; la validación del cobrador sigue requiriendo la API (SUP-02).",
         "Las pantallas que dependen de la API distinguen «Sin conexión» de otros errores y ofrecen reintento; no se guardan tokens ni datos de pago en el dispositivo."
       ],
-      "evidence": "(1) PR1: `feature/fin-009-connectivity`, base `main` ecb2eac, T1 commit b8fe171; diff +98/-6 = 104. PR2: `feature/fin-009-tickets-offline`, base T1 b8fe171, último commit funcional 2cdf746; diff final actual 355 líneas incluyendo documentación.\n(2) T1 `npm run typecheck` OK. T2 suite enfocada antes del fix 54/54; tras el fix `node --test tests/MobileTickets/tickets.test.mjs` 14/14 y `npm run typecheck` OK. `git diff --check`, parseo JSON y consistencia de dependencias del manifest/lock pasaron previamente. Convenciones Python: acceso denegado. Assess del parent antes del fix (343 líneas): `risk=medium`, `review_due=false`, `under_budget`; no equivale a revisión aprobada.\n(3) Entorno inspeccionado sin URL de API Mobile, configuración privada de API ni conexión JWT disponibles; ejecución API/MySQL y cuenta pasajero con tickets no confirmadas. Recorrido manual y revisión cruzada de Diego pendientes; FIN-009 sigue in_progress con `completedAt`/`completedBy` null. MVP-005 verificada done."
+      "evidence": "(1) PR #178, commit b8fe171987dfc8d1c965c871a80f8e887f4fa8f9; PR #179, commit 6482df308a32cef0e0944343905f91ea3c2bbc1d.\n(2) Diego informa en la revisión de #179: `node --test` (55/55) y `npm run typecheck` PASS; no se reejecutaron aquí.\n(3) Diego aprobó #178 y solicitó cambios en #179; nueva revisión y recorrido en dispositivo pendientes. FIN-009 permanece in_progress."
     },
     {
       "id": "FIN-010",

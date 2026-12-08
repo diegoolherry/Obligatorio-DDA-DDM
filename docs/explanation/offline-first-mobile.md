@@ -117,9 +117,10 @@ Todas las tomó Diego el 2026-11-12. Enzo las confirma en la revisión cruzada.
 | D-4 | ¿Qué pasa con las posiciones del cobrador sin red? | **Se descartan.** Al recuperar la red se envía la posición de ese momento. Sin cola de ubicación. |
 | D-5 | ¿Se adopta SQLite? | **Diferida**, se evalúa más adelante. |
 
-## 6. Implementación y comprobación de FIN-009
+## 6. Implementación de FIN-009 y límites
 
-- T1 (`feature/fin-009-connectivity`, commit `140e5c8`) agrega el aviso global de NetInfo y la dependencia SDK 58 `12.0.1`.
-- T2 (`feature/fin-009-tickets-offline`, dependiente de T1) agrega la copia tipada de tickets de solo lectura con AsyncStorage `2.2.0`; el valor se asocia al identificador público de la cuenta, nunca a credenciales, token ni datos de pago. El QR desde copia lleva un aviso de obsolescencia y la validación del cobrador sigue siendo online.
-- Comprobaciones ejecutadas para T2: suite enfocada MobileTickets/cache/Authentication, 54/54; `npm run typecheck` OK. La revisión en dispositivo (conectividad, cierre/cambio de cuenta, reinicio y QR cacheado) y la revisión cruzada de Diego siguen pendientes; no se afirma un recorrido manual exitoso.
-- No se ejecutaron los ejemplos originales del material.
+La app conserva la última lista de tickets recibida correctamente de la API en una copia de solo lectura, asociada al identificador público del pasajero y protegida con validación de versión. Cada respuesta exitosa reemplaza la copia, incluso cuando la lista está vacía; se guarda la fecha y hora de actualización para advertir que los datos pueden no estar vigentes. La copia se usa como alternativa ante un fallo de red, no ante un rechazo de autenticación o autorización.
+
+El pasajero puede mostrar desde esa copia el QR con un aviso de posible desactualización. La copia no confirma que el ticket siga válido: la validación del cobrador requiere conexión con la API autoritativa. El cierre de sesión explícito elimina la copia y se impide que escrituras tardías la restauren. No se persisten tokens ni datos de pago.
+
+El comportamiento offline se limita a consultar la última lista de tickets y mostrar su QR; compra, pago, validación y abonos no se realizan sin conexión.
