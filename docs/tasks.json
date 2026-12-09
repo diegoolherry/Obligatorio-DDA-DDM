@@ -201,7 +201,7 @@
         "Los cambios administrativos relevantes registran quién los realizó y cuándo.",
         "Las operaciones administrativas permanecen protegidas por la autorización de la API."
       ],
-      "evidence": null
+      "evidence": "(1) PR #158; commit rebased e4f333358cd24b235b38d32cc8b0568b0cefd1c7.\n(2) Directorio 9/9; API build 0 advertencias/0 errores; Web build 0 advertencias/0 errores. AuthenticationSessions, HTTP autenticado real, MySQL y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente."
     },
     {
       "id": "MVP-008",
@@ -1590,6 +1590,33 @@
         "El endpoint público no expone la identidad del cobrador ni datos de pasajeros o compras; una prueba automatizada lo verifica.",
         "El mapa se actualiza periódicamente y los marcadores se mueven con las nuevas posiciones.",
         "La Web compila y el recorrido manual del camino feliz queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "MVP-007-01",
+      "parentId": "MVP-007",
+      "name": "Directorio administrativo de usuarios",
+      "description": "Exponer en API y Blazor un listado administrativo de solo lectura con identidad pública, correo y rol actual opcional.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T15:34:49-03:00",
+      "startedAt": "2026-12-04T15:34:49-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #158; commit rebased e4f333358cd24b235b38d32cc8b0568b0cefd1c7.\n(2) Directorio 9/9; API build 0 advertencias/0 errores; Web build 0 advertencias/0 errores. AuthenticationSessions, HTTP autenticado real, MySQL y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-001"
+      ],
+      "acceptanceCriteria": [
+        "Un administrador puede consultar usuarios en API y Blazor sin exponer identificadores internos ni credenciales.",
+        "La API conserva usuarios sin rol y restringe el endpoint a Administrador; la interfaz muestra carga, vacío, error y reintento.",
+        "Las pruebas automatizadas y la compilación Web pasan; la comprobación HTTP real y el recorrido manual quedan descritos como pendientes si no se ejecutan."
       ]
     }
   ]
