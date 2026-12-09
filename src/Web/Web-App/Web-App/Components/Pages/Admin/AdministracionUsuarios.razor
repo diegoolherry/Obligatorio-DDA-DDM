@@ -74,14 +74,20 @@ else if (_usuarios is not null)
     private async Task ComprobarAccesoAsync()
     {
         _cargando = true;
-        var acceso = await Sesion.ProbarAdministradorAsync();
-        _autorizado = acceso.Exito;
-        _mensajeAcceso = acceso.Mensaje;
-        if (_autorizado)
+        try
         {
-            await CargarAsync();
+            var acceso = await Sesion.ProbarAdministradorAsync();
+            _autorizado = acceso.Exito;
+            _mensajeAcceso = acceso.Mensaje;
+            if (_autorizado)
+            {
+                await CargarAsync();
+            }
         }
-        _cargando = false;
+        finally
+        {
+            _cargando = false;
+        }
     }
 
     private async Task CargarAsync()
