@@ -196,8 +196,8 @@ static async Task AuditoriaGeneracionAsync(Fixture f)
         paradas.Add(new Parada { Id = nueva.Id!, Nombre = nueva.Nombre, Latitud = nueva.Latitud, Longitud = nueva.Longitud });
     }
     var vehiculo = Vehiculo.Academicos[0];
-    var bloque = new BloqueHorario { Clave = "TEST-" + f.Sufijo, Nombre = "Bloque de prueba " + f.Sufijo, Empresa = "Prueba", FuenteUrl = "https://example.test" };
-    var ruta = new RutaCatalogo { BloqueId = bloque.Id, Clave = "T-" + f.Sufijo, Familia = "Prueba", Nombre = "Ruta de prueba " + f.Sufijo, VehiculoId = vehiculo.Id };
+    var bloque = new BloqueHorario { Clave = "B-" + f.Sufijo, Nombre = "Bloque de prueba " + f.Sufijo, Empresa = "Prueba", FuenteUrl = "https://example.test" };
+    var ruta = new RutaCatalogo { BloqueId = bloque.Id, Clave = "R-" + f.Sufijo, Familia = "Prueba", Nombre = "Ruta de prueba " + f.Sufijo, VehiculoId = vehiculo.Id };
     var paradasRuta = paradas.Select((p, i) => new ParadaRuta { RutaId = ruta.Id, Orden = i + 1, ParadaId = p.Id }).ToList();
     var salidaCatalogo = new SalidaCatalogo { RutaId = ruta.Id, Dias = DiasOperacion.LunesAViernes };
     var horas = new[] { new TimeSpan(8, 0, 0), new TimeSpan(8, 20, 0), new TimeSpan(8, 45, 0) }
