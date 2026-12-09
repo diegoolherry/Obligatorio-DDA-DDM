@@ -183,11 +183,11 @@
         "API",
         "Web"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-09-21T17:45:04-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-09T16:36:08-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -201,7 +201,7 @@
         "Los cambios administrativos relevantes registran quién los realizó y cuándo.",
         "Las operaciones administrativas permanecen protegidas por la autorización de la API."
       ],
-      "evidence": "(1) PR #158; commit rebased e4f333358cd24b235b38d32cc8b0568b0cefd1c7.\n(2) Directorio 9/9; API build 0 advertencias/0 errores; Web build 0 advertencias/0 errores. AuthenticationSessions, HTTP autenticado real, MySQL y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente."
+      "evidence": "(1) Hijos MVP-007-01..09 mergeados en main (PRs #158, #196, #159, #160, #162–#166).\n(2) Pruebas automatizadas y de MySQL de prueba reportadas en sus PRs; quedan pendientes MVP-007-10, HTTP autenticado real y recorrido manual.\n(3) Revisores: Diego (hijos) / Enzo (hito padre); verificación en recorrido completo y cierre pendientes."
     },
     {
       "id": "MVP-008",
@@ -231,7 +231,7 @@
         "Los clientes comunican carga, vacío, error, éxito y reintento en cada flujo remoto aplicable.",
         "Los datos y mensajes de demostración se identifican como ficticios y no se presentan como reglas operativas reales."
       ],
-      "evidence": "(1) PR #174, commit 880b452a3316a490cd10236152bab9a1bbca9d92; dependencia MVP-007 en PRs #158–166, abiertos en la última consulta.\n(2) Verificación previa documentada en PR #174: dotnet build Web (0 warnings/errors) y npm run typecheck Mobile: PASS. Capturas aportadas e inspeccionadas visualmente; no equivalen a E2E.\n(3) Revisión de Diego solicitó cambios; nueva revisión pendiente. MVP-008 permanece in_progress."
+      "evidence": "(1) PR #174 (etiqueta académica) mergeado en main (8d4b2a4); MVP-007-01..09 ya mergeados en main, falta MVP-007-10.\n(2) Verificación previa en PR #174: dotnet build Web (0 warnings/errors) y npm run typecheck Mobile PASS; recorrido E2E completo pendiente.\n(3) Revisor Diego mergeó #174; faltan recorrido E2E, estados de error completos y cierre de MVP-007. MVP-008 permanece in_progress."
     },
     {
       "id": "MVP-009",
@@ -966,7 +966,7 @@
         "Desde la copia guardada se puede mostrar el QR del ticket; la validación del cobrador sigue requiriendo la API (SUP-02).",
         "Las pantallas que dependen de la API distinguen «Sin conexión» de otros errores y ofrecen reintento; no se guardan tokens ni datos de pago en el dispositivo."
       ],
-      "evidence": "(1) PR #178, commit b8fe171987dfc8d1c965c871a80f8e887f4fa8f9; PR #179, commit 6482df308a32cef0e0944343905f91ea3c2bbc1d.\n(2) Diego informa en la revisión de #179: `node --test` (55/55) y `npm run typecheck` PASS; no se reejecutaron aquí.\n(3) Diego aprobó #178 y solicitó cambios en #179; nueva revisión y recorrido en dispositivo pendientes. FIN-009 permanece in_progress."
+      "evidence": "(1) PR #178 (667d9ec) y PR #179 (3f8582d) mergeados en main.\n(2) En #179 se reportaron `node --test` (55/55) y `npm run typecheck` PASS; recorrido manual en dispositivo sin red pendiente.\n(3) Revisor Diego aprobó #178 y mergeó #179; verificación manual en dispositivo y cierre pendientes."
     },
     {
       "id": "FIN-010",
@@ -1481,7 +1481,7 @@
         "En un Android físico, con el APK instalado y sin Metro, funcionan el ingreso, la búsqueda Ombúes–Colonia, la compra TEST y los tickets con QR contra Railway, incluida la espera cuando la API o MySQL están dormidos; si FIN-016 está integrado, el mapa se ve en el APK con su configuración nativa fuera del repositorio.",
         "Una guía en docs/how-to explica cómo compilar, instalar y actualizar el APK y cambiar la URL de la API, y el informe registra el despliegue Mobile distinguiendo lo comprobado de lo pendiente (iOS y tiendas fuera de alcance)."
       ],
-      "evidence": "PR #187, commits 3570ac0..d3f3c99.\nChecks: tsc 0, expo-doctor 20/20, node --test tests/Mobile*/*.test.mjs 166/166; builds EAS #1 536dc171 (cierre al abrir, corregido en d3f3c99) y #2 7069fc4d (versionCode 1, preview).\nEnzo probó el APK #2 (recorrido S4 salvo el mapa, informado por Diego); revisión cruzada del PR pendiente."
+      "evidence": "(1) PR #187 mergeado en main (9df417b), commits 3570ac0..d3f3c99.\n(2) Checks: tsc 0, expo-doctor 20/20, node --test tests/Mobile*/*.test.mjs 166/166; EAS #2 7069fc4d probado por Enzo (S4 salvo el mapa; falta verificar el mapa de FIN-016 en el APK).\n(3) Revisor Enzo; verificación del mapa en APK y confirmación de revisión cruzada pendientes."
     },
     {
       "id": "FIN-026",
@@ -1576,7 +1576,7 @@
       "startedAt": "2026-12-08T23:32:10-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "Rama feature/fin-029-mapa-inicio (087624b..49f3f2b), PR #195; seguimiento odd/tasks/fin-029-mapa-inicio.md. Mapa del inicio con OpenLayers.Blazor 2.6.0 por decisión de Diego (2026-12-09, project-report §4).\nGeolocation 52/52, WebMap 14/14, WebAuthentication 217/217, builds Web/API sin errores; E2E en ego-browser sobre base local reiniciada: S1-S5 PASS, incluida la navegación interna sin mezcla con el mapa de FIN-020.\nRevisor: Enzo; revisión cruzada pendiente.",
+      "evidence": "(1) PR #195 mergeado en main (f194c72), rama feature/fin-029-mapa-inicio (087624b..49f3f2b); mapa con OpenLayers.Blazor 2.6.0.\n(2) Geolocation 52/52, WebMap 14/14, WebAuthentication 217/217, builds Web/API sin errores; E2E en ego-browser S1-S5 PASS.\n(3) Revisor Enzo; confirmación de revisión cruzada pendiente para cerrar.",
       "area": [
         "API",
         "Web"
@@ -1609,7 +1609,7 @@
       "startedAt": "2026-12-04T15:34:49-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR #158; commit rebased e4f333358cd24b235b38d32cc8b0568b0cefd1c7.\n(2) Directorio 9/9; API build 0 advertencias/0 errores; Web build 0 advertencias/0 errores. AuthenticationSessions, HTTP autenticado real, MySQL y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "evidence": "(1) PR #158 mergeado en main (8c83c18); commit rebased e4f333358cd24b235b38d32cc8b0568b0cefd1c7.\n(2) Directorio 9/9; API build 0 advertencias/0 errores; Web build 0 advertencias/0 errores. AuthenticationSessions, HTTP autenticado real, MySQL y recorrido manual pendientes.\n(3) Revisor Diego mergeó #158; verificación HTTP real y recorrido manual pendientes para cerrar.",
       "dependencies": [
         "MVP-001"
       ],
@@ -1637,7 +1637,7 @@
       "startedAt": "2026-12-04T16:01:47-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR #159; commit 29fe566 (rebase sobre #158 y correcciones de la revisión).\n(2) AdministrativeReports 4/4; builds API y Web: 0 advertencias, 0 errores. HTTP autenticado real, MySQL y recorrido manual pendientes. Paginación pendiente si crece el volumen.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "evidence": "(1) PR #159 mergeado en main (0c30562); commit 29fe566 (rebase sobre #158 y correcciones de la revisión).\n(2) AdministrativeReports 4/4; builds API y Web: 0 advertencias, 0 errores. HTTP autenticado real, MySQL y recorrido manual pendientes. Paginación pendiente si crece el volumen.\n(3) Revisor Diego mergeó #159; verificación HTTP real y recorrido manual pendientes para cerrar.",
       "dependencies": [
         "MVP-004"
       ],
@@ -1665,7 +1665,7 @@
       "startedAt": "2026-12-04T16:36:14-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR #160; commit d4c1ab3 (rebase sobre #159 y correcciones de la revisión).\n(2) AdministrativeValidations 7/7; builds API y Web: 0 advertencias, 0 errores. HTTP autenticado real, MySQL y recorrido manual pendientes. Unificar Tipo/Resultado a códigos en la API queda pendiente (cambia el contrato).\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "evidence": "(1) PR #160 mergeado en main (672615d); commit d4c1ab3 (rebase sobre #159 y correcciones de la revisión).\n(2) AdministrativeValidations 7/7; builds API y Web: 0 advertencias, 0 errores. HTTP autenticado real, MySQL y recorrido manual pendientes. Unificar Tipo/Resultado a códigos en la API queda pendiente (cambia el contrato).\n(3) Revisor Diego mergeó #160; verificación HTTP real y recorrido manual pendientes para cerrar.",
       "dependencies": [
         "MVP-005",
         "MVP-006"
@@ -1694,7 +1694,7 @@
       "startedAt": "2026-12-04T17:27:33-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR #161; commit ab6fcec. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-01 (#158).\n(2) API: 0 errores; Web: 0 errores; AdministrativeRoles: 18 PASS; AdministrativeDirectory: 9 PASS; MySqlAdministration (MySQL de prueba): 17 PASS. HTTP autenticado real y recorrido manual pendientes. La carrera de dos bajas simultáneas se corrige en #164.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "evidence": "(1) PR #161 / PR #196 mergeados en main (0652f6b, commit 93a26e7). Inicio autorizado por Enzo con dependencia MVP-007-01 (#158, hoy mergeada, pendiente de cierre).\n(2) API: 0 errores; Web: 0 errores; AdministrativeRoles: 18 PASS; AdministrativeDirectory: 9 PASS; MySqlAdministration (MySQL de prueba): 17 PASS. HTTP autenticado real y recorrido manual pendientes. La carrera de dos bajas simultáneas se corrige en #164.\n(3) Revisor Diego mergeó #161/#196; verificación HTTP real, recorrido manual y cierre de MVP-007-01 pendientes.",
       "dependencies": [
         "MVP-007-01",
         "MVP-001"
@@ -1722,7 +1722,7 @@
       "startedAt": "2026-12-04T18:21:44-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR #162; commit 877d62b. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161).\n(2) API: 0 errores; AbonoAssignment: 226 PASS; OperationalAdministration: 191 checks estructurales; MySqlAbonos (MySQL de prueba): 126 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "evidence": "(1) PR #162 mergeado en main (9f8ce54), commit 877d62b. Inicio autorizado por Enzo con dependencia MVP-007-02 (#161/#196, hoy mergeada, pendiente de cierre).\n(2) API: 0 errores; AbonoAssignment: 226 PASS; OperationalAdministration: 191 checks estructurales; MySqlAbonos (MySQL de prueba): 126 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego mergeó #162; verificación HTTP real, recorrido manual y cierre de MVP-007-02 pendientes.",
       "dependencies": [
         "MVP-006",
         "MVP-007-02"
@@ -1751,7 +1751,7 @@
       "startedAt": "2026-12-04T18:43:05-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR #163; commit 48265cc. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-04 (#162).\n(2) API: 0 errores; Web: 0 errores; AdministrativeAuditHistory: 7 PASS. HTTP autenticado real y recorrido manual pendientes. Consulta sin límite: paginación o tope pendiente como seguimiento.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "evidence": "(1) PR #163 mergeado en main (d00ce83), commit 48265cc. Inicio autorizado por Enzo con dependencias MVP-007-02 y MVP-007-04 (hoy mergeadas, pendientes de cierre).\n(2) API: 0 errores; Web: 0 errores; AdministrativeAuditHistory: 7 PASS. HTTP autenticado real y recorrido manual pendientes. Consulta sin límite: paginación o tope pendiente como seguimiento.\n(3) Revisor Diego mergeó #163; verificación HTTP real, recorrido manual y cierre de dependencias pendientes.",
       "dependencies": [
         "MVP-007-02",
         "MVP-007-04"
@@ -1780,7 +1780,7 @@
       "startedAt": "2026-12-04T20:41:17-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR #164; commit f09a99f. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-05 (#160).\n(2) API: 0 errores; Web: 0 errores; AdministrativeRoles: 36 PASS; RouteCatalog: 367/367; MySqlAdministration (MySQL de prueba): 72 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "evidence": "(1) PR #164 mergeado en main (9e8524a), commit f09a99f. Inicio autorizado por Enzo con dependencias MVP-007-02 y MVP-007-05 (hoy mergeadas, pendientes de cierre).\n(2) API: 0 errores; Web: 0 errores; AdministrativeRoles: 36 PASS; RouteCatalog: 367/367; MySqlAdministration (MySQL de prueba): 72 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego mergeó #164; verificación HTTP real, recorrido manual y cierre de dependencias pendientes.",
       "dependencies": [
         "MVP-002",
         "MVP-007-02",
@@ -1809,7 +1809,7 @@
       "startedAt": "2026-12-04T21:26:59-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR #165; commit 2c3260e. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-07 (#164).\n(2) API: 0 errores; RouteCatalog: 367/367; OperationalAdministration: 227 checks estructurales; OperationalControllerValidation: 8 PASS; MySqlAdministration (MySQL de prueba): 79 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "evidence": "(1) PR #165 mergeado en main (05ee600), commit 2c3260e. Inicio autorizado por Enzo con dependencias MVP-007-02 y MVP-007-07 (hoy mergeadas, pendientes de cierre).\n(2) API: 0 errores; RouteCatalog: 367/367; OperationalAdministration: 227 checks estructurales; OperationalControllerValidation: 8 PASS; MySqlAdministration (MySQL de prueba): 79 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego mergeó #165; verificación HTTP real, recorrido manual y cierre de dependencias pendientes.",
       "dependencies": [
         "MVP-002",
         "MVP-007-02",
@@ -1838,7 +1838,7 @@
       "startedAt": "2026-12-04T21:53:13-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR #166; commit 4b52f29. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-08 (#165).\n(2) API: 0 errores; Web: 0 errores; RouteCatalog: 376/376; OperationalAdministration: 227 checks estructurales; MySqlAdministration (MySQL de prueba): 84 PASS. HTTP autenticado real y recorrido manual pendientes. Borrados de catálogo y CatalogoAdministracionController sin auditar: tarea hija MVP-007-10.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "evidence": "(1) PR #166 mergeado en main (da3eeae), commit 4b52f29. Inicio autorizado por Enzo con dependencias MVP-007-02 y MVP-007-08 (hoy mergeadas, pendientes de cierre).\n(2) API: 0 errores; Web: 0 errores; RouteCatalog: 376/376; OperationalAdministration: 227 checks estructurales; MySqlAdministration (MySQL de prueba): 84 PASS. HTTP autenticado real y recorrido manual pendientes. Borrados de catálogo y CatalogoAdministracionController sin auditar: MVP-007-10.\n(3) Revisor Diego mergeó #166; verificación HTTP real, recorrido manual y cierre de dependencias pendientes.",
       "dependencies": [
         "MVP-007-02",
         "MVP-007-08"
