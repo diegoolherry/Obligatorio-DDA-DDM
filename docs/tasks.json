@@ -1508,6 +1508,89 @@
         "Se conservan los estados de carga, vacío, error y reintento, los permisos de ubicación y las reglas existentes del marcador y la posición desactualizada; el recorrido se verifica manualmente en Expo Go y en el APK de prueba."
       ],
       "evidence": "Creada a pedido de Diego a partir de la prueba del APK de FIN-025 (PR #187). FIN-016 tiene su PR #182 mergeado y su cierre pendiente."
+    },
+    {
+      "id": "FIN-027",
+      "name": "Desplegar la Web Blazor",
+      "description": "Pedido de Diego (2026-12-08), después de la evaluación provisional del profesor (89/100), que pidió verificar la integración de todos los módulos. FIN-024 desplegó solo la API y la base MySQL en Railway; falta publicar la Web Blazor en el mismo proyecto, apuntando a la API desplegada.",
+      "priority": "alta",
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-08T23:23:24-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "area": [
+        "Web",
+        "Docs"
+      ],
+      "dependencies": [
+        "FIN-024"
+      ],
+      "acceptanceCriteria": [
+        "La Web Blazor queda publicada en Railway con una URL pública y se despliega desde main.",
+        "La URL de la API se configura por variable de entorno, sin URLs ni secretos versionados.",
+        "Los componentes interactivos (InteractiveServer/SignalR) funcionan en el entorno desplegado: ingreso, compra TEST y Ubicación del servicio.",
+        "docs/how-to/deploy-railway.md describe el despliegue de la Web y el recorrido manual del camino feliz queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "FIN-028",
+      "name": "Datos de prueba para todo 2027",
+      "description": "Pedido de Diego (2026-12-08): datos de demostración para el año 2027, útiles para probar los abonos con vigencia en el año siguiente. Decisiones de Diego del 2026-12-08: cubrir de enero a diciembre de 2027 y aplicarlos también en la base desplegada en Railway (datos ficticios).",
+      "priority": "alta",
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-08T23:23:24-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "dependencies": [
+        "MVP-006"
+      ],
+      "acceptanceCriteria": [
+        "El seed reproducible genera servicios para todo 2027 (enero a diciembre) y datos de abonos con vigencia en 2027, sin pasos manuales en Workbench.",
+        "Aplicar el seed dos veces no duplica datos y no modifica los datos existentes de 2026.",
+        "Si cambia el esquema o los datos de una migración, se versiona su script generado en scripts/database/.",
+        "El seed se aplica en la base desplegada en Railway después de respaldarla, y un abono con vigencia en 2027 se asigna, se consulta y se consume.",
+        "El recorrido manual del camino feliz queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "FIN-029",
+      "name": "Mapa público de los viajes en curso en el inicio de Blazor",
+      "description": "Pedido de Diego (2026-12-08): un mapa en la pantalla de inicio de la Web Blazor con la ubicación actual de todos los viajes. Decisiones de Diego del 2026-12-08: el mapa es público (sin ingreso) y muestra solo los servicios en curso con una posición reciente del cobrador. Reutiliza el mapa de FIN-020 (LeafletForBlazor).",
+      "priority": "alta",
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-08T23:23:24-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "area": [
+        "API",
+        "Web"
+      ],
+      "dependencies": [
+        "FIN-020"
+      ],
+      "acceptanceCriteria": [
+        "La pantalla de inicio muestra, sin ingresar, un mapa con un marcador por cada servicio en curso con posición reciente, identificado por su servicio y su ruta.",
+        "Los servicios sin posición o con posición desactualizada no muestran marcador.",
+        "El endpoint público no expone la identidad del cobrador ni datos de pasajeros o compras; una prueba automatizada lo verifica.",
+        "El mapa se actualiza periódicamente y los marcadores se mueven con las nuevas posiciones.",
+        "La Web compila y el recorrido manual del camino feliz queda descrito en el PR."
+      ]
     }
   ]
 }
