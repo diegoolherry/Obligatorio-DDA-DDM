@@ -23,6 +23,7 @@ builder.Services.AddScoped<AdministracionCatalogoCliente>();
 builder.Services.AddScoped<CompraCliente>();
 builder.Services.AddScoped<MisComprasCliente>();
 builder.Services.AddScoped<UbicacionPasajeroCliente>();
+builder.Services.AddScoped<MapaPublicoCliente>();
 builder.Services.AddScoped<AbonosCliente>();
 builder.Services.AddScoped<AsistenteCliente>();
 builder.Services.AddScoped<UsuariosAdministracionCliente>();

@@ -1569,14 +1569,14 @@
       "name": "Mapa público de los viajes en curso en el inicio de Blazor",
       "description": "Pedido de Diego (2026-12-08): un mapa en la pantalla de inicio de la Web Blazor con la ubicación actual de todos los viajes. Decisiones de Diego del 2026-12-08: el mapa es público (sin ingreso) y muestra solo los servicios en curso con una posición reciente del cobrador. Reutiliza el mapa de FIN-020 (LeafletForBlazor).",
       "priority": "alta",
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-08T23:23:24-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-08T23:32:10-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "",
+      "evidence": "Rama feature/fin-029-mapa-inicio (087624b..49f3f2b), PR #195; seguimiento odd/tasks/fin-029-mapa-inicio.md. Mapa del inicio con OpenLayers.Blazor 2.6.0 por decisión de Diego (2026-12-09, project-report §4).\nGeolocation 52/52, WebMap 14/14, WebAuthentication 217/217, builds Web/API sin errores; E2E en ego-browser sobre base local reiniciada: S1-S5 PASS, incluida la navegación interna sin mezcla con el mapa de FIN-020.\nRevisor: Enzo; revisión cruzada pendiente.",
       "area": [
         "API",
         "Web"
@@ -1588,7 +1588,7 @@
         "La pantalla de inicio muestra, sin ingresar, un mapa con un marcador por cada servicio en curso con posición reciente, identificado por su servicio y su ruta.",
         "Los servicios sin posición o con posición desactualizada no muestran marcador.",
         "El endpoint público no expone la identidad del cobrador ni datos de pasajeros o compras; una prueba automatizada lo verifica.",
-        "El mapa se actualiza periódicamente y los marcadores se mueven con las nuevas posiciones.",
+        "El mapa muestra las posiciones vigentes al cargar la página y se actualiza al recargarla, sin refresco periódico (decisión de Diego, 2026-12-09: LeafletForBlazor acumula los marcadores al redibujar).",
         "La Web compila y el recorrido manual del camino feliz queda descrito en el PR."
       ]
     },
