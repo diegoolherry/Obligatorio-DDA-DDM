@@ -33,15 +33,14 @@ ViajeEnCursoDto Viaje(string servicio, string ruta, decimal lat, decimal lng) =>
     ServicioId = servicio, Ruta = ruta, Salida = new DateTime(2026, 12, 8, 8, 30, 0), Llegada = new DateTime(2026, 12, 8, 10, 0, 0),
     Latitud = lat, Longitud = lng
 };
-var etiqueta = ViajesMapa.Etiqueta(Viaje("S-12", "Colonia - Montevideo", -34.4m, -57.8m));
-Check(etiqueta.Contains("Colonia - Montevideo") && etiqueta.Contains("S-12") && etiqueta.Contains("08:30"), "la etiqueta identifica ruta, servicio y salida");
-var peligrosa = ViajesMapa.Etiqueta(Viaje("S<1>", "<script>alert(1)</script> & Cía", -34.4m, -57.8m));
-Check(!peligrosa.Contains('<') && !peligrosa.Contains('>') && peligrosa.Contains("&lt;script&gt;") && peligrosa.Contains("&amp;"), "la etiqueta codifica <script> y &");
-var marcadores = ViajesMapa.Marcadores([Viaje("A", "R", -34.4m, -57.8m), Viaje("B", "R", 95m, -57m), Viaje("C", "R", -34m, -181m)]);
-Check(marcadores.Count == 1 && marcadores[0].ServicioId == "A", "las coordenadas fuera de rango se omiten");
-var igual = ViajesMapa.Marcadores([Viaje("A", "R", -34.4m, -57.8m)]);
+var lista = new List<ViajeEnCursoDto> { Viaje("A", "R", -34.4m, -57.8m), Viaje("B", "<script>&", 95m, -57m), Viaje("C", "R", -34.5m, -57.9m) };
+var marcadores = ViajesMapa.Marcadores(lista);
+Check(marcadores.Select(m => (m.Numero, m.Etiqueta)).SequenceEqual([(1, "1"), (3, "3")]), "la etiqueta es el número del viaje en la lista (el omitido deja hueco)");
+Check(marcadores.All(m => !m.Etiqueta.Contains('<') && !m.Etiqueta.Contains('&')) && ViajesMapa.Etiqueta(7) == "7", "la etiqueta es corta y sin HTML");
+Check(marcadores.Count == 2 && marcadores.All(m => m.ServicioId != "B"), "las coordenadas fuera de rango se omiten");
+var igual = ViajesMapa.Marcadores(lista);
 Check(!ViajesMapa.Cambio(marcadores, igual), "un conjunto sin cambios no se redibuja");
-var movido = ViajesMapa.Marcadores([Viaje("A", "R", -34.41m, -57.8m)]);
+var movido = ViajesMapa.Marcadores([Viaje("A", "R", -34.41m, -57.8m), lista[1], lista[2]]);
 Check(ViajesMapa.Cambio(marcadores, movido), "una posición movida redibuja");
 Check(ViajesMapa.Cambio(marcadores, []), "un conjunto vacío tras uno con viajes redibuja");
 

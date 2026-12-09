@@ -43,7 +43,7 @@
     {
         <Alerta>Cargando viajes en curso…</Alerta>
     }
-    else if (_viajes is null)
+    else if (_viajes is null || (_errorViajes != null && _viajes.Count == 0))
     {
         <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos cargar los viajes en curso">
             @_errorViajes
@@ -63,11 +63,12 @@
         else
         {
             <MapaViajes Marcadores="@_marcadores" />
-            <ul class="list-plain list-rows">
-                @foreach (var viaje in _viajes)
+            <ul class="list-plain list-rows" aria-label="Viajes en curso, numerados como en el mapa">
+                @for (var i = 0; i < _viajes.Count; i++)
                 {
+                    var viaje = _viajes[i];
                     <li class="linea">
-                        <strong>@viaje.Ruta</strong>
+                        <strong><span class="viaje-numero">@(i + 1)</span> @viaje.Ruta</strong>
                         <span class="text-secondary">
                             Servicio @viaje.ServicioId · @viaje.Salida.ToString("HH:mm")–@viaje.Llegada.ToString("HH:mm") · posición de hace @((int)Math.Round(viaje.AntiguedadSegundos)) s
                         </span>
@@ -125,6 +126,7 @@
     private string? _errorViajes;
     private readonly CancellationTokenSource _cancelar = new();
     private Task? _refresco;
+    private readonly SemaphoreSlim _cargandoUna = new(1, 1);
 
     protected override async Task OnInitializedAsync() => await CargarAsync();
 
@@ -132,7 +134,8 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
-        await CargarViajesAsync();
+        try { await CargarViajesAsync(); }
+        catch (OperationCanceledException) { return; } // la página se cerró durante la primera carga
         _refresco = RefrescarPeriodicamenteAsync();
     }
 
@@ -144,14 +147,22 @@
             while (await timer.WaitForNextTickAsync(_cancelar.Token))
                 await CargarViajesAsync();
         }
-        catch (OperationCanceledException) { }
+        catch (OperationCanceledException) { } // se cerró la página
     }
 
     // Un refresco fallido conserva los últimos marcadores y avisa sin bloquear; sin datos previos muestra el error.
     private async Task CargarViajesAsync()
     {
+        // Una carga a la vez: «Reintentar» y el timer no se pisan; si ya hay una en curso, esta se descarta.
+        if (!await _cargandoUna.WaitAsync(0)) return;
+        try { await CargarViajesSinSolaparAsync(); }
+        finally { _cargandoUna.Release(); }
+    }
+
+    private async Task CargarViajesSinSolaparAsync()
+    {
         var primera = _viajes is null;
-        if (primera) { _cargandoViajes = true; _errorViajes = null; await InvokeAsync(StateHasChanged); }
+        if (primera || _errorViajes != null) { _cargandoViajes = primera; if (primera) _errorViajes = null; await InvokeAsync(StateHasChanged); }
         var (item, error) = await MapaCliente.ViajesEnCursoAsync(_cancelar.Token);
         if (_cancelar.IsCancellationRequested) return;
         if (item is not null)
@@ -169,7 +180,6 @@
     {
         await _cancelar.CancelAsync();
         if (_refresco is not null) await _refresco;
-        _cancelar.Dispose();
     }
 
     private async Task CargarAsync()

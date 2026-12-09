@@ -389,3 +389,7 @@ h1:focus { outline: none; }
 /* FIN-029: mapa de viajes en curso del inicio. */
 .mapa-viajes { margin-top: var(--spacing-4); }
 .viajes-en-curso { margin-top: var(--spacing-8); }
+.viaje-numero {
+    display: inline-block; min-width: 1.5rem; padding: 0 var(--spacing-1); margin-right: var(--spacing-1);
+    border-radius: 999px; background: #C41E24; color: #fff; text-align: center; font-weight: 700;
+}

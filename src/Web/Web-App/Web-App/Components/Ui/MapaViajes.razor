@@ -37,15 +37,6 @@
     {
         _mapa = args.sender as Map;
         if (_mapa is null) return;
-        var puntos = _mapa.Geometric.Points;
-        // Estilo y etiqueta se declaran una vez y valen para los puntos que se agreguen después.
-        // `${value}` lo reemplaza LeafletForBlazor por StreamPoint.value (la etiqueta ya codificada).
-        await puntos.Appearance(s => s.type == "viaje").SetStyle(new PointStyle
-        {
-            title = "Viajes en curso", radius = 10, fillColor = "#C41E24", fillOpacity = 1,
-            color = "#FFFFFF", weight = 3, opacity = 1
-        });
-        await puntos.Appearance(s => s.type == "viaje").SetLabel(new Label { title = "Viaje", text = "${value}" });
         await SincronizarAsync();
     }
 
@@ -70,6 +61,15 @@
                 value = m.Etiqueta,
                 coordinates = new Coordinates { xy = [m.Latitud, m.Longitud] }
             }).ToList());
+            // Remove() no borra los círculos ya dibujados y Add() no les da estilo: SetStyle redibuja solo los puntos
+            // actuales (como MapaPosicion) y no dibuja etiquetas, por eso SetLabel va después, en cada redibujado.
+            // `${value}` lo reemplaza LeafletForBlazor por StreamPoint.value (el número, ya codificado).
+            await puntos.Appearance(s => s.type == "viaje").SetStyle(new PointStyle
+            {
+                title = "Viajes en curso", radius = 10, fillColor = "#C41E24", fillOpacity = 1,
+                color = "#FFFFFF", weight = 3, opacity = 1
+            });
+            await puntos.Appearance(s => s.type == "viaje").SetLabel(new Label { title = "Viaje", text = "${value}" });
             _hayMarcadores = true;
         }
         finally { _sincronizando.Release(); }
