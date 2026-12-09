@@ -1646,6 +1646,35 @@
         "La página muestra carga, vacío, error y reintento; la documentación identifica al actor como comprador, no como administrador que ejecutó la operación.",
         "Las pruebas enfocadas verifican autorización de rol, contrato seguro y mapeo de los pagos existentes."
       ]
+    },
+    {
+      "id": "MVP-007-05",
+      "parentId": "MVP-007",
+      "name": "Consulta administrativa de validaciones registradas",
+      "description": "Consultar solo validaciones existentes persistidas con idValidacion; esta cobertura no representa todos los escaneos ni un historial completo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T16:36:14-03:00",
+      "startedAt": "2026-12-04T16:36:14-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #160; commit d4c1ab3 (rebase sobre #159 y correcciones de la revisión).\n(2) AdministrativeValidations 7/7; builds API y Web: 0 advertencias, 0 errores. HTTP autenticado real, MySQL y recorrido manual pendientes. Unificar Tipo/Resultado a códigos en la API queda pendiente (cambia el contrato).\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-005",
+        "MVP-006"
+      ],
+      "acceptanceCriteria": [
+        "Un administrador consulta resultados registrados con el cobrador público y la fecha UTC, usando solo campos seguros derivados de la respuesta guardada.",
+        "La API y la página explicitan que solo hay cobertura para intentos con idValidacion; llamadas sin esa clave no se reconstruyen ni se presentan como auditoría completa.",
+        "Las pruebas verifican autorización, resultados de ticket y abono, rechazos, balance disponible y respuestas JSON malformadas o desconocidas sin inferir éxito."
+      ]
     }
   ]
 }
