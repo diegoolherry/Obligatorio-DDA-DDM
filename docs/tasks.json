@@ -214,8 +214,8 @@
         "Mobile"
       ],
       "status": "in_progress",
-      "assignee": "Enzo",
-      "reviewer": "Diego",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
       "createdAt": "2026-09-21T17:45:04-03:00",
       "startedAt": "2026-12-06T14:42:28-03:00",
       "completedAt": null,
@@ -376,8 +376,8 @@
         "API"
       ],
       "status": "pending",
-      "assignee": "Enzo",
-      "reviewer": "Diego",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
       "createdAt": "2026-10-01T18:42:19.328164-03:00",
       "startedAt": null,
       "completedAt": null,
@@ -952,8 +952,8 @@
         "Mobile"
       ],
       "status": "in_progress",
-      "assignee": "Enzo",
-      "reviewer": "Diego",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
       "createdAt": "2026-11-12T17:36:21-03:00",
       "startedAt": "2026-12-06T18:05:42-03:00",
       "completedAt": null,
@@ -1761,8 +1761,7 @@
         "La consulta no expone IDs internos, credenciales, tokens, QR o JSON crudo, y no filtra eventos históricos por rol o estado actual del actor.",
         "La interfaz y la documentación aclaran que la lista cubre solo eventos ya registrados y no reconstruye acciones anteriores a la auditoría."
       ]
-    }
-,
+    },
     {
       "id": "MVP-007-07",
       "parentId": "MVP-007",
@@ -1860,8 +1859,8 @@
         "Docs"
       ],
       "status": "pending",
-      "assignee": "Enzo",
-      "reviewer": "Diego",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
       "createdAt": "2026-12-09T14:50:01-03:00",
       "startedAt": null,
       "completedAt": null,
