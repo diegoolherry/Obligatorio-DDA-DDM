@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using API_Berruti.DTOs.Operational;
+using API_Berruti.Repositories.Administration;
 using API_Berruti.Services.Operational;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +24,7 @@ public class ParadasController(IParadasService service, TimeProvider reloj) : Co
             return CreatedAtAction(nameof(Listar), creada);
         }
         catch (ArgumentException e) { return BadRequest(e.Message); }
+        catch (ActorAdministrativoInexistenteException) { return Unauthorized(); }
     }
 
     [HttpPut("{id}")]
@@ -33,7 +35,8 @@ public class ParadasController(IParadasService service, TimeProvider reloj) : Co
         try { return Ok(await service.ActualizarAsync(id, dto, actor, reloj.GetUtcNow().UtcDateTime)); }
         catch (ArgumentException) { return BadRequest("Los datos de la parada no son v\u00e1lidos."); }
         catch (KeyNotFoundException) { return NotFound(); }
-        catch (Microsoft.EntityFrameworkCore.DbUpdateException) { return Conflict("No se pudo guardar porque otra operaci\u00f3n est\u00e1 usando el mismo dato. Volv\u00e9 a intentarlo."); }
+        catch (ActorAdministrativoInexistenteException) { return Unauthorized(); }
+        catch (CatalogoEscrituraConcurrenteException e) { return Conflict(e.Message + " Volvé a intentarlo."); }
     }
 
     [HttpDelete("{id}")]
