@@ -15,7 +15,7 @@ Anonymous API endpoint with the latest recent position of each in-progress servi
 
 - T1 (S1-S3) inline: API `GET api/mapa/viajes` (anonymous), service + repository bulk query, tests in `tests/Geolocation` (52/52). Commit: 087624b.
 - T2 (S1, S2, S4, S5) worker (context backstop): Web client, multi-marker map component, home page with periodic refresh, docs. Commit: pending.
-- T4 (S1, S2, S4) worker: home map with OpenLayers.Blazor (L11-L12). Commit: pending.
+- T4 (S1, S2, S4) worker: home map with OpenLayers.Blazor (L11-L12). Commit: d96da3b.
 - T3 (S1-S5) verify: independent verification (Risk item 2: new anonymous endpoint). Commit: n/a.
 
 ## Log
@@ -32,3 +32,4 @@ Anonymous API endpoint with the latest recent position of each in-progress servi
 - L10 (user, 2026-12-09): «Pausar FIN-029 y decidirlo con Enzo». FIN-029 set to `blocked`; branch kept at 51e53d5 plus this log, no PR.
 - L11 (research + spike, 2026-12-09): alternatives searched; OpenLayers.Blazor 2.6.0 (MIT, net8/9/10, per-map JS state keyed by map id, disposed with the component) passed a throwaway ego-browser spike next to LeafletForBlazor: 3 numbered markers, move without duplicates, A↔B in-app navigation without mixing, clean console. Coordinates are (lng, lat). ol.js 10.6.1 (BSD-2-Clause) is not in the package.
 - L12 (user, 2026-12-09): «Sí, solo para el inicio»; ol.js from «Copia en wwwroot/lib/ol»; refresh: «Mantener sin refresco» (current S4). FIN-029 back to in_progress.
+- L13 (user, 2026-12-09): asked why not LeafletForBlazor plus an «Actualizar» button; after the explanation: «okey entoces segui con OpneLayers y docuementa esta decicion tecnica en el project report». Decision recorded in docs/project-report.md §4 Decisiones.
