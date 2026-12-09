@@ -1,9 +1,13 @@
 using API_Berruti.Data;
+using API_Berruti.Models.Administration;
 using API_Berruti.DTOs.Authentication;
+using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Authentication;
 using API_Berruti.Repositories.Administration;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Repositories.Operational;
 using API_Berruti.Security.Authentication;
+using API_Berruti.Services.Operational;
 using API_Berruti.Services.Identifiers;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +28,8 @@ if (args.Length == 0 || args.SequenceEqual(["--plan"]))
     Console.WriteLine("       (c) removing the last Administrador is rejected (UltimoAdministradorException) and leaves usuario_rol and audit unchanged; (c2) demoting an Administrador is allowed while another exists;");
     Console.WriteLine("       (d) a missing actor is rejected (ActorAdministrativoInexistenteException) and leaves data unchanged; (e) an unknown role is rejected (RolNoDisponibleException) and leaves data unchanged;");
     Console.WriteLine("       (f) two concurrent role changes on the same user leave exactly one membership, audit rows matching the successful changes, and no unexpected exception type (repeated);");
-    Console.WriteLine("       (g) two concurrent demotions of the only two Administrador users leave at least one Administrador; the loser gets UltimoAdministradorException or AsignacionRolConcurrenteException and leaves no audit row (repeated; other admins are temporarily demoted and restored in finally).");
+    Console.WriteLine("       (g) two concurrent demotions of the only two Administrador users leave at least one Administrador; the loser gets UltimoAdministradorException or AsignacionRolConcurrenteException and leaves no audit row (repeated; other admins are temporarily demoted and restored in finally);");
+    Console.WriteLine("       (h) MVP-007-08 (#165): creating and updating a parada and a tramo through the real repositories and services writes the entity and exactly one audit row each (actor/accion/recurso/target checked); with a missing actor ActorAdministrativoInexistenteException is thrown and no entity or audit row is written (row counts before/after).");
     Console.WriteLine(uso);
     return 0;
 }
@@ -123,6 +128,51 @@ static async Task RunAsync()
     await RolDesconocidoAsync(f);
     await CambiosConcurrentesMismoUsuarioAsync(f);
     await DegradacionesConcurrentesUltimosAdministradoresAsync(f);
+    await AuditoriaCatalogoAsync(f);
+}
+
+// (h) Paradas y tramos reales: la entidad y su auditoría se guardan juntas (un único SaveChanges) y, sin actor, no se escribe nada.
+static async Task AuditoriaCatalogoAsync(Fixture f)
+{
+    var fecha = DateTime.UtcNow;
+    var parada = await f.CatalogoAsync(c => new ParadasService(new ParadasRepository(c)).CrearAsync(new ParadaDto { Nombre = "Auditada A " + f.Sufijo, Latitud = -33m, Longitud = -58m }, f.AdminA.Publico, fecha));
+    var otra = await f.CatalogoAsync(c => new ParadasService(new ParadasRepository(c)).CrearAsync(new ParadaDto { Nombre = "Auditada B " + f.Sufijo, Latitud = -34m, Longitud = -57m }, f.AdminA.Publico, fecha));
+    var tercera = await f.CatalogoAsync(c => new ParadasService(new ParadasRepository(c)).CrearAsync(new ParadaDto { Nombre = "Auditada C " + f.Sufijo, Latitud = -35m, Longitud = -56m }, f.AdminA.Publico, fecha));
+    var auditoriaParada = await f.AuditoriasCatalogoAsync("parada", parada.Id!);
+    Verificar(auditoriaParada.Count == 1 && auditoriaParada[0].Accion == "crear" && auditoriaParada[0].ActorUsuarioId == f.AdminA.Id && auditoriaParada[0].FechaUtc.Kind == DateTimeKind.Utc,
+        "(h) creating a parada through the real repository writes the parada and exactly one audit row (actor, accion crear)");
+    Verificar(await f.ExisteAsync(c => c.Paradas.AnyAsync(p => p.Id == parada.Id)), "(h) the created parada is persisted");
+
+    await f.CatalogoAsync(c => new ParadasService(new ParadasRepository(c)).ActualizarAsync(parada.Id!, new ParadaDto { Nombre = "Auditada A2 " + f.Sufijo, Latitud = -33.5m, Longitud = -58.5m }, f.AdminA.Publico, fecha));
+    var tras = await f.AuditoriasCatalogoAsync("parada", parada.Id!);
+    Verificar(tras.Count == 2 && tras.Count(a => a.Accion == "actualizar" && a.ActorUsuarioId == f.AdminA.Id) == 1
+        && await f.ExisteAsync(c => c.Paradas.AnyAsync(p => p.Id == parada.Id && p.Nombre == "Auditada A2 " + f.Sufijo)),
+        "(h) updating a parada persists the change and adds exactly one audit row");
+
+    var tramo = await f.CatalogoAsync(c => new TramosService(new TramosRepository(c)).CrearAsync(new TramoDto { OrigenId = parada.Id!, DestinoId = otra.Id! }, f.AdminA.Publico, fecha));
+    var auditoriaTramo = await f.AuditoriasCatalogoAsync("tramo", tramo.Id!);
+    Verificar(auditoriaTramo.Count == 1 && auditoriaTramo[0].Accion == "crear" && auditoriaTramo[0].ActorUsuarioId == f.AdminA.Id
+        && await f.ExisteAsync(c => c.Tramos.AnyAsync(t => t.Id == tramo.Id)),
+        "(h) creating a tramo through the real repository writes the tramo and exactly one audit row");
+    await f.CatalogoAsync(c => new TramosService(new TramosRepository(c)).ActualizarAsync(tramo.Id!, new TramoDto { OrigenId = parada.Id!, DestinoId = tercera.Id! }, f.AdminA.Publico, fecha));
+    Verificar((await f.AuditoriasCatalogoAsync("tramo", tramo.Id!)).Count == 2
+        && await f.ExisteAsync(c => c.Tramos.AnyAsync(t => t.Id == tramo.Id && t.DestinoId == tercera.Id)),
+        "(h) updating a tramo persists the change and adds exactly one audit row");
+
+    // Actor inexistente: no se escribe ni la entidad ni la auditoría (conteos antes y después).
+    var inexistente = "actor-inexistente-" + Guid.NewGuid().ToString("N");
+    var auditoriasAntes = await f.AuditoriasTotalesAsync();
+    var paradasAntes = await f.ContarAsync(c => c.Paradas.CountAsync());
+    var tramosAntes = await f.ContarAsync(c => c.Tramos.CountAsync());
+    var e1 = await Capturar(() => f.CatalogoAsync(c => new ParadasService(new ParadasRepository(c)).CrearAsync(new ParadaDto { Nombre = "Sin actor " + f.Sufijo, Latitud = -33m, Longitud = -58m }, inexistente, fecha)));
+    var e2 = await Capturar(() => f.CatalogoAsync(c => new ParadasService(new ParadasRepository(c)).ActualizarAsync(parada.Id!, new ParadaDto { Nombre = "Sin actor B " + f.Sufijo, Latitud = -33m, Longitud = -58m }, inexistente, fecha)));
+    var e3 = await Capturar(() => f.CatalogoAsync(c => new TramosService(new TramosRepository(c)).CrearAsync(new TramoDto { OrigenId = otra.Id!, DestinoId = tercera.Id! }, inexistente, fecha)));
+    var e4 = await Capturar(() => f.CatalogoAsync(c => new TramosService(new TramosRepository(c)).ActualizarAsync(tramo.Id!, new TramoDto { OrigenId = parada.Id!, DestinoId = otra.Id! }, inexistente, fecha)));
+    Verificar(new[] { e1, e2, e3, e4 }.All(e => e is ActorAdministrativoInexistenteException), "(h) a missing actor on parada/tramo create and update throws ActorAdministrativoInexistenteException (mapped to 401)");
+    Verificar(await f.AuditoriasTotalesAsync() == auditoriasAntes && await f.ContarAsync(c => c.Paradas.CountAsync()) == paradasAntes && await f.ContarAsync(c => c.Tramos.CountAsync()) == tramosAntes
+        && await f.ExisteAsync(c => c.Paradas.AnyAsync(p => p.Id == parada.Id && p.Nombre == "Auditada A2 " + f.Sufijo))
+        && await f.ExisteAsync(c => c.Tramos.AnyAsync(t => t.Id == tramo.Id && t.DestinoId == tercera.Id)),
+        "(h) the missing-actor rejections wrote no audit row, created no parada/tramo and left the existing rows unchanged");
 }
 
 
@@ -368,6 +418,23 @@ sealed class Fixture
     }
 
     public BerrutiDbContext CrearContexto() => Crear();
+
+    // Cada operación del catálogo usa su propio DbContext/repositorio reales, como una petición HTTP.
+    public async Task<T> CatalogoAsync<T>(Func<BerrutiDbContext, Task<T>> operacion)
+    {
+        await using var contexto = Crear();
+        return await operacion(contexto);
+    }
+
+    public async Task<bool> ExisteAsync(Func<BerrutiDbContext, Task<bool>> consulta) => await CatalogoAsync(consulta);
+
+    public async Task<int> ContarAsync(Func<BerrutiDbContext, Task<int>> consulta) => await CatalogoAsync(consulta);
+
+    public async Task<List<AuditoriaAdministrativa>> AuditoriasCatalogoAsync(string recurso, string objetivo)
+    {
+        await using var contexto = Crear();
+        return await contexto.AuditoriasAdministrativas.AsNoTracking().Where(a => a.Recurso == recurso && a.IdentificadorPublicoObjetivo == objetivo).ToListAsync();
+    }
 
     public async Task<int> AuditoriasTotalesAsync()
     {

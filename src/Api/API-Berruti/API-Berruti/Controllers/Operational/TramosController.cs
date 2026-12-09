@@ -1,4 +1,5 @@
 using API_Berruti.DTOs.Operational;
+using API_Berruti.Repositories.Administration;
 using API_Berruti.Services.Operational;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -23,6 +24,7 @@ public class TramosController(ITramosService service, TimeProvider reloj) : Cont
             return CreatedAtAction(nameof(Listar), creado);
         }
         catch (ArgumentException e) { return BadRequest(e.Message); }
+        catch (ActorAdministrativoInexistenteException) { return Unauthorized(); }
     }
 
     [HttpPut("{id}")]
@@ -33,7 +35,8 @@ public class TramosController(ITramosService service, TimeProvider reloj) : Cont
         try { return Ok(await service.ActualizarAsync(id, dto, actor, reloj.GetUtcNow().UtcDateTime)); }
         catch (KeyNotFoundException) { return NotFound(); }
         catch (ArgumentException e) { return BadRequest(e.Message); }
-        catch (Microsoft.EntityFrameworkCore.DbUpdateException) { return Conflict("No se pudo guardar porque otra operación está usando el mismo dato. Volvé a intentarlo."); }
+        catch (ActorAdministrativoInexistenteException) { return Unauthorized(); }
+        catch (CatalogoEscrituraConcurrenteException e) { return Conflict(e.Message + " Volvé a intentarlo."); }
     }
 
     [HttpDelete("{id}")]

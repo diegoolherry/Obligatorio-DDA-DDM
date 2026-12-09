@@ -70,13 +70,13 @@ internal static class OperationalExecutableChecks
         const string actor = "admin-publico";
         var paradas = new RecordingParadasRepository();
         var paradasService = new ParadasService(paradas);
-        var paradaCreada = await paradasService.CrearAsync(new ParadaDto { Nombre = "Ombúes" }, actor, fechaUtc);
+        var paradaCreada = await paradasService.CrearAsync(new ParadaDto { Nombre = "Ombúes", Latitud = -33m, Longitud = -58m }, actor, fechaUtc);
         check(paradas.Auditorias.Count == 1 && paradas.Auditorias[0] ==
             new CatalogAudit(actor, fechaUtc, "crear", paradaCreada.Id ?? string.Empty, "Parada creada") && paradas.SaveCount == 1,
             "stop create records authenticated actor, UTC time, public target, and action in one save");
 
         paradas.Stops.Add(new Parada { Id = "parada-existente", Nombre = "Antes" });
-        await paradasService.ActualizarAsync("parada-existente", new ParadaDto { Nombre = "Después" }, actor, fechaUtc);
+        await paradasService.ActualizarAsync("parada-existente", new ParadaDto { Nombre = "Después", Latitud = -33m, Longitud = -58m }, actor, fechaUtc);
         check(paradas.Auditorias.Count == 2 && paradas.Auditorias[1] ==
             new CatalogAudit(actor, fechaUtc, "actualizar", "parada-existente", "Parada actualizada") && paradas.SaveCount == 2,
             "stop update records action and target with the catalog write");
