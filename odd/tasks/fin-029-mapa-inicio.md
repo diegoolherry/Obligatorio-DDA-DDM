@@ -15,6 +15,7 @@ Anonymous API endpoint with the latest recent position of each in-progress servi
 
 - T1 (S1-S3) inline: API `GET api/mapa/viajes` (anonymous), service + repository bulk query, tests in `tests/Geolocation` (52/52). Commit: 087624b.
 - T2 (S1, S2, S4, S5) worker (context backstop): Web client, multi-marker map component, home page with periodic refresh, docs. Commit: pending.
+- T4 (S1, S2, S4) worker: home map with OpenLayers.Blazor (L11-L12). Commit: pending.
 - T3 (S1-S5) verify: independent verification (Risk item 2: new anonymous endpoint). Commit: n/a.
 
 ## Log
@@ -29,3 +30,5 @@ Anonymous API endpoint with the latest recent position of each in-progress servi
 - L8 (verify, 2026-12-09, E2E r3 on 51e53d5): S2-S4 PASS; S1 FAIL: in-app navigation back to `/` (NavMenu «Inicio», no reload) keeps the circles but loses all labels; visiting `/pasajero/ubicacion` and back mixes layers both ways (home shows «Ómnibus» + 4 circles for 3 trips; passenger map lists «Viajes en curso»), a cross-regression with FIN-020. Same root class: LeafletForBlazor module-level JS state.
 - L9 (user, 2026-12-09): offered (A) own Leaflet JS via IJSRuntime for the home map only or (B) forced full reload on map pages. User: «no entiedo como podemos seguir», then «continua» (parent started A), then «nono frena» and «no quiero ni la opcion a ni la opcion b». Option A was cancelled before any edit.
 - L10 (user, 2026-12-09): «Pausar FIN-029 y decidirlo con Enzo». FIN-029 set to `blocked`; branch kept at 51e53d5 plus this log, no PR.
+- L11 (research + spike, 2026-12-09): alternatives searched; OpenLayers.Blazor 2.6.0 (MIT, net8/9/10, per-map JS state keyed by map id, disposed with the component) passed a throwaway ego-browser spike next to LeafletForBlazor: 3 numbered markers, move without duplicates, A↔B in-app navigation without mixing, clean console. Coordinates are (lng, lat). ol.js 10.6.1 (BSD-2-Clause) is not in the package.
+- L12 (user, 2026-12-09): «Sí, solo para el inicio»; ol.js from «Copia en wwwroot/lib/ol»; refresh: «Mantener sin refresco» (current S4). FIN-029 back to in_progress.

@@ -1569,14 +1569,14 @@
       "name": "Mapa público de los viajes en curso en el inicio de Blazor",
       "description": "Pedido de Diego (2026-12-08): un mapa en la pantalla de inicio de la Web Blazor con la ubicación actual de todos los viajes. Decisiones de Diego del 2026-12-08: el mapa es público (sin ingreso) y muestra solo los servicios en curso con una posición reciente del cobrador. Reutiliza el mapa de FIN-020 (LeafletForBlazor).",
       "priority": "alta",
-      "status": "blocked",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-08T23:23:24-03:00",
       "startedAt": "2026-12-08T23:32:10-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "Rama feature/fin-029-mapa-inicio (087624b..51e53d5), sin PR; seguimiento odd/tasks/fin-029-mapa-inicio.md.\nGeolocation 52/52, WebMap 16/16, WebAuthentication 217/217; E2E en ego-browser: API pública y carga del mapa OK, pero LeafletForBlazor 4.2 comparte estado JS entre mapas: al navegar sin recargar el inicio pierde los números y se mezcla con el mapa de FIN-020.\nBloqueada por decisión de Diego (2026-12-09) hasta acordar con Enzo cómo seguir; descartadas por Diego: Leaflet directo con IJSRuntime y recarga forzada en páginas con mapa.",
+      "evidence": "Rama feature/fin-029-mapa-inicio, sin PR; seguimiento odd/tasks/fin-029-mapa-inicio.md. Desbloqueada el 2026-12-09: Diego eligió OpenLayers.Blazor 2.6.0 solo para el mapa del inicio (prueba en ego-browser sin mezcla con LeafletForBlazor).",
       "area": [
         "API",
         "Web"
