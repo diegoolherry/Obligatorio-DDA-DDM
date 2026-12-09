@@ -201,7 +201,7 @@
         "Los cambios administrativos relevantes registran quién los realizó y cuándo.",
         "Las operaciones administrativas permanecen protegidas por la autorización de la API."
       ],
-      "evidence": null
+      "evidence": "(1) PR #158; commit rebased e4f333358cd24b235b38d32cc8b0568b0cefd1c7.\n(2) Directorio 9/9; API build 0 advertencias/0 errores; Web build 0 advertencias/0 errores. AuthenticationSessions, HTTP autenticado real, MySQL y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente."
     },
     {
       "id": "MVP-008",
@@ -213,11 +213,11 @@
         "Web",
         "Mobile"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Enzo",
       "reviewer": "Diego",
       "createdAt": "2026-09-21T17:45:04-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-06T14:42:28-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -231,7 +231,7 @@
         "Los clientes comunican carga, vacío, error, éxito y reintento en cada flujo remoto aplicable.",
         "Los datos y mensajes de demostración se identifican como ficticios y no se presentan como reglas operativas reales."
       ],
-      "evidence": null
+      "evidence": "(1) PR #174, commit 880b452a3316a490cd10236152bab9a1bbca9d92; dependencia MVP-007 en PRs #158–166, abiertos en la última consulta.\n(2) Verificación previa documentada en PR #174: dotnet build Web (0 warnings/errors) y npm run typecheck Mobile: PASS. Capturas aportadas e inspeccionadas visualmente; no equivalen a E2E.\n(3) Revisión de Diego solicitó cambios; nueva revisión pendiente. MVP-008 permanece in_progress."
     },
     {
       "id": "MVP-009",
@@ -577,13 +577,13 @@
         "Mobile",
         "Docs"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-10-15T01:13:00.501820-03:00",
       "startedAt": "2026-11-18T13:13:25-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-07T09:31:17-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "MVP-001-03",
         "MVP-001-04",
@@ -596,7 +596,7 @@
         "Se documentan y verifican el ciclo de vida y la custodia del JWT: vencimiento a 7 días, cierre de sesión que descarta el token en el cliente y el riesgo aceptado de que el servidor no lo revoca antes de vencer; los contratos y clientes se mantienen coherentes.",
         "El informe y la referencia de autenticación distinguen decisiones de resultados comprobados y conservan la prohibición de despliegue y uso de credenciales reales hasta una autorización humana explícita independiente."
       ],
-      "evidence": "PRs encadenados #86–#89 (ramas feature/fin-005-01-api-jwt a 04-docs); commits a7a2837, eb7fe6a, ef80798, d41b8b1, 44bcfc9 y 4ce5946. Decisiones y riesgo aceptado: docs/reference/auth-contracts.md.\nTramo 01 solo: build API 0 errores; AuthenticationSessions 64/64, AuthenticationContracts 50/50, DemoAdministratorPreparation 55/55, MySqlPersistence --unit y MySqlInspection sin fallos, Geolocation 27/27, ApiLocalEnv 32/32. Árbol final: WebAuthentication 177/177, MobileAuthentication 26/26 y matriz HTTPS real 401/403/204. No ejecutado: --mysql ni la app en dispositivo.\nRevisión cruzada de Enzo pendiente, incluido el criterio 4 reformulado con aprobación de Diego (2026-11-19)."
+      "evidence": "PRs encadenados #86–#89 (ramas feature/fin-005-01-api-jwt a 04-docs); commits a7a2837, eb7fe6a, ef80798, d41b8b1, 44bcfc9 y 4ce5946. Decisiones y riesgo aceptado: docs/reference/auth-contracts.md.\nTramo 01 solo: build API 0 errores; AuthenticationSessions 64/64, AuthenticationContracts 50/50, DemoAdministratorPreparation 55/55, MySqlPersistence --unit y MySqlInspection sin fallos, Geolocation 27/27, ApiLocalEnv 32/32. Árbol final: WebAuthentication 177/177, MobileAuthentication 26/26 y matriz HTTPS real 401/403/204. No ejecutado: --mysql ni la app en dispositivo. Después, con FIN-024: ingreso con JWT contra MySQL por HTTPS en Railway verificado en Web; en Mobile, según reporte de Diego.\nRevisión cruzada: Enzo revisó y aprobó los criterios, incluido el 4 reformulado, según informa Diego (2026-12-07); no hay review registrada en GitHub."
     },
     {
       "id": "FIN-006",
@@ -1125,13 +1125,13 @@
         "Web",
         "Mobile"
       ],
-      "status": "pending",
-      "assignee": null,
-      "reviewer": null,
+      "status": "done",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
       "createdAt": "2026-11-19T15:04:45-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
+      "startedAt": "2026-12-07T09:57:51-03:00",
+      "completedAt": "2026-12-08T19:36:48-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "MVP-004",
         "MVP-005"
@@ -1142,7 +1142,7 @@
         "El pasajero ve esos tickets como anulados y no puede mostrarlos como válidos.",
         "Una prueba automatizada cubre la validación de un ticket con pago Devuelto y la de un ticket con pago Aprobado."
       ],
-      "evidence": "Planificado, no iniciado. Surge de la revisión cruzada de MVP-004 (rama mvp-004-main/09-correcciones-revision); asignación y revisión pendientes de acuerdo entre Diego y Enzo."
+      "evidence": "PR #183 (merge 6159752), commits 15ee72b (API), fbc704d (Mobile), 8b1b644 (Web); corrección de la aserción de la suite MySQL en fix/fin-013-mysql-refund-rows.\nTicketValidation 86/86, PassengerPurchases 26/26, AbonoValidation 128/128, WebMisCompras 30/30, Mobile node --test 59/59, typecheck y builds OK; MySqlTicketValidation --run en MySQL real 32/32, exit 0 (2026-12-08, base de prueba nueva). Recorrido manual en Web y Mobile no ejecutado: los criterios quedan cubiertos por las pruebas automáticas.\nRevisor: Enzo; aprobación de #183 confirmada por Diego el 2026-12-08, posterior al merge (no registrada en GitHub)."
     },
     {
       "id": "FIN-014",
@@ -1206,14 +1206,14 @@
       "area": [
         "Mobile"
       ],
-      "status": "pending",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-11-23T16:52:48-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "startedAt": "2026-12-07T09:43:41-03:00",
+      "completedAt": "2026-12-08T19:07:21-03:00",
+      "completedBy": "Diego",
+      "evidence": "PR #182 (merge f6164c9), rama feature/fin-016-mapa-mobile; react-native-maps elegida por Diego (2026-12-07), no demostrada en el curso.\nnpm run typecheck OK, tests/Mobile* sin fallos (Location 23), export:android OK, CI validate OK; recorrido en Expo Go confirmado por Diego el 2026-12-08: mapa centrado con marcador, «Actualizar ubicación» lo mueve, sin posición o desactualizada no hay marcador vigente. En el APK sin clave de Google Maps el mapa se oculta (FIN-025, commit 04620b6).\nRevisor: Enzo; aprobación de #182 confirmada por Diego el 2026-12-08, posterior al merge (no registrada en GitHub).",
       "dependencies": [
         "MVP-009",
         "FIN-014"
@@ -1294,14 +1294,14 @@
         "API",
         "Web"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-03T19:36:53-03:00",
       "startedAt": "2026-12-04T15:07:12-03:00",
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "completedAt": "2026-12-08T18:18:46-03:00",
+      "completedBy": "Diego",
+      "evidence": "PRs encadenados #155 (merge c30d5a2) y #156 (merge bbc58e4), ramas feature/fin-019-01-api y feature/fin-019-02-web.\nPassengerPurchases 25/25 (401 sin sesión, 403 por rol, aislamiento entre pasajeros), TicketValidation 73/73, AbonoValidation 128/128, WebMisCompras 25/25, WebAbonos 36/36, WebPurchase 213/213, CI validate OK; recorrido en ego-browser (compra TEST, QR, ticket validado, error y reintento) descrito en #156.\nRevisor: Enzo; aprobación de #155 y #156 confirmada por Diego el 2026-12-08, posterior al merge (no registrada en GitHub).",
       "dependencies": [
         "MVP-004",
         "MVP-005"
@@ -1348,14 +1348,14 @@
         "API",
         "Web"
       ],
-      "status": "pending",
-      "assignee": null,
-      "reviewer": null,
+      "status": "done",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
       "createdAt": "2026-12-03T19:36:53-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "startedAt": "2026-12-06T15:51:39-03:00",
+      "completedAt": "2026-12-08T18:18:46-03:00",
+      "completedBy": "Diego",
+      "evidence": "PR #175 (merge f9157a3), rama feature/fin-021-paradas-mapa.\nOperationalAdministration 191/191, RouteCatalog 367/367, WebMap 11/11, WebAuthentication 214/214, WebPurchase 219/219, CI validate OK; verificación independiente sin bloqueos y recorrido en ego-browser sobre base reiniciada descrito en el PR.\nRevisor: Enzo; aprobación de #175 confirmada por Diego el 2026-12-08, posterior al merge (no registrada en GitHub).",
       "dependencies": [
         "FIN-008",
         "FIN-020"
@@ -1370,20 +1370,20 @@
     {
       "id": "FIN-022",
       "name": "Asistente de IA para pasajeros sobre horarios y viajes",
-      "description": "Devolución del profesor sobre la Web Blazor (2026-12-03). Apuntes del equipo: «-Mapa-Asistente de IA -Alta paradas (colocarlas mediante mapa) -Mostrar las compras en el blazor». Punto «Asistente de IA». Decisión del equipo (2026-12-03): «la 1 es el objetivo principal, pero el 2 me gusta pero ese lo vemos luego, lo principal es el 1», donde 1 es ayudar al pasajero con horarios y viajes y 2 es ayudar al administrador con estadísticas; la variante para el administrador queda para una tarea futura, después de MVP-007. Se sigue el patrón de la clase DDA_Chatbot_Equipments_OpenRouter.pptx (Blazor → Controller → ChatService → Repository/EF y OpenRouterService). Decisiones del equipo (2026-12-03): proveedor OpenRouter con el modelo openrouter/free; clave en IConfiguration como Mercado Pago («IConfiguration como Mercado Pago (user-secrets/env)»); historial en MySQL como en la presentación («si en la precentacion aparece asi si»); la API arma el mensaje system con paradas y salidas de hoy y mañana del catálogo para que el asistente responda con datos del sistema («la uno me parece mejor»). Detalle y desvíos respecto de la clase: .agents/skills/ctc-dda-blazor/references/chatbot-openrouter.md.",
+      "description": "Devolución del profesor sobre la Web Blazor (2026-12-03). Apuntes del equipo: «-Mapa-Asistente de IA -Alta paradas (colocarlas mediante mapa) -Mostrar las compras en el blazor». Punto «Asistente de IA». Decisión del equipo (2026-12-03): «la 1 es el objetivo principal, pero el 2 me gusta pero ese lo vemos luego, lo principal es el 1», donde 1 es ayudar al pasajero con horarios y viajes y 2 es ayudar al administrador con estadísticas; la variante para el administrador queda para una tarea futura, después de MVP-007. Se sigue el patrón de la clase DDA_Chatbot_Equipments_OpenRouter.pptx (Blazor → Controller → ChatService → Repository/EF y OpenRouterService). Decisiones del equipo (2026-12-03): proveedor OpenRouter con el modelo openrouter/free; clave en IConfiguration como Mercado Pago («IConfiguration como Mercado Pago (user-secrets/env)»); historial en MySQL como en la presentación («si en la precentacion aparece asi si»); la API arma el mensaje system con paradas y salidas de hoy y mañana del catálogo para que el asistente responda con datos del sistema («la uno me parece mejor»). Detalle y desvíos respecto de la clase: .agents/skills/ctc-dda-blazor/references/chatbot-openrouter.md. Al implementarse, OpenRouter__ApiKey también se carga como variable del servicio api en Railway (criterio 3 de FIN-024, decisión de Diego 2026-12-07).",
       "priority": "media",
       "area": [
         "API",
         "Web"
       ],
-      "status": "pending",
-      "assignee": null,
-      "reviewer": null,
+      "status": "done",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
       "createdAt": "2026-12-03T19:36:53-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "startedAt": "2026-12-07T10:03:03-03:00",
+      "completedAt": "2026-12-07T21:01:39-03:00",
+      "completedBy": "Diego",
+      "evidence": "PRs encadenados #184 (merge 216f504) y #185 (merge b779fd7); Railway despliega main b779fd7 con la migración AgregarMensajesAsistente aplicada y OpenRouter__ApiKey cargada; modelo gratuito nvidia/nemotron-3.5-lightning:free.\nPassengerAssistant 65/65, WebAssistant 68/68, WebPurchase 219/219, WebAuthentication 217/217, ApiLocalEnv 50/50, CI validate OK; e2e en ego-browser con el modelo real (7/7) y prueba en Railway confirmada por Diego.\nRevisor: Enzo; aprobación de #184 y #185 confirmada por Diego el 2026-12-07, posterior al merge (no registrada en GitHub).",
       "dependencies": [
         "MVP-003"
       ],
@@ -1436,14 +1436,14 @@
         "Mobile",
         "Docs"
       ],
-      "status": "pending",
-      "assignee": null,
-      "reviewer": null,
+      "status": "done",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
       "createdAt": "2026-12-03T20:19:49-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "startedAt": "2026-12-06T20:05:43-03:00",
+      "completedAt": "2026-12-07T09:31:17-03:00",
+      "completedBy": "Diego",
+      "evidence": "PRs encadenados #176 (merge 040483d) y #177 (merge fea296d). Railway, capa gratuita, despliega desde main (fea296d): https://api-production-197d1f77.up.railway.app.\nAuthenticationSessions 122/122 y 21/21, AuthenticationContracts 90/90, OperationalAdministration 167/167, PurchaseHolds 205/205, WebAuthentication 217/217, MobileAuthentication 37/37. Desplegado: catálogo 200, ingreso inválido 401; compra TEST en Web CO-1 con QR; Mobile según reporte de Diego. OpenRouter__ApiKey no aplica hasta FIN-022 (decisión de Diego, 2026-12-07).\nRevisión cruzada: Enzo aprobó la plataforma y los PRs según informa Diego (2026-12-07); no hay review registrada en GitHub. Se inició con la excepción de dependencia de FIN-005, que ya está en done.",
       "dependencies": [
         "FIN-005"
       ],
@@ -1453,6 +1453,428 @@
         "Jwt__Key, las credenciales TEST de Mercado Pago, la cadena de conexión y OpenRouter__ApiKey se configuran como variables de la plataforma y nunca se versionan.",
         "La Web y Mobile apuntan a la URL desplegada mediante configuración, sin cambiar el código, y el recorrido de ingreso, búsqueda y compra TEST funciona contra el despliegue.",
         "Una guía en docs/how-to explica cómo desplegar, recrear la base y rotar los secretos, y el informe actualiza la decisión de despliegue distinguiendo lo comprobado de lo pendiente."
+      ]
+    },
+    {
+      "id": "FIN-025",
+      "name": "Publicar la app Mobile como APK instalable (EAS Build preview)",
+      "description": "Pedido de Diego (2026-12-07): «quiero q crees una tarea q sea deploy mobile», «diria q es el primero» (APK Android con EAS Build, distribución interna) y «tengo una ppt del profe q nos mostro todo esto. Diria q era un build». Fuente docente: 02_Guía_de_Publicación_Expo.pdf (Estación 3 - Previews internas: eas build --profile preview, APK sin Metro, instalable por enlace) y Flujo_de_publicación_móvil.png. Se genera un APK Android con el perfil preview de EAS que apunta a la API desplegada en Railway (FIN-024), para instalarlo por enlace sin Metro ni tienda. Fuera de alcance: iOS (el IPA Ad Hoc exige la membresía paga de Apple) y la publicación en tiendas (perfil production, AAB y eas submit), que necesitan cuentas pagas y una decisión aparte. Datos ficticios y pagos Mercado Pago solo en TEST.",
+      "priority": "media",
+      "area": [
+        "Mobile",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-07T09:46:19-03:00",
+      "startedAt": "2026-12-08T10:38:22-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-024"
+      ],
+      "acceptanceCriteria": [
+        "src/Mobile/eas.json se versiona con los perfiles development, preview (distribution internal y android.buildType apk) y production, y app.json define un android.package estable y la versión visible.",
+        "EXPO_PUBLIC_API_URL apunta a la URL pública de Railway mediante una variable de entorno de EAS del entorno preview, sin cambiar el código; ningún secreto (JWT, claves de Mercado Pago u OpenRouter, contraseñas) usa el prefijo EXPO_PUBLIC_, y npx expo config --type public lo confirma.",
+        "Antes de compilar pasan npx tsc --noEmit, npx expo-doctor y las pruebas de tests/Mobile*; eas build --platform android --profile preview genera un APK descargable por enlace.",
+        "En un Android físico, con el APK instalado y sin Metro, funcionan el ingreso, la búsqueda Ombúes–Colonia, la compra TEST y los tickets con QR contra Railway, incluida la espera cuando la API o MySQL están dormidos; si FIN-016 está integrado, el mapa se ve en el APK con su configuración nativa fuera del repositorio.",
+        "Una guía en docs/how-to explica cómo compilar, instalar y actualizar el APK y cambiar la URL de la API, y el informe registra el despliegue Mobile distinguiendo lo comprobado de lo pendiente (iOS y tiendas fuera de alcance)."
+      ],
+      "evidence": "PR #187, commits 3570ac0..d3f3c99.\nChecks: tsc 0, expo-doctor 20/20, node --test tests/Mobile*/*.test.mjs 166/166; builds EAS #1 536dc171 (cierre al abrir, corregido en d3f3c99) y #2 7069fc4d (versionCode 1, preview).\nEnzo probó el APK #2 (recorrido S4 salvo el mapa, informado por Diego); revisión cruzada del PR pendiente."
+    },
+    {
+      "id": "FIN-026",
+      "name": "Detalle del servicio en una pantalla aparte (Mobile)",
+      "description": "Propuesta de Enzo al probar el APK de FIN-025 (2026-12-08): «viste que te salen todos los viajes», «para llegar a abajo de todo que es donde se ve el coso», «tenes que pasar por todos», «un filtro». Diego (2026-12-08): «es buena la primera pero al cobrador tambien le pasa lo mismo, tiene que ir bajando y esperando a la flatlist a que llege al final para ver los puntos 2 y 3 y el boton de compartir». Hoy «Ubicación del servicio» (pasajero) y «Compartir ubicación» (cobrador) muestran el servicio elegido al final de la lista de servicios del día, así que hay que desplazarse por toda la lista. Se propone un patrón lista → detalle: al tocar un servicio se abre su pantalla de detalle con lo importante arriba y «Volver» regresa a la lista.",
+      "priority": "media",
+      "area": [
+        "Mobile"
+      ],
+      "status": "done",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-08T18:08:20-03:00",
+      "startedAt": "2026-12-08T18:12:08-03:00",
+      "completedAt": "2026-12-08T19:52:55-03:00",
+      "completedBy": "Diego",
+      "dependencies": [
+        "MVP-009",
+        "FIN-016"
+      ],
+      "acceptanceCriteria": [
+        "En «Ubicación del servicio» (pasajero), tocar un servicio abre una pantalla de detalle con la posición y el mapa (o su aviso cuando no está disponible) visibles sin desplazarse por la lista; «Volver» regresa a la lista conservando la posición.",
+        "En «Compartir ubicación» (cobrador), tocar un servicio abre una pantalla de detalle con los pasos y el botón «Compartir»/«Detener» visibles sin desplazarse por la lista; la publicación en curso no se interrumpe al volver a la lista ni al cambiar de pestaña.",
+        "Se conservan los estados de carga, vacío, error y reintento, los permisos de ubicación y las reglas existentes del marcador y la posición desactualizada; el recorrido se verifica manualmente en Expo Go y en el APK de prueba."
+      ],
+      "evidence": "PR #191 (merge d886efa), rama feature/fin-026-detalle-servicio.\nnpx tsc --noEmit OK, tests/Mobile* 169/169, CI validate OK; gentle-ai-verify S1-S3 OK; recorrido en Expo Go (iPhone) y en el APK EAS 3e5954d4 (Android) confirmado por Diego el 2026-12-08: detalle de pasajero y cobrador, envío sin cortes al volver o cambiar de pestaña, sin clave de mapa no se cierra.\nRevisor: Enzo; aprobación de #191 confirmada por Diego el 2026-12-08 (no registrada en GitHub)."
+    },
+    {
+      "id": "FIN-027",
+      "name": "Desplegar la Web Blazor",
+      "description": "Pedido de Diego (2026-12-08), después de la evaluación provisional del profesor (89/100), que pidió verificar la integración de todos los módulos. FIN-024 desplegó solo la API y la base MySQL en Railway; falta publicar la Web Blazor en el mismo proyecto, apuntando a la API desplegada.",
+      "priority": "alta",
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-08T23:23:24-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "area": [
+        "Web",
+        "Docs"
+      ],
+      "dependencies": [
+        "FIN-024"
+      ],
+      "acceptanceCriteria": [
+        "La Web Blazor queda publicada en Railway con una URL pública y se despliega desde main.",
+        "La URL de la API se configura por variable de entorno, sin URLs ni secretos versionados.",
+        "Los componentes interactivos (InteractiveServer/SignalR) funcionan en el entorno desplegado: ingreso, compra TEST y Ubicación del servicio.",
+        "docs/how-to/deploy-railway.md describe el despliegue de la Web y el recorrido manual del camino feliz queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "FIN-028",
+      "name": "Datos de prueba para todo 2027",
+      "description": "Pedido de Diego (2026-12-08): datos de demostración para el año 2027, útiles para probar los abonos con vigencia en el año siguiente. Decisiones de Diego del 2026-12-08: cubrir de enero a diciembre de 2027 y aplicarlos también en la base desplegada en Railway (datos ficticios).",
+      "priority": "alta",
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-08T23:23:24-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "dependencies": [
+        "MVP-006"
+      ],
+      "acceptanceCriteria": [
+        "El seed reproducible genera servicios para todo 2027 (enero a diciembre) y datos de abonos con vigencia en 2027, sin pasos manuales en Workbench.",
+        "Aplicar el seed dos veces no duplica datos y no modifica los datos existentes de 2026.",
+        "Si cambia el esquema o los datos de una migración, se versiona su script generado en scripts/database/.",
+        "El seed se aplica en la base desplegada en Railway después de respaldarla, y un abono con vigencia en 2027 se asigna, se consulta y se consume.",
+        "El recorrido manual del camino feliz queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "FIN-029",
+      "name": "Mapa público de los viajes en curso en el inicio de Blazor",
+      "description": "Pedido de Diego (2026-12-08): un mapa en la pantalla de inicio de la Web Blazor con la ubicación actual de todos los viajes. Decisiones de Diego del 2026-12-08: el mapa es público (sin ingreso) y muestra solo los servicios en curso con una posición reciente del cobrador. Reutiliza el mapa de FIN-020 (LeafletForBlazor).",
+      "priority": "alta",
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-08T23:23:24-03:00",
+      "startedAt": "2026-12-08T23:32:10-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "Rama feature/fin-029-mapa-inicio (087624b..49f3f2b), PR #195; seguimiento odd/tasks/fin-029-mapa-inicio.md. Mapa del inicio con OpenLayers.Blazor 2.6.0 por decisión de Diego (2026-12-09, project-report §4).\nGeolocation 52/52, WebMap 14/14, WebAuthentication 217/217, builds Web/API sin errores; E2E en ego-browser sobre base local reiniciada: S1-S5 PASS, incluida la navegación interna sin mezcla con el mapa de FIN-020.\nRevisor: Enzo; revisión cruzada pendiente.",
+      "area": [
+        "API",
+        "Web"
+      ],
+      "dependencies": [
+        "FIN-020"
+      ],
+      "acceptanceCriteria": [
+        "La pantalla de inicio muestra, sin ingresar, un mapa con un marcador por cada servicio en curso con posición reciente, identificado por su servicio y su ruta.",
+        "Los servicios sin posición o con posición desactualizada no muestran marcador.",
+        "El endpoint público no expone la identidad del cobrador ni datos de pasajeros o compras; una prueba automatizada lo verifica.",
+        "El mapa muestra las posiciones vigentes al cargar la página y se actualiza al recargarla, sin refresco periódico (decisión de Diego, 2026-12-09: LeafletForBlazor acumula los marcadores al redibujar).",
+        "La Web compila y el recorrido manual del camino feliz queda descrito en el PR."
+      ]
+    },
+    {
+      "id": "MVP-007-01",
+      "parentId": "MVP-007",
+      "name": "Directorio administrativo de usuarios",
+      "description": "Exponer en API y Blazor un listado administrativo de solo lectura con identidad pública, correo y rol actual opcional.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T15:34:49-03:00",
+      "startedAt": "2026-12-04T15:34:49-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #158; commit rebased e4f333358cd24b235b38d32cc8b0568b0cefd1c7.\n(2) Directorio 9/9; API build 0 advertencias/0 errores; Web build 0 advertencias/0 errores. AuthenticationSessions, HTTP autenticado real, MySQL y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-001"
+      ],
+      "acceptanceCriteria": [
+        "Un administrador puede consultar usuarios en API y Blazor sin exponer identificadores internos ni credenciales.",
+        "La API conserva usuarios sin rol y restringe el endpoint a Administrador; la interfaz muestra carga, vacío, error y reintento.",
+        "Las pruebas automatizadas y la compilación Web pasan; la comprobación HTTP real y el recorrido manual quedan descritos como pendientes si no se ejecutan."
+      ]
+    },
+    {
+      "id": "MVP-007-03",
+      "parentId": "MVP-007",
+      "name": "Consulta administrativa de pagos TEST",
+      "description": "Consultar resúmenes de los pagos TEST existentes, identificando al pasajero comprador y exponiendo solo campos administrativos seguros.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T16:01:47-03:00",
+      "startedAt": "2026-12-04T16:01:47-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #159; commit 29fe566 (rebase sobre #158 y correcciones de la revisión).\n(2) AdministrativeReports 4/4; builds API y Web: 0 advertencias, 0 errores. HTTP autenticado real, MySQL y recorrido manual pendientes. Paginación pendiente si crece el volumen.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-004"
+      ],
+      "acceptanceCriteria": [
+        "Un administrador consulta pagos TEST existentes desde la API y Blazor; la respuesta incluye al pasajero comprador, estado, importes y fechas sin exponer identificadores internos ni datos del proveedor.",
+        "La página muestra carga, vacío, error y reintento; la documentación identifica al actor como comprador, no como administrador que ejecutó la operación.",
+        "Las pruebas enfocadas verifican autorización de rol, contrato seguro y mapeo de los pagos existentes."
+      ]
+    },
+    {
+      "id": "MVP-007-05",
+      "parentId": "MVP-007",
+      "name": "Consulta administrativa de validaciones registradas",
+      "description": "Consultar solo validaciones existentes persistidas con idValidacion; esta cobertura no representa todos los escaneos ni un historial completo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T16:36:14-03:00",
+      "startedAt": "2026-12-04T16:36:14-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #160; commit d4c1ab3 (rebase sobre #159 y correcciones de la revisión).\n(2) AdministrativeValidations 7/7; builds API y Web: 0 advertencias, 0 errores. HTTP autenticado real, MySQL y recorrido manual pendientes. Unificar Tipo/Resultado a códigos en la API queda pendiente (cambia el contrato).\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-005",
+        "MVP-006"
+      ],
+      "acceptanceCriteria": [
+        "Un administrador consulta resultados registrados con el cobrador público y la fecha UTC, usando solo campos seguros derivados de la respuesta guardada.",
+        "La API y la página explicitan que solo hay cobertura para intentos con idValidacion; llamadas sin esa clave no se reconstruyen ni se presentan como auditoría completa.",
+        "Las pruebas verifican autorización, resultados de ticket y abono, rechazos, balance disponible y respuestas JSON malformadas o desconocidas sin inferir éxito."
+      ]
+    },
+    {
+      "id": "MVP-007-02",
+      "parentId": "MVP-007",
+      "name": "Asignación administrativa de rol con auditoría",
+      "description": "Permitir asignar uno de los roles existentes a un usuario y guardar en la misma operación el actor y la fecha, sin revocar tokens JWT ya emitidos.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T17:27:33-03:00",
+      "startedAt": "2026-12-04T17:27:33-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #161; commit ab6fcec. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-01 (#158).\n(2) API: 0 errores; Web: 0 errores; AdministrativeRoles: 18 PASS; AdministrativeDirectory: 9 PASS; MySqlAdministration (MySQL de prueba): 17 PASS. HTTP autenticado real y recorrido manual pendientes. La carrera de dos bajas simultáneas se corrige en #164.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-007-01",
+        "MVP-001"
+      ],
+      "acceptanceCriteria": [
+        "Un administrador asigna a una cuenta un único rol existente mediante API y Blazor; el actor se obtiene de la identidad autenticada y nunca del cuerpo.",
+        "El cambio de rol y el registro persistente de actor, fecha, usuario público y rol asignado se guardan juntos; repetir el rol vigente no crea otra auditoría.",
+        "La interfaz confirma el cambio, informa que JWT vigentes conservan el rol hasta su expiración y permite reintentar errores; pruebas cubren autorización, validación, actor y auditoría."
+      ]
+    },
+    {
+      "id": "MVP-007-04",
+      "parentId": "MVP-007",
+      "name": "Auditar operaciones administrativas de abonos",
+      "description": "Registrar actor y fecha UTC para asignaciones, renovaciones, suspensiones y reactivaciones exitosas de abonos, sin cambiar sus reglas ni credenciales.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T18:21:44-03:00",
+      "startedAt": "2026-12-04T18:21:44-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #162; commit 877d62b. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161).\n(2) API: 0 errores; AbonoAssignment: 226 PASS; OperationalAdministration: 191 checks estructurales; MySqlAbonos (MySQL de prueba): 126 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-006",
+        "MVP-007-02"
+      ],
+      "acceptanceCriteria": [
+        "Las operaciones administrativas exitosas de asignar, renovar, suspender y reactivar registran actor obtenido de la identidad validada y fecha UTC en la auditoría ya existente.",
+        "El cambio de estado y su auditoría se guardan en la misma transacción; una operación sin cambio o fallida no genera evento.",
+        "Los eventos solo incluyen identidad pública de objetivo y detalle seguro, sin QR, tokens, credenciales ni datos secretos; se mantienen las reglas vigentes de abonos."
+      ]
+    },
+    {
+      "id": "MVP-007-06",
+      "parentId": "MVP-007",
+      "name": "Consultar historial de auditoría administrativa",
+      "description": "Permitir al administrador consultar eventos ya registrados de roles y operaciones de abonos, con actor y objetivo público y sin presentarlos como historial completo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T18:43:05-03:00",
+      "startedAt": "2026-12-04T18:43:05-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #163; commit 48265cc. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-04 (#162).\n(2) API: 0 errores; Web: 0 errores; AdministrativeAuditHistory: 7 PASS. HTTP autenticado real y recorrido manual pendientes. Consulta sin límite: paginación o tope pendiente como seguimiento.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-007-02",
+        "MVP-007-04"
+      ],
+      "acceptanceCriteria": [
+        "Un endpoint y página Administrador listan eventos existentes con actor público, fecha UTC, acción, recurso, objetivo público y detalle seguro.",
+        "La consulta no expone IDs internos, credenciales, tokens, QR o JSON crudo, y no filtra eventos históricos por rol o estado actual del actor.",
+        "La interfaz y la documentación aclaran que la lista cubre solo eventos ya registrados y no reconstruye acciones anteriores a la auditoría."
+      ]
+    }
+,
+    {
+      "id": "MVP-007-07",
+      "parentId": "MVP-007",
+      "name": "Auditar paradas y corregir proyecciones administrativas",
+      "description": "Registrar actor y fecha UTC en altas y actualizaciones existentes de paradas, y corregir el conflicto específico de asignación concurrente de roles y la proyección inconsistente de sinSaldo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T20:41:17-03:00",
+      "startedAt": "2026-12-04T20:41:17-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #164; commit f09a99f. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-05 (#160).\n(2) API: 0 errores; Web: 0 errores; AdministrativeRoles: 36 PASS; RouteCatalog: 367/367; MySqlAdministration (MySQL de prueba): 72 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-002",
+        "MVP-007-02",
+        "MVP-007-05"
+      ],
+      "acceptanceCriteria": [
+        "Las operaciones existentes de creación y actualización de paradas registran actor autenticado y fecha UTC en la misma escritura; las bajas mantienen su comportamiento sin evento. Los tramos quedan para U8.",
+        "La concurrencia de membresía de rol identificada se traduce a 409 seguro y los errores de base de datos ajenos no se clasifican como conflicto de rol.",
+        "La proyección administrativa solo presenta sinSaldo cuando el saldo registrado es cero; los resultados inconsistentes no afirman un estado válido."
+      ]
+    },
+    {
+      "id": "MVP-007-08",
+      "parentId": "MVP-007",
+      "name": "Auditar segmentos, servicios y tarifas",
+      "description": "Registrar actor autenticado y fecha UTC en altas y actualizaciones existentes de tramos, servicios y tarifas, sin cambiar sus reglas operativas. La generacion masiva queda para U9.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T21:26:59-03:00",
+      "startedAt": "2026-12-04T21:26:59-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #165; commit 2c3260e. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-07 (#164).\n(2) API: 0 errores; RouteCatalog: 367/367; OperationalAdministration: 227 checks estructurales; OperationalControllerValidation: 8 PASS; MySqlAdministration (MySQL de prueba): 79 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-002",
+        "MVP-007-02",
+        "MVP-007-07"
+      ],
+      "acceptanceCriteria": [
+        "Las altas y actualizaciones existentes de tramos, servicios y tarifas guardan el evento de auditoria con el cambio en la misma escritura; las bajas siguen sin evento.",
+        "El actor proviene de la identidad autenticada y la fecha UTC del servidor; la auditoria no incluye datos sensibles ni contenido completo de la solicitud.",
+        "La generacion masiva existente de tramos y servicios queda explicitamente pendiente para U9; no se afirma auditoria completa del catalogo."
+      ]
+    },
+    {
+      "id": "MVP-007-09",
+      "parentId": "MVP-007",
+      "name": "Auditar generacion masiva de catalogo",
+      "description": "Registrar actor y fecha UTC por cada tramo y servicio nuevo creado por la generacion masiva existente, en la misma escritura. Los recursos reutilizados y las generaciones sin cambios no generan eventos.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T21:53:13-03:00",
+      "startedAt": "2026-12-04T21:53:13-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #166; commit 4b52f29. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-08 (#165).\n(2) API: 0 errores; Web: 0 errores; RouteCatalog: 376/376; OperationalAdministration: 227 checks estructurales; MySqlAdministration (MySQL de prueba): 84 PASS. HTTP autenticado real y recorrido manual pendientes. Borrados de catálogo y CatalogoAdministracionController sin auditar: tarea hija MVP-007-10.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-007-02",
+        "MVP-007-08"
+      ],
+      "acceptanceCriteria": [
+        "La generacion registra un evento por cada tramo o servicio realmente nuevo en la misma escritura de sus recursos.",
+        "Los recursos reutilizados, rangos repetidos, errores de validacion y conflictos no crean eventos falsos; las reglas existentes de calendario e idempotencia se mantienen.",
+        "El actor proviene de la identidad autenticada y la fecha UTC del servidor; no se agregan esquema, endpoints ni cambios a reglas MVP-006."
+      ]
+    },
+    {
+      "id": "MVP-007-10",
+      "parentId": "MVP-007",
+      "name": "Auditar borrados y calendario de catalogo",
+      "description": "Registrar actor y fecha UTC en los borrados de tramos, servicios y tarifas y en las operaciones de CatalogoAdministracionController (feriados, excepciones y salidas), que la cadena MVP-007-07 a MVP-007-09 no audita.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-09T14:50:01-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "",
+      "dependencies": [
+        "MVP-007-02",
+        "MVP-007-09"
+      ],
+      "acceptanceCriteria": [
+        "Borrar un tramo, servicio o tarifa registra un evento de auditoria con actor autenticado y fecha UTC en la misma escritura.",
+        "Crear, modificar o borrar feriados, excepciones y salidas desde CatalogoAdministracionController registra su evento en la misma escritura; las operaciones sin cambios no crean eventos.",
+        "Un actor inexistente responde 401 sin escribir datos ni auditoria, y hay pruebas contra el repositorio real del exito y del rollback."
       ]
     }
   ]

@@ -3,6 +3,7 @@
 @inject ISesionCliente Sesion
 @inject NavigationManager Navegacion
 @using Web_App.Services.Authentication
+@using Web_App.Components.Assistant
 
 <CascadingValue Value="this">
     <a class="skip-link" href="@EnlaceContenido" @onclick="IrAlContenidoAsync" @onclick:preventDefault>Saltar al contenido</a>
@@ -16,6 +17,9 @@
 
     <main id="contenido" tabindex="-1" @ref="contenido">
         <div class="container">
+            <div class="alert alert-info" role="note">
+                Proyecto académico. Datos de demostración ficticios y pagos en modo TEST; no representa la operación oficial de la empresa.
+            </div>
             @Body
         </div>
     </main>
@@ -27,6 +31,8 @@
         </div>
     </footer>
 </CascadingValue>
+
+<Asistente Autenticada="Sesion.Estado.Autenticada" EsPasajero="Sesion.Estado.EsPasajero" />
 
 <div id="blazor-error-ui" data-nosnippet>
     Ocurrió un error inesperado.

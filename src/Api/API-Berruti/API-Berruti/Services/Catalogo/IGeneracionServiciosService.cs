@@ -7,5 +7,6 @@ public class GeneracionNoPosibleException(string mensaje) : Exception(mensaje);
 
 public interface IGeneracionServiciosService
 {
-    Task<ResultadoGeneracionDto> GenerarAsync(GenerarServiciosDto dto);
+    // Actor nulo solo para el reinicio local (un seed, no una acción administrativa): no escribe auditoría. El controller siempre pasa el actor autenticado.
+    Task<ResultadoGeneracionDto> GenerarAsync(GenerarServiciosDto dto, string? actorIdentificadorPublico = null, DateTime fechaUtc = default);
 }

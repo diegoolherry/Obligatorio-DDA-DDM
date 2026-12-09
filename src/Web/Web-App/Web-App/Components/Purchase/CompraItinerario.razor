@@ -9,6 +9,13 @@
 <section class="card border-primary mb-3" aria-busy="@Ocupado.ToString().ToLowerInvariant()">
     <div class="card-body">
         <h2 class="h5">Compra TEST</h2>
+        @* FIN-022 L12: el pasajero ve qué salida está comprando antes de iniciar (la compra puede abrirse desde el asistente). *@
+        @if (Itinerario.Tramos.Count > 0)
+        {
+            <p class="compra-viaje"><strong>@Itinerario.Tramos[0].Origen.Nombre → @Itinerario.Tramos[^1].Destino.Nombre</strong>
+                · @Itinerario.Salida.ToString("dd/MM/yyyy", CultureInfo.GetCultureInfo("es-UY")) · @Itinerario.Salida.ToString("HH:mm", CultureInfo.InvariantCulture)–@Itinerario.Llegada.ToString("HH:mm", CultureInfo.InvariantCulture)
+                · @Precio(Itinerario.PrecioTotal)@(Itinerario.Transbordo is not null ? $" · con transbordo en {Itinerario.Transbordo.Parada.Nombre}" : "")</p>
+        }
         @if (!Sesion.Estado.Autenticada)
         {
             <p>Ingresá con tu cuenta de pasajero antes de iniciar la compra.</p>

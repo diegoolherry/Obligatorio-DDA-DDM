@@ -10,6 +10,8 @@ async function load(relative) {
 const { module: { TicketValidationService } } = await load('services/TicketValidation/TicketValidationService.ts');
 const { module: { TicketValidationFlow } } = await load('services/TicketValidation/TicketValidationFlow.ts');
 const { module: format } = await load('services/TicketValidation/ticketValidationFormat.ts');
+const { module: { LocationService } } = await load('services/Location/LocationService.ts');
+const { module: { loadAllPages } } = await load('services/Location/servicePages.ts');
 const { module: { formatUruguayDateTime } } = await load('services/Location/locationFormat.ts');
 // TSX cannot be stripped by node, so the screen is only checked statically.
 const screenSource = await readFile(new URL('../../src/Mobile/src/components/TicketValidation/TicketValidationScreen.tsx', import.meta.url), 'utf8');
@@ -591,4 +593,46 @@ test('the screen renders any answer through describeValidation', () => {
   assert.match(screenSource, /describeValidation\(state\.result, chosen, formatUruguayDateTime\)/);
   assert.doesNotMatch(screenSource, /describeResult\(/);
   assert.match(screenSource, /<ValidationResultCard view=\{/);
+});
+
+// ---- FIN-013: ticket anulado por devolución del pago ----------------------------------------
+
+test('anuladoPorDevolucion parses with its ticket and no usadoUtc', async () => {
+  const { service } = serviceFixture(answer(200, { resultado: 'anuladoPorDevolucion', ticket, usadoUtc: null }));
+  const result = await service.validate('qr', 'SV-01', ID);
+  assert.equal(result.ok, true);
+  assert.equal(result.data.tipo, 'ticket');
+  assert.equal(result.data.resultado, 'anuladoPorDevolucion');
+  assert.equal(result.data.ticket.ticketId, 'TI-01');
+  assert.equal(result.data.usadoUtc, null);
+});
+
+test('anuladoPorDevolucion without ticket is an invalid response', async () => {
+  const { service } = serviceFixture(answer(200, { resultado: 'anuladoPorDevolucion' }));
+  assert.equal((await service.validate('qr', 'SV-01', ID)).failure, 'invalidResponse');
+});
+
+test('anuladoPorDevolucion is shown as a rejection: «Ticket anulado», do not allow the trip', () => {
+  const chosen = { origen: 'Ombúes de Lavalle', destino: 'Radial', salida: '2026-11-13T07:00:00' };
+  const view = format.describeResult({ resultado: 'anuladoPorDevolucion', ticket, usadoUtc: null }, chosen, formatUruguayDateTime);
+  assert.deepEqual([view.tone, view.title, view.message], ['error', 'Ticket anulado', 'El pago de esta compra fue devuelto. No permitir el viaje.']);
+  assert.notEqual(view.glyph, '✓');
+  assert.deepEqual(view.rows, [
+    { label: 'Tramo', value: 'Ombúes de Lavalle a Radial' }, { label: 'Servicio', value: '07:00 · Vie 13/11/2026' },
+  ]);
+});
+
+// ---- Collector service loader binding --------------------------------------------------------
+
+test('loadAllPages needs a bound listCollectorServices: the unbound method loses `this`', async () => {
+  const page = { items: [{ id: '1', origen: 'Montevideo', destino: 'Colonia', salida: '2026-11-11T01:00:00', llegada: '2026-11-11T03:00:00' }], total: 1, pagina: 1, tamano: 50 };
+  const location = new LocationService({ async authorizedRequest() { return answer(200, page); } });
+  await assert.rejects(() => loadAllPages(location.listCollectorServices), TypeError);
+  const loaded = await loadAllPages((p, size) => location.listCollectorServices(p, size));
+  assert.equal(loaded.ok, true);
+});
+
+test('the validation screen does not pass listCollectorServices unbound', () => {
+  assert.doesNotMatch(screenSource, /loadAllPages\(\s*locations\.listCollectorServices\s*\)/);
+  assert.match(screenSource, /loadAllPages\(\(page, size\) => locations\.listCollectorServices\(page, size\)\)/);
 });

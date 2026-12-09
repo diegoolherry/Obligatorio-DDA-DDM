@@ -136,7 +136,7 @@ Check(seedSource.Contains("PlanReinicioLocal.Asignaciones(cobradores, servicioId
 Check(seedSource.Contains("TiempoComandoSegundos = 120") && seedSource.Contains("contexto.Database.SetCommandTimeout(TiempoComandoSegundos)") &&
     seedSource.Contains("comando.CommandTimeout = TiempoComandoSegundos") && seedSource.Contains("GetRequiredService<BerrutiDbContext>().Database.SetCommandTimeout(TiempoComandoSegundos)") &&
     seedSource.IndexOf("SetCommandTimeout(TiempoComandoSegundos)", StringComparison.Ordinal) < seedSource.IndexOf("await BorrarTablasAsync(contexto)", StringComparison.Ordinal) &&
-    Read("src/Api/API-Berruti/API-Berruti/Security/Authentication/ConfiguracionAutenticacion.cs").Contains("DefaultCommandTimeout = 5"),
+    Read("src/Api/API-Berruti/API-Berruti/Security/Authentication/ConfiguracionAutenticacion.cs").Contains("Endurecer(conexion, conexionSegundos: 3, comandoSegundos: 5)"),
     "local reset raises the command timeout to 120 s only on its own DbContexts (drop and generation chunks) before the first command, and the app-wide 5 s stays");
 var generacionRepo = Read("src/Api/API-Berruti/API-Berruti/Repositories/Catalogo/GeneracionServiciosRepository.cs");
 Check(!generacionRepo.Contains("e is DbUpdateException or System.Data.Common.DbException") && generacionRepo.Contains("EsConflictoConcurrente(e)") &&
@@ -144,6 +144,7 @@ Check(!generacionRepo.Contains("e is DbUpdateException or System.Data.Common.DbE
     "generation maps only MySQL lock wait (1205), deadlock (1213) and a duplicate key (1062) to the concurrent conflict; other DbExceptions (command timeouts) propagate");
 Check(System.Text.RegularExpressions.Regex.IsMatch(operationalPage, @"\[Range\(typeof\(decimal\), ""0"", ""9999999999999999\.99"", ParseLimitsInInvariantCulture = true[^\]]*\)\] public decimal Importe"), "Blazor tariff amount range parses its limits in invariant culture so es-UY does not crash the circuit");
 await OperationalExecutableChecks.RunAsync(Check);
+await StopCoordinatesChecks.RunAsync(Check);
 Console.WriteLine($"{(failures.Count == 0 ? "PASS" : "FAIL")}: {checkCount} structural checks; {string.Join(", ", failures)}");
 return failures.Count == 0 ? 0 : 1;
 }

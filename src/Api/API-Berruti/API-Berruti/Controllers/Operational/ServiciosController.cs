@@ -1,13 +1,15 @@
 using API_Berruti.DTOs.Operational;
+using API_Berruti.Repositories.Administration;
 using API_Berruti.Services.Operational;
 using Microsoft.AspNetCore.Authorization;
-using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using System.Globalization;
+using System.Security.Claims;
 
 namespace API_Berruti.Controllers.Operational;
 
 [ApiController, Route("api/administracion/servicios"), Authorize(Roles = "Administrador")]
-public class ServiciosController(IServiciosService service) : ControllerBase
+public class ServiciosController(IServiciosService service, TimeProvider reloj) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ServicioDto>>> Listar([FromQuery] string? fecha = null)
@@ -17,10 +19,38 @@ public class ServiciosController(IServiciosService service) : ControllerBase
             return BadRequest("La fecha debe tener el formato yyyy-MM-dd.");
         return Ok(await service.ListarAsync(dia));
     }
-    [HttpPost] public async Task<ActionResult<ServicioDto>> Crear(ServicioDto dto)
-    { try { var creado = await service.CrearAsync(dto); return CreatedAtAction(nameof(Listar), creado); } catch (ArgumentException e) { return BadRequest(e.Message); } }
-    [HttpPut("{id}")] public async Task<ActionResult<ServicioDto>> Actualizar(string id, ServicioDto dto)
-    { try { return Ok(await service.ActualizarAsync(id, dto)); } catch (KeyNotFoundException) { return NotFound(); } catch (ArgumentException e) { return BadRequest(e.Message); } catch (Microsoft.EntityFrameworkCore.DbUpdateException) { return Conflict("No se pudo guardar porque otra operación está usando el mismo dato. Volvé a intentarlo."); } }
-    [HttpDelete("{id}")] public async Task<IActionResult> Eliminar(string id)
-    { try { await service.EliminarAsync(id); return NoContent(); } catch (KeyNotFoundException) { return NotFound(); } catch (Microsoft.EntityFrameworkCore.DbUpdateException) { return Conflict("No se pudo guardar porque otra operación está usando el mismo dato. Volvé a intentarlo."); } }
+
+    [HttpPost]
+    public async Task<ActionResult<ServicioDto>> Crear(ServicioDto dto)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(actor)) return Unauthorized();
+        try
+        {
+            var creado = await service.CrearAsync(dto, actor, reloj.GetUtcNow().UtcDateTime);
+            return CreatedAtAction(nameof(Listar), creado);
+        }
+        catch (ArgumentException e) { return BadRequest(e.Message); }
+        catch (ActorAdministrativoInexistenteException) { return Unauthorized(); }
+    }
+
+    [HttpPut("{id}")]
+    public async Task<ActionResult<ServicioDto>> Actualizar(string id, ServicioDto dto)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(actor)) return Unauthorized();
+        try { return Ok(await service.ActualizarAsync(id, dto, actor, reloj.GetUtcNow().UtcDateTime)); }
+        catch (KeyNotFoundException) { return NotFound(); }
+        catch (ArgumentException e) { return BadRequest(e.Message); }
+        catch (ActorAdministrativoInexistenteException) { return Unauthorized(); }
+        catch (CatalogoEscrituraConcurrenteException e) { return Conflict(e.Message + " Volvé a intentarlo."); }
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Eliminar(string id)
+    {
+        try { await service.EliminarAsync(id); return NoContent(); }
+        catch (KeyNotFoundException) { return NotFound(); }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException) { return Conflict("No se pudo guardar porque otra operación está usando el mismo dato. Volvé a intentarlo."); }
+    }
 }

@@ -1,6 +1,6 @@
 // Mirrors the DTOs of the API (DTOs/Operational/TicketPasajeroDto). JSON is camelCase.
 
-export type EstadoTicket = 'sinUsar' | 'utilizado' | 'vencido';
+export type EstadoTicket = 'sinUsar' | 'utilizado' | 'vencido' | 'anulado';
 
 export type PoliticaAsientoTicket = 'sinAsiento' | 'asignacionAutomatica';
 
@@ -27,7 +27,7 @@ export interface TicketPasajeroDto {
 export interface ListaTicketsPasajeroDto {
   /** Sin usar y no vencidos, por salida ascendente. */
   vigentes: TicketPasajeroDto[];
-  /** Utilizados y vencidos, el más reciente primero. */
+  /** Utilizados, vencidos y anulados por devolución del pago, el más reciente primero. */
   anteriores: TicketPasajeroDto[];
 }
 

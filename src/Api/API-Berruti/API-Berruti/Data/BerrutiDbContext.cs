@@ -1,4 +1,6 @@
+using API_Berruti.Models.Assistant;
 using API_Berruti.Models.Authentication;
+using API_Berruti.Models.Administration;
 using API_Berruti.Models.Catalogo;
 using API_Berruti.Models.Location;
 using API_Berruti.Models.Operational;
@@ -39,6 +41,8 @@ public class BerrutiDbContext : DbContext
     public DbSet<Abono> Abonos => Set<Abono>();
     public DbSet<ValidacionProcesadaRegistro> ValidacionesProcesadas => Set<ValidacionProcesadaRegistro>();
     public DbSet<Vehiculo> Vehiculos => Set<Vehiculo>();
+    public DbSet<MensajeAsistente> MensajesAsistente => Set<MensajeAsistente>();
+    public DbSet<AuditoriaAdministrativa> AuditoriasAdministrativas => Set<AuditoriaAdministrativa>();
 
     // Mismas restricciones que el esquema aprobado en scripts/database/create-auth-demo.sql.
     private const string Ascii = "ascii_bin";
@@ -98,10 +102,16 @@ public class BerrutiDbContext : DbContext
         contador.Property(c => c.Ultimo).HasColumnName("ultimo");
 
         var parada = modelo.Entity<Parada>();
-        parada.ToTable("parada");
+        parada.ToTable("parada", t =>
+        {
+            t.HasCheckConstraint("ck_parada_latitud", "latitud BETWEEN -90 AND 90");
+            t.HasCheckConstraint("ck_parada_longitud", "longitud BETWEEN -180 AND 180");
+        });
         parada.HasKey(p => p.Id);
         parada.Property(p => p.Id).HasColumnName("parada_id").HasMaxLength(36).ValueGeneratedNever();
         parada.Property(p => p.Nombre).HasColumnName("nombre").HasMaxLength(100).IsRequired();
+        parada.Property(p => p.Latitud).HasColumnName("latitud").HasPrecision(9, 6);
+        parada.Property(p => p.Longitud).HasColumnName("longitud").HasPrecision(9, 6);
 
         var tramo = modelo.Entity<Tramo>();
         tramo.ToTable("tramo");
@@ -217,6 +227,24 @@ public class BerrutiDbContext : DbContext
         ConfigurarCatalogo(modelo);
         ConfigurarAbonos(modelo);
         ConfigurarVehiculos(modelo);
+        ConfigurarAsistente(modelo);
+    }
+
+    // FIN-022: mensajes del asistente de IA; la conversación pertenece al pasajero por su identificador público.
+    private static void ConfigurarAsistente(ModelBuilder modelo)
+    {
+        var mensaje = modelo.Entity<MensajeAsistente>();
+        mensaje.ToTable("mensaje_asistente");
+        mensaje.HasKey(m => m.Id);
+        mensaje.Property(m => m.Id).HasColumnName("mensaje_id").ValueGeneratedOnAdd();
+        mensaje.Property(m => m.ConversacionId).HasColumnName("conversacion_id").IsRequired();
+        mensaje.Property(m => m.PasajeroId).HasColumnName("pasajero_id").HasMaxLength(43).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        mensaje.Property(m => m.Rol).HasColumnName("rol").HasMaxLength(10).IsRequired();
+        mensaje.Property(m => m.Contenido).HasColumnName("contenido").HasColumnType("text").ForMySQLHasCharset("utf8mb4").IsRequired();
+        // MySQL no guarda el Kind: al leer se marca UTC para que el JSON lleve la zona ("Z").
+        mensaje.Property(m => m.FechaUtc).HasColumnName("fecha_utc").HasColumnType("datetime(6)").IsRequired()
+            .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
+        mensaje.HasIndex(m => new { m.ConversacionId, m.Id }).HasDatabaseName("ix_mensaje_asistente_conversacion");
     }
 
     // FIN-002: vehículos académicos (configuración de asientos 2+2). Datos de referencia sembrados por la migración.
@@ -320,6 +348,22 @@ public class BerrutiDbContext : DbContext
         procesada.HasOne<Usuario>().WithMany().HasForeignKey(v => v.CobradorId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_validacion_procesada_cobrador");
         procesada.HasIndex(v => v.CreadaUtc).HasDatabaseName("ix_validacion_procesada_creada");
+
+        var auditoria = modelo.Entity<AuditoriaAdministrativa>();
+        auditoria.ToTable("auditoria_administrativa");
+        auditoria.HasKey(a => a.Id);
+        auditoria.Property(a => a.Id).HasColumnName("auditoria_id").ValueGeneratedOnAdd();
+        auditoria.Property(a => a.ActorUsuarioId).HasColumnName("actor_usuario_id").HasMaxLength(8)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        ConfigurarUtc(auditoria.Property(a => a.FechaUtc).HasColumnName("fecha_utc").HasColumnType("datetime(6)").IsRequired());
+        auditoria.Property(a => a.Accion).HasColumnName("accion").HasMaxLength(40).IsRequired();
+        auditoria.Property(a => a.Recurso).HasColumnName("recurso").HasMaxLength(40).IsRequired();
+        auditoria.Property(a => a.IdentificadorPublicoObjetivo).HasColumnName("identificador_publico_objetivo").HasMaxLength(43)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        auditoria.Property(a => a.DetalleSeguro).HasColumnName("detalle_seguro").HasMaxLength(64).IsRequired();
+        auditoria.HasOne<Usuario>().WithMany().HasForeignKey(a => a.ActorUsuarioId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_auditoria_administrativa_actor");
+        auditoria.HasIndex(a => a.FechaUtc).HasDatabaseName("ix_auditoria_administrativa_fecha");
     }
 
     // FIN-001: catálogo de rutas dirigidas y calendarios transcripto del horario publicado.

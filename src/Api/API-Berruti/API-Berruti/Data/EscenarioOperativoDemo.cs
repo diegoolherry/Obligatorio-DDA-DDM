@@ -17,6 +17,31 @@ public sealed record EscenarioOperativo(
 
 public static class EscenarioOperativoDemo
 {
+    // FIN-021: coordenadas APROXIMADAS del centro de cada parada demo, las mismas de Ubicacion:Destinos en appsettings.json.
+    // Menor confianza: Ombúes, Polancos y Agraciada. Son datos ficticios de demostración, no operativos.
+    private static readonly IReadOnlyDictionary<string, (decimal Latitud, decimal Longitud)> CoordenadasDemo =
+        new Dictionary<string, (decimal, decimal)>(StringComparer.Ordinal)
+        {
+            ["Radial de Conchillas"] = (-34.2370m, -58.0310m),
+            ["Colonia"] = (-34.4626m, -57.8400m),
+            ["Nueva Palmira"] = (-33.8760m, -58.4180m),
+            ["Polancos"] = (-33.9350m, -58.3480m),
+            ["Carmelo"] = (-33.9940m, -58.2780m),
+            ["Conchillas"] = (-34.1630m, -58.0720m),
+            ["Ombúes"] = (-34.0833m, -57.9667m),
+            ["Agraciada"] = (-33.7433m, -58.3186m),
+            ["Dolores"] = (-33.5436m, -58.2217m),
+            ["Mercedes"] = (-33.2524m, -58.0305m),
+        };
+
+    // Crea una parada demo con sus coordenadas; una parada sin coordenadas conocidas queda sin ubicación.
+    public static Parada CrearParada(string nombre)
+    {
+        var parada = new Parada { Nombre = nombre };
+        if (CoordenadasDemo.TryGetValue(nombre, out var c)) (parada.Latitud, parada.Longitud) = (c.Latitud, c.Longitud);
+        return parada;
+    }
+
     // FIN-002 (mapa aprobado en FIN-017 S4): la salida demo Radial → Colonia usa el vehículo académico de 46 asientos.
     public const int AsientosVehiculoDemo = 46;
 
@@ -35,9 +60,9 @@ public static class EscenarioOperativoDemo
 
     private static EscenarioOperativo Armar(DateTime desde, int cantidadDias, DateTime tarifasHasta)
     {
-        var ombues = new Parada { Nombre = "Ombúes" };
-        var radial = new Parada { Nombre = "Radial de Conchillas" };
-        var colonia = new Parada { Nombre = "Colonia" };
+        var ombues = CrearParada("Ombúes");
+        var radial = CrearParada("Radial de Conchillas");
+        var colonia = CrearParada("Colonia");
 
         var ombuesRadial = new Tramo { OrigenId = ombues.Id, DestinoId = radial.Id };
         var radialColonia = new Tramo { OrigenId = radial.Id, DestinoId = colonia.Id };

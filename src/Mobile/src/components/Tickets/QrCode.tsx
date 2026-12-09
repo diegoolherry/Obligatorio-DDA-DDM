@@ -3,7 +3,7 @@ import QRCode from 'react-native-qrcode-svg';
 
 /**
  * Contract of the QR renderer. `value` is the opaque code from the API: never show it as text.
- * `dimmed` marks a ticket that no longer works (utilizado o vencido).
+ * `dimmed` marks a ticket that no longer works (utilizado o vencido; anulado no muestra QR).
  */
 export interface QrCodeProps {
   value: string;

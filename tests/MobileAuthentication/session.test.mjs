@@ -534,3 +534,26 @@ test('Mobile registration mode lives inside the ingreso screen without a new tab
   assert.match(login, /¿No tenés cuenta\?/);
   assert.doesNotMatch(component, /AsyncStorage|SecureStore|localStorage/);
 });
+
+// FIN-024: on the Railway Free plan the first request after idle waits for the API and MySQL to wake (12.7 s measured).
+test('default timeout waits 20 s for a waking API before aborting', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let aborted = false;
+  const service = new AuthenticationService('https://api.example.invalid', (_url, init) => new Promise((_resolve, reject) => {
+    init.signal.addEventListener('abort', () => { aborted = true; reject(new Error('aborted')); }, { once: true });
+  }), () => now);
+  const pending = service.login(request);
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  t.mock.timers.tick(12_800);
+  for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(aborted, false, 'a 12.8 s cold start must not be aborted');
+  t.mock.timers.tick(7_300);
+  const result = await pending;
+  assert.equal(aborted, true);
+  assert.notEqual(result.outcome, 'success');
+});
+
+test('itinerary search uses the same 20 s default timeout', async () => {
+  const itinerary = await readFile(new URL('../../src/Mobile/src/services/Itinerary/ItinerarySearchService.ts', import.meta.url), 'utf8');
+  assert.match(itinerary, /timeoutMs = 20000\)/);
+});

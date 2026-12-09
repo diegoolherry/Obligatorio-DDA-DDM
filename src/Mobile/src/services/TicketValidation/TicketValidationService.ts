@@ -20,7 +20,7 @@ const messages: Record<TicketValidationFailure, string> = {
   cancelled: 'Solicitud descartada; sin confirmación remota.',
 };
 
-const results: readonly ResultadoValidacion[] = ['valido', 'yaUtilizado', 'vencido', 'tramoIncorrecto', 'codigoInexistente'];
+const results: readonly ResultadoValidacion[] = ['valido', 'yaUtilizado', 'vencido', 'tramoIncorrecto', 'codigoInexistente', 'anuladoPorDevolucion'];
 const abonoResults: readonly ResultadoValidacionAbono[] = ['valido', 'sinSaldo', 'vencido', 'noVigente', 'suspendido', 'tramoIncorrecto'];
 
 function fail<T>(failure: TicketValidationFailure, status?: number): TicketValidationResult<T> {

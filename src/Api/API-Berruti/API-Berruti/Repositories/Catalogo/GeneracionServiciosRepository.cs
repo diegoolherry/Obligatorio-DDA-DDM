@@ -1,4 +1,6 @@
 using API_Berruti.Data;
+using API_Berruti.Models.Administration;
+using API_Berruti.Repositories.Administration;
 using API_Berruti.Models.Operational;
 using API_Berruti.Services.Catalogo;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +27,8 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
             .Where(s => s.SalidaCatalogoId != null && s.Salida >= desde && s.Salida < hasta)
             .ToListAsync();
 
-    public async Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes)
+    public async Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes,
+        string? actorIdentificadorPublico, DateTime fechaUtc)
     {
         await using var transaccion = await contexto.Database.BeginTransactionAsync();
         try
@@ -40,6 +43,10 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
                 for (var i = 0; i < salidasNuevas.Count; i++) salidasNuevas[i].AsignarId(ids[i]);
             }
 
+            // Sin actor (reinicio local, un seed) no hay auditoría; el controller nunca llega aquí sin actor.
+            if (actorIdentificadorPublico is not null)
+                await AgregarAuditoriaAsync(tramosNuevos, salidasNuevas.SelectMany(plan => plan.Servicios).Concat(serviciosEnSalidasExistentes), actorIdentificadorPublico, fechaUtc);
+
             contexto.Tramos.AddRange(tramosNuevos);
             contexto.Tarifas.AddRange(tarifasNuevas);
             foreach (var plan in salidasNuevas)
@@ -50,6 +57,7 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
                 contexto.Servicios.AddRange(plan.Servicios);
             }
             contexto.Servicios.AddRange(serviciosEnSalidasExistentes);
+            // Un solo SaveChanges dentro de la transacción: el contador, los recursos y su auditoría se confirman o se descartan juntos.
             await contexto.SaveChangesAsync();
             await transaccion.CommitAsync();
         }
@@ -67,6 +75,23 @@ public class GeneracionServiciosRepository(BerrutiDbContext contexto) : IGenerac
             contexto.ChangeTracker.Clear();
             throw;
         }
+    }
+
+    private async Task AgregarAuditoriaAsync(IEnumerable<Tramo> tramos, IEnumerable<Servicio> servicios, string actorIdentificadorPublico, DateTime fechaUtc)
+    {
+        var actorId = await contexto.Usuarios.AsNoTracking()
+            .Where(usuario => usuario.IdentificadorPublico == actorIdentificadorPublico)
+            .Select(usuario => usuario.Identificador).SingleOrDefaultAsync() ?? throw new ActorAdministrativoInexistenteException();
+        var fechaAuditoriaUtc = DateTime.SpecifyKind(fechaUtc, DateTimeKind.Utc);
+        foreach (var tramo in tramos) Agregar("tramo", tramo.Id, "Tramo generado");
+        foreach (var servicio in servicios) Agregar("servicio", servicio.Id, "Servicio generado");
+
+        void Agregar(string recurso, string objetivo, string detalle) =>
+            contexto.AuditoriasAdministrativas.Add(new AuditoriaAdministrativa
+            {
+                ActorUsuarioId = actorId, FechaUtc = fechaAuditoriaUtc, Accion = "crear",
+                Recurso = recurso, IdentificadorPublicoObjetivo = objetivo, DetalleSeguro = detalle
+            });
     }
 
     private static bool EsConflictoConcurrente(Exception error)

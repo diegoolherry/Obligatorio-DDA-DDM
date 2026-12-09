@@ -19,14 +19,16 @@ public sealed class ValidarTicketRequestDto
     public string? IdValidacion { get; set; }
 }
 
-// valido | yaUtilizado | vencido | tramoIncorrecto | codigoInexistente (camelCase en JSON).
+// valido | yaUtilizado | vencido | tramoIncorrecto | codigoInexistente | anuladoPorDevolucion (camelCase en JSON).
+// FIN-013: anuladoPorDevolucion = el pago de la compra del ticket fue devuelto; el ticket no se consume.
 public enum ResultadoValidacion
 {
     Valido,
     YaUtilizado,
     Vencido,
     TramoIncorrecto,
-    CodigoInexistente
+    CodigoInexistente,
+    AnuladoPorDevolucion
 }
 
 // Datos del tramo del ticket para mostrar al cobrador; sin QR, pasajero ni IDs de usuario.

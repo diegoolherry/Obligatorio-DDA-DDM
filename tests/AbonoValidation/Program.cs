@@ -662,7 +662,7 @@ await Caso("contratos", () =>
 {
     Verificar(Enum.GetNames<ResultadoValidacionAbono>().OrderBy(n => n).SequenceEqual(["NoVigente", "SinSaldo", "Suspendido", "TramoIncorrecto", "Valido", "Vencido"]),
         "contrato: seis resultados de abono (valido, sinSaldo, vencido, noVigente, suspendido, tramoIncorrecto)");
-    Verificar(Enum.GetNames<ResultadoValidacion>().Length == 5, "contrato: los cinco resultados de ticket no cambian");
+    Verificar(Enum.GetNames<ResultadoValidacion>().Length == 6, "contrato: los resultados de ticket son seis (FIN-013 suma anuladoPorDevolucion)");
     Verificar(Enum.GetNames<TipoCodigoValidado>().OrderBy(n => n).SequenceEqual(["Abono", "Ticket"]), "contrato: tipo ticket | abono");
     return Task.CompletedTask;
 });
