@@ -1,4 +1,5 @@
 using API_Berruti.Data;
+using API_Berruti.DTOs.Authentication;
 using API_Berruti.Models.Administration;
 using API_Berruti.Models.Authentication;
 using Microsoft.EntityFrameworkCore;
@@ -25,15 +26,32 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
             .Where(u => u.IdentificadorPublico == actorIdentificadorPublico)
             .Select(u => u.Identificador)
             .SingleOrDefaultAsync(cancellationToken);
-        if (actorId is null) throw new KeyNotFoundException();
+        if (actorId is null) throw new ActorAdministrativoInexistenteException();
 
         var rol = await db.Roles.SingleOrDefaultAsync(r => r.Nombre == rolNombre, cancellationToken)
-            ?? throw new InvalidOperationException("El rol no está disponible.");
+            ?? throw new RolNoDisponibleException();
         var membresia = await db.UsuariosRoles.SingleOrDefaultAsync(m => m.UsuarioId == objetivo.Identificador, cancellationToken);
         if (membresia?.RolId == rol.Identificador)
             return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, false);
 
         await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Regla: el sistema no puede quedar sin administradores. Se comprueba dentro de la transacción y antes de escribir;
+        // al lanzar, la transacción se descarta (rollback) sin tocar usuario_rol ni auditoría.
+        // La carrera entre dos cambios simultáneos queda pendiente (PR #164).
+        if (membresia is not null && rol.Nombre != nameof(RolIngreso.Administrador))
+        {
+            var rolAdministradorId = await db.Roles.AsNoTracking()
+                .Where(r => r.Nombre == nameof(RolIngreso.Administrador))
+                .Select(r => r.Identificador)
+                .SingleOrDefaultAsync(cancellationToken);
+            if (membresia.RolId == rolAdministradorId)
+            {
+                var otros = await db.UsuariosRoles.AsNoTracking()
+                    .CountAsync(m => m.RolId == rolAdministradorId && m.UsuarioId != objetivo.Identificador, cancellationToken);
+                if (otros == 0) throw new UltimoAdministradorException();
+            }
+        }
+
         if (membresia is not null)
         {
             db.UsuariosRoles.Remove(membresia);

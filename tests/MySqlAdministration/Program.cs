@@ -1,0 +1,295 @@
+using API_Berruti.Data;
+using API_Berruti.DTOs.Authentication;
+using API_Berruti.Models.Authentication;
+using API_Berruti.Repositories.Administration;
+using API_Berruti.Repositories.Authentication;
+using API_Berruti.Security.Authentication;
+using API_Berruti.Services.Identifiers;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using MySql.Data.MySqlClient;
+
+// MVP-007-02 (#161): comprobaciones contra MySQL real de UsuariosAdministracionRepository.AsignarRolAsync (auditoría atómica,
+// idempotencia sin auditoría, regla del último administrador y actor inexistente). Usa SOLO la base de prueba dedicada de
+// compras (berruticomprastests / berruti_purchase_test, loopback), la misma pareja que MySqlAbonos. Esa base ya debe estar
+// preparada con `tests/MySqlPurchase --prepare`; si se preparó antes de la migración AuditoriaAdministrativa, `--prepare` de
+// este proyecto aplica solo esa migración pendiente. Escribe filas de prueba (GUID aislado) que se conservan: no hay limpieza.
+// Sin los dos flags no se lee ninguna variable ni se abre ninguna conexión.
+const string uso = "Sin argumentos o --plan: solo muestra el plan. --prepare --allow-test-db-writes aplica solo la migración pendiente AuditoriaAdministrativa a la base de prueba dedicada ya preparada. --run --allow-test-db-writes ejecuta las comprobaciones. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena.";
+
+if (args.Length == 0 || args.SequenceEqual(["--plan"]))
+{
+    Console.WriteLine("PLANNED ONLY: no environment secrets read, DbContext created, SQL executed, or tests run.");
+    Console.WriteLine("Cases: (a) same role writes no audit and CambioRealizado=false; (b) a real change persists usuario_rol and exactly one audit row with the correct actor/accion/target;");
+    Console.WriteLine("       (c) removing the last Administrador is rejected (UltimoAdministradorException) and leaves usuario_rol and audit unchanged; (c2) demoting an Administrador is allowed while another exists;");
+    Console.WriteLine("       (d) a missing actor is rejected (ActorAdministrativoInexistenteException) and leaves data unchanged; (e) an unknown role is rejected (RolNoDisponibleException) and leaves data unchanged.");
+    Console.WriteLine(uso);
+    return 0;
+}
+var preparar = args.SequenceEqual(["--prepare", "--allow-test-db-writes"]);
+var ejecutar = args.SequenceEqual(["--run", "--allow-test-db-writes"]);
+if (!preparar && !ejecutar)
+{
+    Console.Error.WriteLine("REFUSED: choose exactly --prepare or --run together with --allow-test-db-writes before configuration is read.");
+    Console.Error.WriteLine(uso);
+    return 2;
+}
+
+try
+{
+    if (preparar)
+    {
+        await PrepareAsync();
+        return 0;
+    }
+    await RunAsync();
+    Console.WriteLine("MySQL administration role checks passed. Test rows were intentionally retained.");
+    return 0;
+}
+catch (HarnessFailure ex)
+{
+    Console.Error.WriteLine($"FAILED: {ex.Message}");
+    return 1;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine($"FAILED: unexpected {ex.GetType().Name}; details omitted to protect fixture data and credentials.");
+    return 1;
+}
+
+static string ConexionValidada()
+{
+    var raw = Environment.GetEnvironmentVariable("BERUTI_MYSQL_PURCHASE_TEST_CONNECTION");
+    if (string.IsNullOrWhiteSpace(raw)) throw new HarnessFailure("missing BERUTI_MYSQL_PURCHASE_TEST_CONNECTION");
+    try { return ConfiguracionAutenticacion.ValidarConexion(raw, "PurchaseTests").ConnectionString; }
+    catch { throw new HarnessFailure("connection must match the dedicated loopback purchase-test tuple"); }
+}
+
+static BerrutiDbContext Crear(string conexion) =>
+    new(new DbContextOptionsBuilder<BerrutiDbContext>().UseMySQL(conexion).AddInterceptors(new EsperaBloqueoInterceptor()).Options);
+
+static async Task VerificarIdentidadAsync(BerrutiDbContext contexto)
+{
+    await contexto.Database.OpenConnectionAsync();
+    await using var comando = contexto.Database.GetDbConnection().CreateCommand();
+    comando.CommandText = "SELECT DATABASE(), CURRENT_USER()";
+    await using var lector = await comando.ExecuteReaderAsync();
+    Verificar(await lector.ReadAsync(), "identity query returns a row");
+    Verificar(lector.GetString(0) == "berruticomprastests" && lector.GetString(1).Split('@')[0].Equals("berruti_purchase_test", StringComparison.OrdinalIgnoreCase),
+        "connected to the dedicated non-root test database");
+}
+
+// Solo aplica la migración AuditoriaAdministrativa sobre una base ya preparada.
+static async Task PrepareAsync()
+{
+    await using var contexto = Crear(ConexionValidada());
+    await VerificarIdentidadAsync(contexto);
+    var aplicadas = (await contexto.Database.GetAppliedMigrationsAsync()).ToList();
+    var pendientes = (await contexto.Database.GetPendingMigrationsAsync()).ToList();
+    if (aplicadas.Count == 0)
+        throw new HarnessFailure("prepare refused: the database has no applied migrations; run tests/MySqlPurchase --prepare on a fresh empty database first (it applies every migration)");
+    if (pendientes.Count == 0)
+    {
+        Console.WriteLine("Nothing to prepare: no pending migrations (AuditoriaAdministrativa is already applied).");
+        return;
+    }
+    var nombres = pendientes.Select(m => m[(m.IndexOf('_') + 1)..]).ToArray();
+    if (!nombres.SequenceEqual(["AuditoriaAdministrativa"]))
+        throw new HarnessFailure("prepare refused: the only pending migration allowed is AuditoriaAdministrativa; no cleanup was attempted");
+    await contexto.Database.MigrateAsync();
+    Console.WriteLine("Applied pending migration AuditoriaAdministrativa. No password, token, or connection string was printed.");
+}
+
+static async Task RunAsync()
+{
+    var conexion = ConexionValidada();
+    var password = Environment.GetEnvironmentVariable("DemoSeed__Contrasena");
+    if (string.IsNullOrWhiteSpace(password)) throw new HarnessFailure("missing DemoSeed__Contrasena");
+    await using (var contexto = Crear(conexion))
+    {
+        await VerificarIdentidadAsync(contexto);
+        await using var comando = contexto.Database.GetDbConnection().CreateCommand();
+        comando.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'auditoria_administrativa'";
+        Verificar(Convert.ToInt64(await comando.ExecuteScalarAsync()) == 1, "AuditoriaAdministrativa migration is applied (run --prepare if not)");
+    }
+
+    var f = await Fixture.CrearAsync(conexion, password);
+    await IdempotenciaAsync(f);
+    await CambioAuditadoAsync(f);
+    await AdministradorAsync(f);
+    await ActorInexistenteAsync(f);
+    await RolDesconocidoAsync(f);
+}
+
+// (a) Repetir el rol vigente no escribe auditoría ni toca usuario_rol.
+static async Task IdempotenciaAsync(Fixture f)
+{
+    var objetivo = await f.NuevoUsuarioAsync(nameof(RolIngreso.Pasajero));
+    var antes = await f.EstadoAsync(objetivo);
+    var r = await f.AsignarAsync(objetivo.Publico, nameof(RolIngreso.Pasajero), f.AdminA.Publico);
+    var despues = await f.EstadoAsync(objetivo);
+    Verificar(!r.CambioRealizado && r.Rol == nameof(RolIngreso.Pasajero), "same role reports CambioRealizado=false");
+    Verificar(despues.Auditorias == 0 && despues == antes, "same role writes no auditoria_administrativa row and leaves usuario_rol unchanged");
+}
+
+// (b) Un cambio real persiste el rol y exactamente una auditoría con el actor correcto, en la misma transacción.
+static async Task CambioAuditadoAsync(Fixture f)
+{
+    var objetivo = await f.NuevoUsuarioAsync(nameof(RolIngreso.Pasajero));
+    var r = await f.AsignarAsync(objetivo.Publico, nameof(RolIngreso.Cobrador), f.AdminA.Publico);
+    Verificar(r.CambioRealizado && r.Rol == nameof(RolIngreso.Cobrador), "a real change reports CambioRealizado=true");
+    var estado = await f.EstadoAsync(objetivo);
+    Verificar(estado.Membresias == 1 && estado.Rol == nameof(RolIngreso.Cobrador), "the new usuario_rol is persisted (single membership, new role)");
+    Verificar(estado.Auditorias == 1, "exactly one audit row is written for the change");
+    await using var contexto = Crear(f.Conexion);
+    var fila = await contexto.AuditoriasAdministrativas.AsNoTracking().SingleAsync(a => a.IdentificadorPublicoObjetivo == objetivo.Publico);
+    Verificar(fila.ActorUsuarioId == f.AdminA.Id && fila.Accion == "asignar_rol" && fila.Recurso == "usuario"
+        && fila.DetalleSeguro == nameof(RolIngreso.Cobrador) && fila.FechaUtc.Kind == DateTimeKind.Utc,
+        "the audit row records the correct actor, action, resource, target and role");
+}
+
+// (c) y (c2): regla del último administrador.
+// La base de prueba es compartida y puede tener otros Administrador. Para que (c) sea determinista, durante el caso se mueven
+// temporalmente a Pasajero todos los administradores salvo el objetivo, y se restauran siempre en `finally`. Es aceptable
+// porque la base es dedicada y descartable (AGENTS.md); ningún otro harness corre a la vez contra ella.
+static async Task AdministradorAsync(Fixture f)
+{
+    // (c2) Con otro administrador vigente (AdminA y AdminB siempre existen), degradar a un administrador es válido.
+    var tercero = await f.NuevoUsuarioAsync(nameof(RolIngreso.Administrador));
+    var permitido = await f.AsignarAsync(tercero.Publico, nameof(RolIngreso.Pasajero), f.AdminA.Publico);
+    Verificar(permitido.CambioRealizado && (await f.EstadoAsync(tercero)).Rol == nameof(RolIngreso.Pasajero),
+        "demoting an Administrador is allowed while another Administrador exists");
+
+    var ultimo = f.AdminB;
+    var rolAdmin = await f.RolIdAsync(nameof(RolIngreso.Administrador));
+    var rolPasajero = await f.RolIdAsync(nameof(RolIngreso.Pasajero));
+    List<string> otros;
+    await using (var contexto = Crear(f.Conexion))
+        otros = await contexto.UsuariosRoles.AsNoTracking().Where(m => m.RolId == rolAdmin && m.UsuarioId != ultimo.Id).Select(m => m.UsuarioId).ToListAsync();
+    try
+    {
+        foreach (var id in otros) await f.CambiarRolCrudoAsync(id, rolPasajero);
+        await using (var contexto = Crear(f.Conexion))
+            Verificar(await contexto.UsuariosRoles.CountAsync(m => m.RolId == rolAdmin) == 1, "precondition: the target is the only Administrador in the database");
+        var antes = await f.EstadoAsync(ultimo);
+        var totalAntes = await f.AuditoriasTotalesAsync();
+        var error = await Capturar(() => f.AsignarAsync(ultimo.Publico, nameof(RolIngreso.Pasajero), f.AdminA.Publico));
+        Verificar(error is UltimoAdministradorException, "removing the last Administrador is rejected (UltimoAdministradorException, mapped to 409)");
+        Verificar(await f.EstadoAsync(ultimo) == antes && antes.Rol == nameof(RolIngreso.Administrador) && await f.AuditoriasTotalesAsync() == totalAntes,
+            "the rejection leaves usuario_rol and auditoria_administrativa unchanged");
+    }
+    finally
+    {
+        foreach (var id in otros) await f.CambiarRolCrudoAsync(id, rolAdmin);
+    }
+}
+
+// (d) Un actor inexistente se rechaza sin cambiar datos.
+static async Task ActorInexistenteAsync(Fixture f)
+{
+    var objetivo = await f.NuevoUsuarioAsync(nameof(RolIngreso.Pasajero));
+    var antes = await f.EstadoAsync(objetivo);
+    var totalAntes = await f.AuditoriasTotalesAsync();
+    var error = await Capturar(() => f.AsignarAsync(objetivo.Publico, nameof(RolIngreso.Cobrador), "actor-inexistente-" + Guid.NewGuid().ToString("N")));
+    Verificar(error is ActorAdministrativoInexistenteException, "a missing actor is rejected (ActorAdministrativoInexistenteException, mapped to 401)");
+    Verificar(await f.EstadoAsync(objetivo) == antes && await f.AuditoriasTotalesAsync() == totalAntes,
+        "the missing-actor rejection leaves usuario_rol and auditoria_administrativa unchanged");
+}
+
+// (e) Un rol desconocido se rechaza sin cambiar datos.
+static async Task RolDesconocidoAsync(Fixture f)
+{
+    var objetivo = await f.NuevoUsuarioAsync(nameof(RolIngreso.Pasajero));
+    var antes = await f.EstadoAsync(objetivo);
+    var totalAntes = await f.AuditoriasTotalesAsync();
+    var error = await Capturar(() => f.AsignarAsync(objetivo.Publico, "RolInexistente", f.AdminA.Publico));
+    Verificar(error is RolNoDisponibleException, "an unknown role is rejected (RolNoDisponibleException, mapped to 409)");
+    Verificar(await f.EstadoAsync(objetivo) == antes && await f.AuditoriasTotalesAsync() == totalAntes,
+        "the unknown-role rejection leaves usuario_rol and auditoria_administrativa unchanged");
+}
+
+static async Task<Exception?> Capturar(Func<Task> accion)
+{
+    try { await accion(); return null; }
+    catch (Exception e) { return e; }
+}
+
+static void Verificar(bool condicion, string afirmacion)
+{
+    if (!condicion) throw new HarnessFailure(afirmacion);
+    Console.WriteLine($"PASS: {afirmacion}");
+}
+
+sealed record UsuarioPrueba(string Id, string Publico);
+
+sealed record EstadoUsuario(int Membresias, string? Rol, int Auditorias);
+
+sealed class Fixture
+{
+    public required string Conexion { get; init; }
+    public required string Password { get; init; }
+    public required string Sufijo { get; init; }
+    public required UsuarioPrueba AdminA { get; init; }
+    public required UsuarioPrueba AdminB { get; init; }
+
+    public static async Task<Fixture> CrearAsync(string conexion, string password)
+    {
+        var sufijo = Guid.NewGuid().ToString("N")[..12];
+        var f = new Fixture { Conexion = conexion, Password = password, Sufijo = sufijo, AdminA = new("", ""), AdminB = new("", "") };
+        // Dos administradores propios (GUID aislado): AdminA actúa y AdminB garantiza que siempre hay otro administrador.
+        var a = await f.NuevoUsuarioAsync(nameof(RolIngreso.Administrador));
+        var b = await f.NuevoUsuarioAsync(nameof(RolIngreso.Administrador));
+        return new Fixture { Conexion = conexion, Password = password, Sufijo = sufijo, AdminA = a, AdminB = b };
+    }
+
+    public async Task<UsuarioPrueba> NuevoUsuarioAsync(string rolNombre)
+    {
+        await using var contexto = Crear();
+        var cuentas = new CuentasRepository(contexto, new ContadoresRepository(contexto, new Correlativo()), new PasswordHasher<Usuario>());
+        var nombre = Enum.Parse<RolIngreso>(rolNombre);
+        var rol = await contexto.Roles.FirstOrDefaultAsync(r => r.Nombre == rolNombre) ?? await cuentas.CrearRolAsync(nombre);
+        var usuario = await cuentas.CrearUsuarioAsync("Prueba", $"admin.roles.{Guid.NewGuid():N}@example.test", Password, rol.Identificador);
+        return new UsuarioPrueba(usuario.Identificador, usuario.IdentificadorPublico);
+    }
+
+    public async Task<AsignacionRolRegistro> AsignarAsync(string objetivoPublico, string rol, string actorPublico)
+    {
+        await using var contexto = Crear();
+        return await new UsuariosAdministracionRepository(contexto).AsignarRolAsync(objetivoPublico, rol, actorPublico, DateTime.UtcNow, CancellationToken.None);
+    }
+
+    public async Task<EstadoUsuario> EstadoAsync(UsuarioPrueba usuario)
+    {
+        await using var contexto = Crear();
+        var roles = await (from m in contexto.UsuariosRoles.AsNoTracking()
+                           join r in contexto.Roles.AsNoTracking() on m.RolId equals r.Identificador
+                           where m.UsuarioId == usuario.Id
+                           select r.Nombre).ToListAsync();
+        var auditorias = await contexto.AuditoriasAdministrativas.AsNoTracking().CountAsync(a => a.IdentificadorPublicoObjetivo == usuario.Publico);
+        return new EstadoUsuario(roles.Count, roles.SingleOrDefault(), auditorias);
+    }
+
+    public async Task<int> AuditoriasTotalesAsync()
+    {
+        await using var contexto = Crear();
+        return await contexto.AuditoriasAdministrativas.AsNoTracking().CountAsync();
+    }
+
+    public async Task<string> RolIdAsync(string nombre)
+    {
+        await using var contexto = Crear();
+        return await contexto.Roles.AsNoTracking().Where(r => r.Nombre == nombre).Select(r => r.Identificador).SingleAsync();
+    }
+
+    // Cambio directo de usuario_rol, solo para aislar/restaurar el caso del último administrador (no pasa por el repositorio).
+    public async Task CambiarRolCrudoAsync(string usuarioId, string rolId)
+    {
+        await using var contexto = Crear();
+        await contexto.Database.ExecuteSqlInterpolatedAsync($"UPDATE usuario_rol SET rol_id = {rolId} WHERE usuario_id = {usuarioId}");
+    }
+
+    BerrutiDbContext Crear() =>
+        new(new DbContextOptionsBuilder<BerrutiDbContext>().UseMySQL(Conexion).AddInterceptors(new EsperaBloqueoInterceptor()).Options);
+}
+
+sealed class HarnessFailure(string message) : Exception(message);

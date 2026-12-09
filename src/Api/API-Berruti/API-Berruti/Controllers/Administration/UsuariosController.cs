@@ -1,4 +1,5 @@
 using API_Berruti.DTOs.Administration;
+using API_Berruti.Repositories.Administration;
 using API_Berruti.Services.Administration;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -27,7 +28,15 @@ public sealed class UsuariosController(IUsuariosAdministracionService service) :
         {
             return NotFound();
         }
-        catch (InvalidOperationException)
+        catch (ActorAdministrativoInexistenteException)
+        {
+            return Unauthorized();
+        }
+        catch (UltimoAdministradorException)
+        {
+            return Conflict();
+        }
+        catch (RolNoDisponibleException)
         {
             return Conflict();
         }

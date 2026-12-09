@@ -8,9 +8,13 @@ using API_Berruti.Models.Administration;
 using API_Berruti.Repositories.Administration;
 using API_Berruti.Services.Administration;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization.Policy;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 var fallos = 0;
 void Comprobar(string nombre, bool resultado)
@@ -34,7 +38,8 @@ var now = new DateTimeOffset(2026, 12, 4, 19, 0, 0, TimeSpan.Zero);
 var repo = new RepositorioFalso(new AsignacionRolRegistro("usuario-publico", "u@example.test", "Cobrador", false));
 var service = new UsuariosAdministracionService(repo, new RelojFalso(now));
 var unchanged = await service.AsignarRolAsync("usuario-publico", "Cobrador", "admin-publico", CancellationToken.None);
-Comprobar("el servicio conserva el resultado sin auditoría cuando el repositorio no detecta cambio", !unchanged.CambioRealizado && unchanged.Usuario.Rol == "Cobrador");
+// Solo pasa-plano: la ausencia real de auditoría al repetir el rol se prueba contra MySQL en tests/MySqlAdministration.
+Comprobar("el servicio pasa tal cual el resultado del repositorio (pass-through; no prueba auditoría)", !unchanged.CambioRealizado && unchanged.Usuario.Rol == "Cobrador");
 Comprobar("el servicio pasa actor público y hora UTC al repositorio", repo.Actor == "admin-publico" && repo.Fecha == now.UtcDateTime && repo.Fecha?.Kind == DateTimeKind.Utc);
 
 var http = new DefaultHttpContext();
@@ -44,6 +49,50 @@ var controllerInstance = new UsuariosController(new ServicioFalso())
 };
 var sinIdentidad = await controllerInstance.AsignarRol("usuario-publico", new AsignarRolDto { Rol = "Pasajero" }, CancellationToken.None);
 Comprobar("la acción rechaza un principal sin identidad de usuario", sinIdentidad.Result is UnauthorizedResult);
+
+// 401/403/200 del PUT con el esquema de AdministrativeDirectory, usando los metadatos [Authorize] reales de la acción.
+var metadatosPut = new EndpointMetadataCollection([.. action!.GetCustomAttributes(true), .. controller.GetCustomAttributes(true)]);
+var servicios = new ServiceCollection();
+servicios.AddLogging();
+servicios.AddRouting();
+servicios.AddAuthorization();
+servicios.AddSingleton<IAuthorizationMiddlewareResultHandler, ResultadoAutorizacionDePrueba>();
+using var proveedor = servicios.BuildServiceProvider();
+var middleware = new AuthorizationMiddleware(_ => Task.CompletedTask,
+    proveedor.GetRequiredService<IAuthorizationPolicyProvider>(), proveedor,
+    proveedor.GetRequiredService<ILogger<AuthorizationMiddleware>>());
+await ComprobarAutorizacionAsync("PUT rol sin identidad recibe 401", null, StatusCodes.Status401Unauthorized);
+await ComprobarAutorizacionAsync("PUT rol con rol Pasajero recibe 403", "Pasajero", StatusCodes.Status403Forbidden);
+await ComprobarAutorizacionAsync("PUT rol con rol Cobrador recibe 403", "Cobrador", StatusCodes.Status403Forbidden);
+await ComprobarAutorizacionAsync("PUT rol con rol Administrador llega a la acción", "Administrador", StatusCodes.Status200OK);
+
+async Task ComprobarAutorizacionAsync(string nombre, string? rol, int esperado)
+{
+    var contexto = new DefaultHttpContext { RequestServices = proveedor };
+    contexto.SetEndpoint(new Endpoint(_ => Task.CompletedTask, metadatosPut, "asignar-rol"));
+    if (rol is not null)
+        contexto.User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.Role, rol)], "RolesTests", ClaimTypes.Name, ClaimTypes.Role));
+    await middleware.Invoke(contexto);
+    Comprobar($"{nombre} (HTTP {contexto.Response.StatusCode})", contexto.Response.StatusCode == esperado);
+}
+
+// Traducción del controller: excepciones propias → HTTP; la genérica InvalidOperationException ya no se traduce a 409.
+async Task<IActionResult?> LlamarAsync(Exception? error)
+{
+    var principal = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "admin-publico")], "RolesTests"));
+    var instancia = new UsuariosController(new ServicioFalso(error))
+    {
+        ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = principal } }
+    };
+    return (await instancia.AsignarRol("usuario-publico", new AsignarRolDto { Rol = "Pasajero" }, CancellationToken.None)).Result;
+}
+Comprobar("último administrador responde 409", await LlamarAsync(new UltimoAdministradorException()) is ConflictResult);
+Comprobar("rol no disponible responde 409", await LlamarAsync(new RolNoDisponibleException()) is ConflictResult);
+Comprobar("actor inexistente responde 401 (no 404)", await LlamarAsync(new ActorAdministrativoInexistenteException()) is UnauthorizedResult);
+Comprobar("usuario objetivo inexistente responde 404", await LlamarAsync(new KeyNotFoundException()) is NotFoundResult);
+var propagada = false;
+try { await LlamarAsync(new InvalidOperationException("SingleOrDefault")); } catch (InvalidOperationException) { propagada = true; }
+Comprobar("una InvalidOperationException genérica no se traduce a 409", propagada);
 
 var context = new BerrutiDbContext(new DbContextOptionsBuilder<BerrutiDbContext>()
     .UseMySQL("server=localhost;database=metadata_only;user=none;password=none")
@@ -71,13 +120,24 @@ sealed class RepositorioFalso(AsignacionRolRegistro resultado) : IUsuariosAdmini
     }
 }
 
-sealed class ServicioFalso : IUsuariosAdministracionService
+sealed class ResultadoAutorizacionDePrueba : IAuthorizationMiddlewareResultHandler
+{
+    public Task HandleAsync(RequestDelegate next, HttpContext context, AuthorizationPolicy policy, PolicyAuthorizationResult result)
+    {
+        if (result.Challenged) { context.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; }
+        if (result.Forbidden) { context.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; }
+        context.Response.StatusCode = StatusCodes.Status200OK;
+        return next(context);
+    }
+}
+
+sealed class ServicioFalso(Exception? error = null) : IUsuariosAdministracionService
 {
     public Task<IReadOnlyList<UsuarioDirectorioDto>> ListarAsync(CancellationToken cancellationToken) =>
         Task.FromResult<IReadOnlyList<UsuarioDirectorioDto>>([]);
 
     public Task<AsignarRolRespuestaDto> AsignarRolAsync(string identificadorPublico, string rol, string actorIdentificadorPublico, CancellationToken cancellationToken) =>
-        Task.FromResult(new AsignarRolRespuestaDto(new UsuarioDirectorioDto(identificadorPublico, "u@example.test", rol), true));
+        error is not null ? Task.FromException<AsignarRolRespuestaDto>(error) : Task.FromResult(new AsignarRolRespuestaDto(new UsuarioDirectorioDto(identificadorPublico, "u@example.test", rol), true));
 }
 
 sealed class RelojFalso(DateTimeOffset ahora) : TimeProvider
