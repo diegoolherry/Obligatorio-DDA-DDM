@@ -35,11 +35,11 @@ public class TramosService(ITramosRepository repository) : ITramosService
         await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "actualizar", tramo.Id, "Tramo actualizado");
         return await MapearAsync(tramo);
     }
-    public async Task EliminarAsync(string id)
+    public async Task EliminarAsync(string id, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var tramo = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
         await repository.EliminarAsync(tramo);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "eliminar", tramo.Id, "Tramo eliminado");
     }
     private async Task<Tramo> CrearEntidadAsync(TramoDto dto)
     {

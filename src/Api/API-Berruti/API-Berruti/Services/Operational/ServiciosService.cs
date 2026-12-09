@@ -27,11 +27,11 @@ public class ServiciosService(IServiciosRepository repository) : IServiciosServi
         await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "actualizar", servicio.Id, "Servicio actualizado");
         return ToDto(servicio);
     }
-    public async Task EliminarAsync(string id)
+    public async Task EliminarAsync(string id, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var servicio = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
         await repository.EliminarAsync(servicio);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "eliminar", servicio.Id, "Servicio eliminado");
     }
     private async Task ValidarAsync(ServicioDto dto)
     {

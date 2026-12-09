@@ -42,8 +42,12 @@ public class TramosController(ITramosService service, TimeProvider reloj) : Cont
     [HttpDelete("{id}")]
     public async Task<IActionResult> Eliminar(string id)
     {
-        try { await service.EliminarAsync(id); return NoContent(); }
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(actor)) return Unauthorized();
+        try { await service.EliminarAsync(id, actor, reloj.GetUtcNow().UtcDateTime); return NoContent(); }
         catch (KeyNotFoundException) { return NotFound(); }
+        catch (ActorAdministrativoInexistenteException) { return Unauthorized(); }
+        catch (CatalogoEscrituraConcurrenteException e) { return Conflict(e.Message + " Volvé a intentarlo."); }
         catch (Microsoft.EntityFrameworkCore.DbUpdateException) { return Conflict("No se puede eliminar un tramo utilizado por otros datos."); }
     }
 }

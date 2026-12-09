@@ -343,7 +343,6 @@ internal sealed class MemoryTarifasRepository : ITarifasRepository
     public Task<Tarifa?> BuscarAsync(string id) => Task.FromResult(Items.FirstOrDefault(t => t.Id == id));
     public Task<bool> ExisteTramoAsync(string tramoId) => Task.FromResult(true);
     public Task AgregarAsync(Tarifa tarifa) { Items.Add(tarifa); return Task.CompletedTask; }
-    public Task GuardarAsync() => Task.CompletedTask;
     public Task GuardarConAuditoriaAsync(string actor, DateTime fechaUtc, string accion, string objetivo, string detalle) => Task.CompletedTask;
     public Task EliminarAsync(Tarifa tarifa) { Items.Remove(tarifa); return Task.CompletedTask; }
 }

@@ -37,6 +37,8 @@ if (args.Length == 0 || args.SequenceEqual(["--plan"]))
     Console.WriteLine("       (h) MVP-007-08 (#165): creating and updating a parada and a tramo through the real repositories and services writes the entity and exactly one audit row each (actor/accion/recurso/target checked); with a missing actor ActorAdministrativoInexistenteException is thrown and no entity or audit row is written (row counts before/after).");
     Console.WriteLine("       (i) MVP-007-09 (#166): generation through the real GeneracionServiciosService and GeneracionServiciosRepository (isolated catalog: GUID paradas/bloque/ruta/salida and a date range in 2099) writes the new tramos, servicios and salida and exactly one audit row per new tramo and per new servicio (actor/accion/recurso/target checked);");
     Console.WriteLine("       repeating the same generation writes no new audit row and leaves the SA- counter unchanged; a missing actor throws ActorAdministrativoInexistenteException and rolls back everything (no salida, servicio, tramo or audit row written and the SA- counter unchanged); a null actor (local reset) generates without audit rows.");
+    Console.WriteLine("       (j) MVP-007-10: deleting a tramo, a servicio and a tarifa through the real repositories and services removes the entity and writes exactly one audit row each (accion eliminar, recurso, target = id, actor, UTC date);");
+    Console.WriteLine("       with a missing actor ActorAdministrativoInexistenteException is thrown, the entity is still present and the audit count is unchanged; deleting a tramo used by a servicio still fails with DbUpdateException (mapped to 409) and writes no audit row.");
     Console.WriteLine(uso);
     return 0;
 }
@@ -137,6 +139,7 @@ static async Task RunAsync()
     await DegradacionesConcurrentesUltimosAdministradoresAsync(f);
     await AuditoriaCatalogoAsync(f);
     await AuditoriaGeneracionAsync(f);
+    await AuditoriaBorradosCatalogoAsync(f);
 }
 
 // (h) Paradas y tramos reales: la entidad y su auditoría se guardan juntas (un único SaveChanges) y, sin actor, no se escribe nada.
@@ -181,6 +184,65 @@ static async Task AuditoriaCatalogoAsync(Fixture f)
         && await f.ExisteAsync(c => c.Paradas.AnyAsync(p => p.Id == parada.Id && p.Nombre == "Auditada A2 " + f.Sufijo))
         && await f.ExisteAsync(c => c.Tramos.AnyAsync(t => t.Id == tramo.Id && t.DestinoId == tercera.Id)),
         "(h) the missing-actor rejections wrote no audit row, created no parada/tramo and left the existing rows unchanged");
+}
+
+// (j) MVP-007-10: borrados de tramo, servicio y tarifa con el repositorio y el servicio reales: éxito (entidad borrada + una fila de auditoría) y
+// rollback (actor inexistente: la entidad sigue y la cantidad de auditorías no cambia). Paradas y tramos propios (GUID aislado).
+static async Task AuditoriaBorradosCatalogoAsync(Fixture f)
+{
+    var fecha = DateTime.UtcNow;
+    var origen = await f.CatalogoAsync(c => new ParadasService(new ParadasRepository(c)).CrearAsync(new ParadaDto { Nombre = "Borrado A " + f.Sufijo, Latitud = -33m, Longitud = -58m }, f.AdminA.Publico, fecha));
+    var destino = await f.CatalogoAsync(c => new ParadasService(new ParadasRepository(c)).CrearAsync(new ParadaDto { Nombre = "Borrado B " + f.Sufijo, Latitud = -34m, Longitud = -57m }, f.AdminA.Publico, fecha));
+    var dtoServicio = new ServicioDto { Salida = fecha.AddDays(400), Llegada = fecha.AddDays(400).AddHours(1), Capacidad = 10, PoliticaAsiento = PoliticaAsiento.SinAsiento };
+    var dtoTarifa = new TarifaDto { Importe = 100m, VigenteDesde = fecha.Date, VigenteHasta = fecha.Date.AddDays(30) };
+
+    async Task<string> NuevoTramoAsync() => (await f.CatalogoAsync(c => new TramosService(new TramosRepository(c)).CrearAsync(new TramoDto { OrigenId = origen.Id!, DestinoId = destino.Id! }, f.AdminA.Publico, fecha))).Id!;
+    async Task<string> NuevoServicioAsync(string tramoId) { dtoServicio.TramoId = tramoId; return (await f.CatalogoAsync(c => new ServiciosService(new ServiciosRepository(c)).CrearAsync(dtoServicio, f.AdminA.Publico, fecha))).Id!; }
+    async Task<string> NuevaTarifaAsync(string tramoId) { dtoTarifa.TramoId = tramoId; return (await f.CatalogoAsync(c => new TarifasService(new TarifasRepository(c)).CrearAsync(dtoTarifa, f.AdminA.Publico, fecha))).Id!; }
+
+    var tramoId = await NuevoTramoAsync();
+    var servicioId = await NuevoServicioAsync(tramoId);
+    var tarifaId = await NuevaTarifaAsync(tramoId);
+    var inexistente = "actor-inexistente-" + Guid.NewGuid().ToString("N");
+
+    // Rollback: con un actor inexistente no se borra nada ni se escribe auditoría.
+    var totalAntes = await f.AuditoriasTotalesAsync();
+    var errores = new[]
+    {
+        await Capturar(() => f.CatalogoAsync(async c => { await new ServiciosService(new ServiciosRepository(c)).EliminarAsync(servicioId, inexistente, fecha); return true; })),
+        await Capturar(() => f.CatalogoAsync(async c => { await new TarifasService(new TarifasRepository(c)).EliminarAsync(tarifaId, inexistente, fecha); return true; })),
+        await Capturar(() => f.CatalogoAsync(async c => { await new TramosService(new TramosRepository(c)).EliminarAsync(tramoId, inexistente, fecha); return true; }))
+    };
+    Verificar(errores.All(e => e is ActorAdministrativoInexistenteException), "(j) a missing actor on servicio/tarifa/tramo delete throws ActorAdministrativoInexistenteException (mapped to 401)");
+    Verificar(await f.AuditoriasTotalesAsync() == totalAntes
+        && await f.ExisteAsync(c => c.Servicios.AnyAsync(x => x.Id == servicioId)) && await f.ExisteAsync(c => c.Tarifas.AnyAsync(x => x.Id == tarifaId))
+        && await f.ExisteAsync(c => c.Tramos.AnyAsync(x => x.Id == tramoId)),
+        "(j) the missing-actor delete rejections left servicio, tarifa and tramo present and wrote no audit row");
+
+    // Un tramo usado por un servicio sigue sin poder borrarse (DbUpdateException → 409) y no deja auditoría.
+    var enUso = await Capturar(() => f.CatalogoAsync(async c => { await new TramosService(new TramosRepository(c)).EliminarAsync(tramoId, f.AdminA.Publico, fecha); return true; }));
+    Verificar(enUso is DbUpdateException && await f.AuditoriasTotalesAsync() == totalAntes && await f.ExisteAsync(c => c.Tramos.AnyAsync(x => x.Id == tramoId)),
+        "(j) deleting a tramo used by a servicio fails with DbUpdateException (409) and writes no audit row");
+
+    // Éxito: una fila de auditoría por borrado, con actor, acción, recurso, objetivo y fecha UTC.
+    async Task VerificarAuditoriaAsync(string recurso, string id, string nombre)
+    {
+        var filas = await f.AuditoriasCatalogoAsync(recurso, id);
+        var borrado = filas.Where(a => a.Accion == "eliminar").ToList();
+        Verificar(borrado.Count == 1 && borrado[0].ActorUsuarioId == f.AdminA.Id && borrado[0].Recurso == recurso && borrado[0].IdentificadorPublicoObjetivo == id
+            && borrado[0].FechaUtc.Kind == DateTimeKind.Utc && Math.Abs((borrado[0].FechaUtc - fecha).TotalSeconds) < 1,
+            $"(j) deleting a {nombre} writes exactly one audit row (accion eliminar, recurso, target = id, actor, UTC date)");
+    }
+    await f.CatalogoAsync(async c => { await new ServiciosService(new ServiciosRepository(c)).EliminarAsync(servicioId, f.AdminA.Publico, fecha); return true; });
+    Verificar(!await f.ExisteAsync(c => c.Servicios.AnyAsync(x => x.Id == servicioId)), "(j) the deleted servicio is gone");
+    await VerificarAuditoriaAsync("servicio", servicioId, "servicio");
+    await f.CatalogoAsync(async c => { await new TarifasService(new TarifasRepository(c)).EliminarAsync(tarifaId, f.AdminA.Publico, fecha); return true; });
+    Verificar(!await f.ExisteAsync(c => c.Tarifas.AnyAsync(x => x.Id == tarifaId)), "(j) the deleted tarifa is gone");
+    await VerificarAuditoriaAsync("tarifa", tarifaId, "tarifa");
+    await f.CatalogoAsync(async c => { await new TramosService(new TramosRepository(c)).EliminarAsync(tramoId, f.AdminA.Publico, fecha); return true; });
+    Verificar(!await f.ExisteAsync(c => c.Tramos.AnyAsync(x => x.Id == tramoId)), "(j) the deleted tramo is gone");
+    await VerificarAuditoriaAsync("tramo", tramoId, "tramo");
+    Verificar(await f.AuditoriasTotalesAsync() == totalAntes + 3, "(j) the three deletes added exactly three audit rows");
 }
 
 // (i) Generación real: el servicio y el repositorio reales contra MySQL. El catálogo es propio y aislado (GUID): las paradas, el bloque, la ruta y la
