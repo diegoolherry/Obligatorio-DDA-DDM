@@ -385,3 +385,7 @@ h1:focus { outline: none; }
 .opcion-itinerario { display: block; padding: var(--spacing-3) var(--spacing-4); border: 1.5px solid var(--color-border-200); border-radius: var(--radius-md); margin-bottom: var(--spacing-2); }
 .opcion-itinerario.elegida { border-color: var(--color-primary-600); border-width: 2px; }
 .opcion-itinerario input { width: auto; min-height: 0; margin-right: var(--spacing-2); }
+
+/* FIN-029: mapa de viajes en curso del inicio. */
+.mapa-viajes { margin-top: var(--spacing-4); }
+.viajes-en-curso { margin-top: var(--spacing-8); }

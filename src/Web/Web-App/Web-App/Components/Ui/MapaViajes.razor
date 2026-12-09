@@ -1,0 +1,77 @@
+@using LeafletForBlazor
+@using static LeafletForBlazor.Map
+@using LeafletForBlazor.techs.core.Appearance
+
+@* Mapa del inicio con un marcador por viaje en curso. Encapsula LeafletForBlazor como MapaPosicion, que sigue siendo el de un solo marcador. *@
+<div class="mapa-viajes" role="region" aria-label="@Descripcion">
+    <Map loadParameters="@_carga" height="360px" width="100%" workingWithBootstrap="false" OnAfterMapLoaded="AlCargarMapaAsync" />
+</div>
+
+@code {
+    // Departamento de Colonia.
+    private const double LatitudInicial = -34.2, LongitudInicial = -57.6;
+    private const int ZoomInicial = 9;
+
+    /// <summary>Marcadores a mostrar; al cambiar el conjunto se redibuja.</summary>
+    [Parameter] public IReadOnlyList<ViajesMapa.Marcador> Marcadores { get; set; } = [];
+
+    private Map? _mapa;
+    private readonly SemaphoreSlim _sincronizando = new(1, 1);
+    private bool _hayMarcadores;
+    private IReadOnlyList<ViajesMapa.Marcador> _mostrados = [];
+    private LeafletForBlazor.techs.maps.Leaflet.LoadParameters _carga = default!;
+
+    private string Descripcion => Marcadores.Count == 1
+        ? "Mapa con 1 viaje en curso."
+        : $"Mapa con {Marcadores.Count} viajes en curso.";
+
+    protected override void OnInitialized() =>
+        _carga = new()
+        {
+            location = new() { latitude = LatitudInicial, longitude = LongitudInicial },
+            zoomLevel = ZoomInicial,
+            showAttribution = true
+        };
+
+    private async Task AlCargarMapaAsync(MapEventArgs args)
+    {
+        _mapa = args.sender as Map;
+        if (_mapa is null) return;
+        var puntos = _mapa.Geometric.Points;
+        // Estilo y etiqueta se declaran una vez y valen para los puntos que se agreguen después.
+        // `${value}` lo reemplaza LeafletForBlazor por StreamPoint.value (la etiqueta ya codificada).
+        await puntos.Appearance(s => s.type == "viaje").SetStyle(new PointStyle
+        {
+            title = "Viajes en curso", radius = 10, fillColor = "#C41E24", fillOpacity = 1,
+            color = "#FFFFFF", weight = 3, opacity = 1
+        });
+        await puntos.Appearance(s => s.type == "viaje").SetLabel(new Label { title = "Viaje", text = "${value}" });
+        await SincronizarAsync();
+    }
+
+    protected override Task OnParametersSetAsync() => _mapa is null ? Task.CompletedTask : SincronizarAsync();
+
+    private async Task SincronizarAsync()
+    {
+        // Una sincronización a la vez: dos refrescos seguidos no deben duplicar marcadores.
+        await _sincronizando.WaitAsync();
+        try
+        {
+            if (_mapa is null || !ViajesMapa.Cambio(_mostrados, Marcadores)) return;
+            var nuevos = Marcadores;
+            _mostrados = nuevos;
+            var puntos = _mapa.Geometric.Points;
+            if (_hayMarcadores) { await puntos.Remove(); _hayMarcadores = false; }
+            if (nuevos.Count == 0) return;
+            await puntos.Add(nuevos.Select(m => new StreamPoint
+            {
+                guid = Guid.NewGuid(),
+                type = "viaje",
+                value = m.Etiqueta,
+                coordinates = new Coordinates { xy = [m.Latitud, m.Longitud] }
+            }).ToList());
+            _hayMarcadores = true;
+        }
+        finally { _sincronizando.Release(); }
+    }
+}

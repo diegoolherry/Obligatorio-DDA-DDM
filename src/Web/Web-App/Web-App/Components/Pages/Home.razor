@@ -1,7 +1,12 @@
 @page "/"
 @using Web_App.Models.Catalogo
 @using Web_App.Services.Catalogo
+@using Web_App.Models.Location
+@using Web_App.Services.Location
+@using Web_App.Components.Ui
+@implements IAsyncDisposable
 @inject CatalogoCliente Cliente
+@inject MapaPublicoCliente MapaCliente
 
 <PageTitle>Berrutti · Inicio</PageTitle>
 
@@ -26,11 +31,52 @@
         <Tarjeta>
             <h2 class="h3">Ubicación del servicio</h2>
             <p>Última posición conocida de un servicio y su llegada aproximada.</p>
-            <p class="card-soft small">Requiere ingresar como pasajero.</p>
+            <p class="card-soft small">El mapa de abajo es público; el detalle de un servicio requiere ingresar como pasajero.</p>
             <a href="pasajero/ubicacion">Ver ubicación</a>
         </Tarjeta>
     </div>
 </div>
+
+<section class="card viajes-en-curso" aria-labelledby="titulo-viajes" aria-busy="@_cargandoViajes.ToString().ToLowerInvariant()">
+    <h2 id="titulo-viajes">Viajes en curso</h2>
+    @if (_cargandoViajes)
+    {
+        <Alerta>Cargando viajes en curso…</Alerta>
+    }
+    else if (_viajes is null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos cargar los viajes en curso">
+            @_errorViajes
+            <br /><button type="button" class="btn btn-secondary" @onclick="CargarViajesAsync">Reintentar</button>
+        </Alerta>
+    }
+    else
+    {
+        @if (_errorViajes != null)
+        {
+            <Alerta Tipo="TipoAviso.Advertencia">No pudimos actualizar los viajes; se muestra la última posición conocida. @_errorViajes</Alerta>
+        }
+        @if (_viajes.Count == 0)
+        {
+            <Alerta>No hay viajes en curso con ubicación reciente.</Alerta>
+        }
+        else
+        {
+            <MapaViajes Marcadores="@_marcadores" />
+            <ul class="list-plain list-rows">
+                @foreach (var viaje in _viajes)
+                {
+                    <li class="linea">
+                        <strong>@viaje.Ruta</strong>
+                        <span class="text-secondary">
+                            Servicio @viaje.ServicioId · @viaje.Salida.ToString("HH:mm")–@viaje.Llegada.ToString("HH:mm") · posición de hace @((int)Math.Round(viaje.AntiguedadSegundos)) s
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>
 
 <section class="card lineas" aria-labelledby="titulo-lineas" aria-busy="@_cargando.ToString().ToLowerInvariant()">
     <h2 id="titulo-lineas">Líneas y paradas</h2>
@@ -72,7 +118,59 @@
     private bool _cargando = true;
     private string? _error;
 
+    private static readonly TimeSpan PeriodoRefresco = TimeSpan.FromSeconds(30);
+    private List<ViajeEnCursoDto>? _viajes;
+    private IReadOnlyList<ViajesMapa.Marcador> _marcadores = [];
+    private bool _cargandoViajes = true;
+    private string? _errorViajes;
+    private readonly CancellationTokenSource _cancelar = new();
+    private Task? _refresco;
+
     protected override async Task OnInitializedAsync() => await CargarAsync();
+
+    // El refresco periódico arranca solo con el circuito interactivo, no durante el prerender.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await CargarViajesAsync();
+        _refresco = RefrescarPeriodicamenteAsync();
+    }
+
+    private async Task RefrescarPeriodicamenteAsync()
+    {
+        using var timer = new PeriodicTimer(PeriodoRefresco);
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_cancelar.Token))
+                await CargarViajesAsync();
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    // Un refresco fallido conserva los últimos marcadores y avisa sin bloquear; sin datos previos muestra el error.
+    private async Task CargarViajesAsync()
+    {
+        var primera = _viajes is null;
+        if (primera) { _cargandoViajes = true; _errorViajes = null; await InvokeAsync(StateHasChanged); }
+        var (item, error) = await MapaCliente.ViajesEnCursoAsync(_cancelar.Token);
+        if (_cancelar.IsCancellationRequested) return;
+        if (item is not null)
+        {
+            _viajes = item;
+            var nuevos = ViajesMapa.Marcadores(item);
+            if (ViajesMapa.Cambio(_marcadores, nuevos)) _marcadores = nuevos;
+        }
+        _errorViajes = error;
+        _cargandoViajes = false;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _cancelar.CancelAsync();
+        if (_refresco is not null) await _refresco;
+        _cancelar.Dispose();
+    }
 
     private async Task CargarAsync()
     {

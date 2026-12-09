@@ -1,4 +1,5 @@
 using Web_App.Components.Ui;
+using Web_App.Models.Location;
 
 // FIN-021: cálculos del mapa de la Web que no dependen de Leaflet ni del navegador.
 // El comportamiento con Leaflet (clic, centrado) se verifica con el recorrido manual del PR.
@@ -25,6 +26,24 @@ var clic = CoordenadasMapa.DesdeClic(-34.46261234567, -57.84009876543);
 Check(clic == (-34.462612m, -57.840099m), "el clic se redondea a 6 decimales");
 var clicOtraCopia = CoordenadasMapa.DesdeClic(-34.5, 302.16);
 Check(clicOtraCopia == (-34.5m, -57.84m), "el clic en otra copia del mundo cae en la longitud equivalente");
+
+// FIN-029: mapa de viajes en curso.
+ViajeEnCursoDto Viaje(string servicio, string ruta, decimal lat, decimal lng) => new()
+{
+    ServicioId = servicio, Ruta = ruta, Salida = new DateTime(2026, 12, 8, 8, 30, 0), Llegada = new DateTime(2026, 12, 8, 10, 0, 0),
+    Latitud = lat, Longitud = lng
+};
+var etiqueta = ViajesMapa.Etiqueta(Viaje("S-12", "Colonia - Montevideo", -34.4m, -57.8m));
+Check(etiqueta.Contains("Colonia - Montevideo") && etiqueta.Contains("S-12") && etiqueta.Contains("08:30"), "la etiqueta identifica ruta, servicio y salida");
+var peligrosa = ViajesMapa.Etiqueta(Viaje("S<1>", "<script>alert(1)</script> & Cía", -34.4m, -57.8m));
+Check(!peligrosa.Contains('<') && !peligrosa.Contains('>') && peligrosa.Contains("&lt;script&gt;") && peligrosa.Contains("&amp;"), "la etiqueta codifica <script> y &");
+var marcadores = ViajesMapa.Marcadores([Viaje("A", "R", -34.4m, -57.8m), Viaje("B", "R", 95m, -57m), Viaje("C", "R", -34m, -181m)]);
+Check(marcadores.Count == 1 && marcadores[0].ServicioId == "A", "las coordenadas fuera de rango se omiten");
+var igual = ViajesMapa.Marcadores([Viaje("A", "R", -34.4m, -57.8m)]);
+Check(!ViajesMapa.Cambio(marcadores, igual), "un conjunto sin cambios no se redibuja");
+var movido = ViajesMapa.Marcadores([Viaje("A", "R", -34.41m, -57.8m)]);
+Check(ViajesMapa.Cambio(marcadores, movido), "una posición movida redibuja");
+Check(ViajesMapa.Cambio(marcadores, []), "un conjunto vacío tras uno con viajes redibuja");
 
 Console.WriteLine(fallas.Count == 0 ? $"{total}/{total} Web map checks passed." : $"FAIL: {string.Join("; ", fallas)}");
 return fallas.Count == 0 ? 0 : 1;
