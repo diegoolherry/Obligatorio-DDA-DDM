@@ -1704,6 +1704,34 @@
         "El cambio de rol y el registro persistente de actor, fecha, usuario público y rol asignado se guardan juntos; repetir el rol vigente no crea otra auditoría.",
         "La interfaz confirma el cambio, informa que JWT vigentes conservan el rol hasta su expiración y permite reintentar errores; pruebas cubren autorización, validación, actor y auditoría."
       ]
+    },
+    {
+      "id": "MVP-007-04",
+      "parentId": "MVP-007",
+      "name": "Auditar operaciones administrativas de abonos",
+      "description": "Registrar actor y fecha UTC para asignaciones, renovaciones, suspensiones y reactivaciones exitosas de abonos, sin cambiar sus reglas ni credenciales.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T18:21:44-03:00",
+      "startedAt": "2026-12-04T18:21:44-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #162; commit 877d62b. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161).\n(2) API: 0 errores; AbonoAssignment: 226 PASS; OperationalAdministration: 191 checks estructurales; MySqlAbonos (MySQL de prueba): 126 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-006",
+        "MVP-007-02"
+      ],
+      "acceptanceCriteria": [
+        "Las operaciones administrativas exitosas de asignar, renovar, suspender y reactivar registran actor obtenido de la identidad validada y fecha UTC en la auditoría ya existente.",
+        "El cambio de estado y su auditoría se guardan en la misma transacción; una operación sin cambio o fallida no genera evento.",
+        "Los eventos solo incluyen identidad pública de objetivo y detalle seguro, sin QR, tokens, credenciales ni datos secretos; se mantienen las reglas vigentes de abonos."
+      ]
     }
   ]
 }
