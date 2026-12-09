@@ -12,7 +12,7 @@ List → detail pattern for «Ubicación del servicio» (passenger) and «Compar
 ## Tasks
 
 - T1 (S1-S3) worker: wire `ListWithDetail` / `ServiceDetailScreen` (already in `LocationParts.tsx`) into `ServiceLocation.tsx` and `LocationSharing.tsx`. Commit: 8a40bc7.
-- T2 (S3) manual: Expo Go walkthrough done by Diego (L6); test APK pending. Commit: n/a.
+- T2 (S3) manual: Expo Go walkthrough (L6) and APK walkthrough (L7) done by Diego. Commit: n/a.
 
 ## Log
 
@@ -22,3 +22,4 @@ List → detail pattern for «Ubicación del servicio» (passenger) and «Compar
 - L4 (parent): `app/compartir.tsx` is not wrapped in `FocusedOnly`, so `LocationSharing` state (and sharing) survives tab changes; `app/ubicacion.tsx` is, so the passenger screen remounts on each visit. Android hardware back is not handled, consistent with `MyTickets`/`TicketDetail`.
 - L5 (parent): verification finding 1: `display: 'none'` on the list wrapper may reset the scroll offset on Android, so S1 «conservando la posición» was not guaranteed. Fix: `ListWithDetail` keeps the list at `flex-1` (never hidden or resized) and draws the detail in an `absolute inset-0 bg-surface-50` overlay; the list gets `pointerEvents="none"`, `accessibilityElementsHidden` and `importantForAccessibility="no-hide-descendants"` while the detail is open.
 - L6 (user, 2026-12-08, Expo Go on iPhone): passenger detail shows «Volver a la lista» on top, map without marker for a 30 min old position (stale notice) and with marker for a 34 s old one; «ya funciono el recorrido de cobrador tmb». Pending: APK walkthrough after PRs #189 and #187; Validar error on collector login is the bug fixed by PR #188, not FIN-026.
+- L7 (user, 2026-12-08, APK EAS 3e5954d4 from main d886efa, Android): passenger «anda», collector «anda», Validar lists the services (PR #188), map shows «Mapa no disponible en esta versión.» without a crash. FIN-016 already done in main; FIN-026 closed in docs/tasks.json.
