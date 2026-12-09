@@ -9,5 +9,6 @@ public interface ITarifasRepository
     Task<bool> ExisteTramoAsync(string tramoId);
     Task AgregarAsync(Tarifa tarifa);
     Task GuardarAsync();
+    Task GuardarConAuditoriaAsync(string actorIdentificadorPublico, DateTime fechaUtc, string accion, string objetivo, string detalle);
     Task EliminarAsync(Tarifa tarifa);
 }

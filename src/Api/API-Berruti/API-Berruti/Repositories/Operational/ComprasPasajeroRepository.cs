@@ -40,7 +40,8 @@ public sealed class ComprasPasajeroRepository : IComprasPasajeroRepository
         join ticket in contexto.Set<Ticket>().AsNoTracking() on compraServicio.Id equals ticket.CompraServicioId
         join tramo in contexto.TramosIntentoCompra.AsNoTracking()
             on new { compraServicio.IntentoId, compraServicio.Orden } equals new { tramo.IntentoId, tramo.Orden }
+        join pago in contexto.Set<Pago>().AsNoTracking() on compraServicio.PagoId equals pago.Id
         select new TicketCompraRegistro(compraServicio.IntentoId, new TicketRegistro(ticket.Id, ticket.QrOpaco, ticket.UsadoUtc,
             tramo.Orden, tramo.ServicioId, tramo.TramoId, tramo.OrigenNombre, tramo.DestinoNombre, tramo.Salida, tramo.Llegada,
-            tramo.PoliticaAsiento, tramo.NumeroAsiento));
+            tramo.PoliticaAsiento, tramo.NumeroAsiento, pago.Estado == EstadoPago.Devuelto));
 }

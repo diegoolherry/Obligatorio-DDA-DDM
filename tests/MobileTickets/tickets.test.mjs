@@ -150,3 +150,43 @@ test('card titles and accessibility labels read as a route', () => {
   assert.equal(format.routeTitle(unused), 'Ombúes de Lavalle a Radial');
   assert.equal(format.cardAccessibilityLabel(unused), 'Ombúes de Lavalle a Radial, Sin usar, 07:00, Vie 13/11/2026');
 });
+
+// ---- FIN-013: tickets anulados por devolución del pago --------------------------------------
+
+const voided = { ...base, ticketId: 'T-4', estado: 'anulado', qrOpaco: 'qr-secret-4', usadoUtc: null };
+
+test('an anulado ticket parses and is listed under anteriores', async () => {
+  const { tickets } = fixture(answer(200, { vigentes: [], anteriores: [voided] }));
+  const result = await tickets.listTickets();
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.data.anteriores.map(t => [t.ticketId, t.estado]), [['T-4', 'anulado']]);
+});
+
+test('an unknown estado is still an invalidResponse', async () => {
+  const reply = answer(200, { vigentes: [], anteriores: [{ ...voided, estado: 'reembolsado' }] });
+  assert.equal((await fixture(reply).tickets.listTickets()).failure, 'invalidResponse');
+});
+
+test('anulado badge uses the word and a non-color icon', () => {
+  assert.deepEqual(format.statusBadge('anulado'), { label: 'Anulado', icon: '⊘', kind: 'error' });
+});
+
+test('detail of an anulado ticket never shows the QR and explains the refund', () => {
+  assert.deepEqual(format.detailPresentation(voided), {
+    qr: 'hidden', notice: 'El pago de esta compra fue devuelto. Este ticket está anulado y no sirve para viajar.',
+  });
+  // Anulado wins even if the ticket had been used before the refund.
+  assert.equal(format.detailPresentation({ ...voided, usadoUtc: '2026-11-11T12:17:00Z' }).qr, 'hidden');
+});
+
+test('the card offers «Mostrar QR» only for sin usar; anulado gets «Ver detalle»', () => {
+  assert.equal(format.cardAction(unused), 'Mostrar QR');
+  assert.equal(format.cardAction(voided), 'Ver detalle');
+  assert.equal(format.cardAction(used), 'Ver detalle');
+  assert.equal(format.cardAccessibilityLabel(voided), 'Ombúes de Lavalle a Radial, Anulado, 07:00, Vie 13/11/2026');
+});
+
+test('TicketDetail renders no QrCode for a hidden QR (static check; TSX cannot be stripped)', async () => {
+  const detail = await readFile(new URL('../../src/Mobile/src/components/Tickets/TicketDetail.tsx', import.meta.url), 'utf8');
+  assert.match(detail, /qr !== 'hidden'/);
+});

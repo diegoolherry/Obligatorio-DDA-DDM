@@ -75,7 +75,7 @@ else
                         <p class="abono-tramo">@ticket.OrigenNombre → @ticket.DestinoNombre
                             <Insignia Tipo="TipoTicket(ticket.Estado)">@TextoTicket(ticket.Estado)</Insignia></p>
                         <p class="text-muted small">Salida @FechaHora(ticket.Salida) · llegada @Hora(ticket.Llegada) · @Asiento(ticket)</p>
-                        @if (ticket.Estado == EstadoTicket.SinUsar)
+                        @if (MostrarQr(ticket.Estado))
                         {
                             @if (_qrVisibles.Contains(ticket.TicketId))
                             {
@@ -127,7 +127,7 @@ else
             {
                 _compras = datos;
                 _consultado = MesesAbono.AhoraUruguay(Reloj);
-                _qrVisibles.RemoveWhere(id => !datos.SelectMany(c => c.Tickets).Any(t => t.TicketId == id && t.Estado == EstadoTicket.SinUsar));
+                _qrVisibles.RemoveWhere(id => !datos.SelectMany(c => c.Tickets).Any(t => t.TicketId == id && MostrarQr(t.Estado)));
             }
             else _error = resultado.Error;
         }
@@ -148,17 +148,24 @@ else
     {
         EstadoTicket.SinUsar => "Sin usar",
         EstadoTicket.Utilizado => "Validado",
-        _ => "Vencido"
+        EstadoTicket.Vencido => "Vencido",
+        EstadoTicket.Anulado => "Anulado",
+        _ => "Estado desconocido"
     };
     private static TipoAviso TipoTicket(EstadoTicket e) => e switch
     {
         EstadoTicket.SinUsar => TipoAviso.Exito,
         EstadoTicket.Utilizado => TipoAviso.Info,
-        _ => TipoAviso.Error
+        _ => TipoAviso.Error // Vencido y Anulado
     };
-    private static string MotivoSinQr(TicketPasajeroDto t) => t.Estado == EstadoTicket.Utilizado
-        ? $"Ya fue validado{(t.UsadoUtc is { } u ? " el " + FechaHora(u + MesesAbono.DesfaseUruguay) : string.Empty)}. No se muestra el QR."
-        : "El día de este viaje ya pasó. No se muestra el QR.";
+    // Solo un ticket sin usar puede mostrarse como válido; un ticket anulado nunca expone su QR.
+    public static bool MostrarQr(EstadoTicket e) => e == EstadoTicket.SinUsar;
+    public static string MotivoSinQr(TicketPasajeroDto t) => t.Estado switch
+    {
+        EstadoTicket.Anulado => "El pago de esta compra fue devuelto. Este ticket está anulado y no sirve para viajar.",
+        EstadoTicket.Utilizado => $"Ya fue validado{(t.UsadoUtc is { } u ? " el " + FechaHora(u + MesesAbono.DesfaseUruguay) : string.Empty)}. No se muestra el QR.",
+        _ => "El día de este viaje ya pasó. No se muestra el QR."
+    };
 
     public static string TextoPago(EstadoPago e) => e switch
     {

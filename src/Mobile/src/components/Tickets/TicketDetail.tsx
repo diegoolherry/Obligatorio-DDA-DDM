@@ -16,9 +16,11 @@ export function TicketDetail({ ticket, onBack }: { ticket: TicketPasajeroDto; on
         <TicketBadge estado={ticket.estado} />
       </View>
       <View className="gap-3 rounded-xl border border-border-200 bg-surface-0 p-4">
-        <View className="items-center">
-          <QrCode value={ticket.qrOpaco} dimmed={qr === 'dimmed'} />
-        </View>
+        {qr !== 'hidden' && (
+          <View className="items-center">
+            <QrCode value={ticket.qrOpaco} dimmed={qr === 'dimmed'} />
+          </View>
+        )}
         {qr === 'active'
           ? <Text className="text-center text-base text-ink-700">{notice}</Text>
           : (

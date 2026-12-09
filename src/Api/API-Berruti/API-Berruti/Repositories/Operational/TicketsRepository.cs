@@ -28,8 +28,9 @@ public sealed class TicketsRepository : ITicketsRepository
         _contexto.AsignacionesCobrador.AsNoTracking().AnyAsync(a => a.UsuarioId == cobradorId && a.ServicioId == servicioId, cancellationToken);
 
     // Un solo UPDATE condicional: el motor bloquea la fila del ticket y reevalúa «usado_utc IS NULL» con el valor
-    // confirmado, así de dos escaneos simultáneos solo uno afecta una fila. Un código inexistente, de otro servicio o
-    // de un día anterior afecta cero filas y no modifica nada. qr_opaco se compara con la colación ascii_bin de la columna.
+    // confirmado, así de dos escaneos simultáneos solo uno afecta una fila. Un código inexistente, de otro servicio,
+    // de un día anterior o cuyo pago fue devuelto (FIN-013: ticket → compra_servicio → pago) afecta cero filas y no
+    // modifica nada. qr_opaco se compara con la colación ascii_bin de la columna.
     public async Task<bool> ConsumirAsync(
         string qrOpaco,
         string servicioId,
@@ -42,11 +43,13 @@ public sealed class TicketsRepository : ITicketsRepository
 UPDATE ticket t
 JOIN compra_servicio cs ON cs.compra_servicio_id = t.compra_servicio_id
 JOIN tramo_intento_compra ti ON ti.intento_id = cs.intento_id AND ti.orden = cs.orden
+JOIN pago p ON p.pago_id = cs.pago_id
 SET t.usado_utc = {ahoraUtc}, t.validado_por_usuario_id = {cobradorId}
 WHERE t.qr_opaco = {qrOpaco}
   AND t.usado_utc IS NULL
   AND ti.servicio_id = {servicioId}
-  AND ti.salida >= {inicioDiaLocal}", cancellationToken);
+  AND ti.salida >= {inicioDiaLocal}
+  AND p.estado <> 'Devuelto'", cancellationToken);
         return filas == 1;
     }
 
@@ -61,8 +64,10 @@ WHERE t.qr_opaco = {qrOpaco}
         join ticket in contexto.Set<Ticket>().AsNoTracking() on compraServicio.Id equals ticket.CompraServicioId
         join tramo in contexto.TramosIntentoCompra.AsNoTracking()
             on new { compraServicio.IntentoId, compraServicio.Orden } equals new { tramo.IntentoId, tramo.Orden }
+        join pago in contexto.Set<Pago>().AsNoTracking() on compraServicio.PagoId equals pago.Id
         select new TicketRegistro(ticket.Id, ticket.QrOpaco, ticket.UsadoUtc, tramo.Orden, tramo.ServicioId, tramo.TramoId,
-            tramo.OrigenNombre, tramo.DestinoNombre, tramo.Salida, tramo.Llegada, tramo.PoliticaAsiento, tramo.NumeroAsiento);
+            tramo.OrigenNombre, tramo.DestinoNombre, tramo.Salida, tramo.Llegada, tramo.PoliticaAsiento, tramo.NumeroAsiento,
+            pago.Estado == EstadoPago.Devuelto);
 
     public static IQueryable<TicketRegistro> ConsultaPorQr(BerrutiDbContext contexto, string qrOpaco) =>
         from ticket in contexto.Set<Ticket>().AsNoTracking()
@@ -70,8 +75,10 @@ WHERE t.qr_opaco = {qrOpaco}
         join compraServicio in contexto.Set<CompraServicio>().AsNoTracking() on ticket.CompraServicioId equals compraServicio.Id
         join tramo in contexto.TramosIntentoCompra.AsNoTracking()
             on new { compraServicio.IntentoId, compraServicio.Orden } equals new { tramo.IntentoId, tramo.Orden }
+        join pago in contexto.Set<Pago>().AsNoTracking() on compraServicio.PagoId equals pago.Id
         select new TicketRegistro(ticket.Id, ticket.QrOpaco, ticket.UsadoUtc, tramo.Orden, tramo.ServicioId, tramo.TramoId,
-            tramo.OrigenNombre, tramo.DestinoNombre, tramo.Salida, tramo.Llegada, tramo.PoliticaAsiento, tramo.NumeroAsiento);
+            tramo.OrigenNombre, tramo.DestinoNombre, tramo.Salida, tramo.Llegada, tramo.PoliticaAsiento, tramo.NumeroAsiento,
+            pago.Estado == EstadoPago.Devuelto);
 
     // También la usa ComprasPasajeroRepository (FIN-019): la misma regla de cuenta activa con rol.
     internal static Task<string?> BuscarUsuarioActivoConRolAsync(BerrutiDbContext contexto, string identificadorPublico, string rolNombre,

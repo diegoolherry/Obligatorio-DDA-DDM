@@ -285,3 +285,25 @@ test('the app starts with Expo Router (source check)', async () => {
   assert.equal(manifest.main, 'expo-router/entry');
   await assert.rejects(mobileFile('App.tsx'), { code: 'ENOENT' }, 'manual navigation in App.tsx is gone');
 });
+
+test('map centers on the last position with a marker only while it is current', () => {
+  assert.deepEqual(format.serviceMapView(query), {
+    center: { latitude: -34.19, longitude: -57.84 }, showMarker: true,
+  });
+  assert.deepEqual(format.serviceMapView({ ...query, desactualizada: true }), {
+    center: { latitude: -34.19, longitude: -57.84 }, showMarker: false,
+  });
+  assert.equal(format.serviceMapView({ ...query, ultimaPosicion: null }), null);
+  for (const bad of [Number.NaN, 91, -181]) {
+    assert.equal(format.serviceMapView({ ...query, ultimaPosicion: { ...query.ultimaPosicion, latitud: bad, longitud: bad } }), null);
+  }
+});
+
+test('map is hidden only on Android builds outside Expo Go without a Google Maps key', () => {
+  assert.equal(format.mapAvailable('android', 'standalone', undefined), false);
+  assert.equal(format.mapAvailable('android', 'standalone', ''), false);
+  assert.equal(format.mapAvailable('android', 'standalone', '   '), false);
+  assert.equal(format.mapAvailable('android', 'standalone', 'AIza-key'), true);
+  assert.equal(format.mapAvailable('android', 'storeClient', undefined), true);
+  assert.equal(format.mapAvailable('ios', 'standalone', undefined), true);
+});

@@ -229,9 +229,9 @@ internal static class ItinerarySearchChecks
         repository.Items.Add(new Tarifa { Id = "t-est", TramoId = "tramo-1", Importe = 150m, VigenteDesde = new DateTime(2026, 11, 23), VigenteHasta = new DateTime(2026, 12, 31), Estimada = true });
         var service = new TarifasService(repository);
         check((await service.ListarAsync()).Single().Estimada, "admin tarifa list exposes Estimada for an estimated tarifa");
-        var updated = await service.ActualizarAsync("t-est", new TarifaDto { TramoId = "tramo-1", Importe = 150m, VigenteDesde = new DateTime(2026, 11, 23), VigenteHasta = new DateTime(2026, 12, 31) });
+        var updated = await service.ActualizarAsync("t-est", new TarifaDto { TramoId = "tramo-1", Importe = 150m, VigenteDesde = new DateTime(2026, 11, 23), VigenteHasta = new DateTime(2026, 12, 31) }, "admin-publico", DateTime.UtcNow);
         check(!updated.Estimada && !repository.Items[0].Estimada, "editing an estimated tarifa from the admin stores it as not estimated, even with the same amount");
-        var created = await service.CrearAsync(new TarifaDto { TramoId = "tramo-1", Importe = 90m, VigenteDesde = new DateTime(2027, 1, 1), VigenteHasta = new DateTime(2027, 12, 31), Estimada = true });
+        var created = await service.CrearAsync(new TarifaDto { TramoId = "tramo-1", Importe = 90m, VigenteDesde = new DateTime(2027, 1, 1), VigenteHasta = new DateTime(2027, 12, 31), Estimada = true }, "admin-publico", DateTime.UtcNow);
         check(!created.Estimada && !repository.Items[1].Estimada, "a tarifa created from the admin is stored as not estimated");
     }
 
@@ -344,5 +344,6 @@ internal sealed class MemoryTarifasRepository : ITarifasRepository
     public Task<bool> ExisteTramoAsync(string tramoId) => Task.FromResult(true);
     public Task AgregarAsync(Tarifa tarifa) { Items.Add(tarifa); return Task.CompletedTask; }
     public Task GuardarAsync() => Task.CompletedTask;
+    public Task GuardarConAuditoriaAsync(string actor, DateTime fechaUtc, string accion, string objetivo, string detalle) => Task.CompletedTask;
     public Task EliminarAsync(Tarifa tarifa) { Items.Remove(tarifa); return Task.CompletedTask; }
 }

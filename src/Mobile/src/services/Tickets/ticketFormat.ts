@@ -31,6 +31,7 @@ export function statusBadge(state: EstadoTicket): { label: string; icon: string;
     case 'sinUsar': return { label: 'Sin usar', icon: '✓', kind: 'success' };
     case 'utilizado': return { label: 'Utilizado', icon: '✓✓', kind: 'neutral' };
     case 'vencido': return { label: 'Vencido', icon: '✕', kind: 'error' };
+    case 'anulado': return { label: 'Anulado', icon: '⊘', kind: 'error' };
   }
 }
 
@@ -69,15 +70,21 @@ export function usedAtMessage(usadoUtc: string | null): string {
   return `Este ticket ya se validó. ${notUsable}`;
 }
 
-export type QrMode = 'active' | 'dimmed';
+export type QrMode = 'active' | 'dimmed' | 'hidden';
 
-/** Only a sin usar ticket shows a usable QR; the others show it dimmed with the reason. */
+/** Only a sin usar ticket shows a usable QR; utilizado/vencido show it dimmed; anulado (pago devuelto) shows no QR at all. */
 export function detailPresentation(ticket: TicketPasajeroDto): { qr: QrMode; notice: string } {
   switch (ticket.estado) {
     case 'sinUsar': return { qr: 'active', notice: 'Presentá este código al cobrador' };
     case 'utilizado': return { qr: 'dimmed', notice: usedAtMessage(ticket.usadoUtc) };
     case 'vencido': return { qr: 'dimmed', notice: 'Este ticket venció y ya no es válido para viajar.' };
+    case 'anulado': return { qr: 'hidden', notice: 'El pago de esta compra fue devuelto. Este ticket está anulado y no sirve para viajar.' };
   }
+}
+
+/** Action label of the card: only a sin usar ticket offers its QR. */
+export function cardAction(ticket: TicketPasajeroDto): 'Mostrar QR' | 'Ver detalle' {
+  return ticket.estado === 'sinUsar' ? 'Mostrar QR' : 'Ver detalle';
 }
 
 export function routeTitle(ticket: TicketPasajeroDto): string {

@@ -40,7 +40,7 @@ export interface ChosenService { origen: string; destino: string; salida: string
 
 /** Minimal shape of a validation answer (structurally the contract DTO; kept local so this file has no imports). */
 export interface ResultInput {
-  resultado: 'valido' | 'yaUtilizado' | 'vencido' | 'tramoIncorrecto' | 'codigoInexistente';
+  resultado: 'valido' | 'yaUtilizado' | 'vencido' | 'tramoIncorrecto' | 'codigoInexistente' | 'anuladoPorDevolucion';
   ticket: { origenNombre: string; destinoNombre: string; salida: string } | null;
   usadoUtc: string | null;
 }
@@ -80,6 +80,11 @@ export function describeResult(result: ResultInput, chosen: ChosenService, forma
       return {
         tone: 'error', glyph: '⇄', title: 'Tramo incorrecto', message: 'Este ticket es de otro tramo. No es válido en este tramo.',
         rows: [...chosenRows(chosen), { label: 'Tramo del ticket', value: ticketRoute }, { label: 'Ticket', value: 'No se consumió · sigue vigente' }],
+      };
+    case 'anuladoPorDevolucion':
+      return {
+        tone: 'error', glyph: '⊘', title: 'Ticket anulado', message: 'El pago de esta compra fue devuelto. No permitir el viaje.',
+        rows: [{ label: 'Tramo', value: ticketRoute }, { label: 'Servicio', value: ticketDay }],
       };
     case 'codigoInexistente':
       return {

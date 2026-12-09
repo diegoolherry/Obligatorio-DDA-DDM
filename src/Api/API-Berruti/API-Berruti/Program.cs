@@ -7,6 +7,10 @@ using API_Berruti.Services.Location;
 using API_Berruti.Repositories.Catalogo;
 using API_Berruti.Services.Catalogo;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Repositories.Assistant;
+using API_Berruti.Services.Assistant;
+using API_Berruti.Repositories.Administration;
+using API_Berruti.Services.Administration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -69,6 +73,20 @@ builder.Services.AddScoped<ICatalogoAdministracionService, CatalogoAdministracio
 builder.Services.AddSingleton(ParametrosUbicacion.Desde(builder.Configuration));
 builder.Services.AddScoped<IUbicacionRepository, UbicacionRepository>();
 builder.Services.AddScoped<IUbicacionService, UbicacionService>();
+builder.Services.AddSingleton<VigiliaBase>();
+// FIN-022: asistente de IA. OpenRouter:ApiKey (user-secrets o OpenRouter__ApiKey) solo se exige al llamar al proveedor.
+builder.Services.AddSingleton(ParametrosOpenRouter.Desde(builder.Configuration));
+builder.Services.AddHttpClient<IOpenRouterService, OpenRouterService>();
+builder.Services.AddScoped<IMensajesAsistenteRepository, MensajesAsistenteRepository>();
+builder.Services.AddScoped<IAsistenteService, AsistenteService>();
+builder.Services.AddScoped<IUsuariosAdministracionRepository, UsuariosAdministracionRepository>();
+builder.Services.AddScoped<IUsuariosAdministracionService, UsuariosAdministracionService>();
+builder.Services.AddScoped<IAuditoriaAdministrativaRepository, AuditoriaAdministrativaRepository>();
+builder.Services.AddScoped<IAuditoriaAdministrativaService, AuditoriaAdministrativaService>();
+builder.Services.AddScoped<IConsultasOperativasRepository, ConsultasOperativasRepository>();
+builder.Services.AddScoped<IConsultasOperativasService, ConsultasOperativasService>();
+builder.Services.AddScoped<IValidacionesAdministracionRepository, ValidacionesAdministracionRepository>();
+builder.Services.AddScoped<IValidacionesAdministracionService, ValidacionesAdministracionService>();
 // EF diagnostics can include provider details; keep authentication failures sanitized.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
 
@@ -76,6 +94,8 @@ var app = builder.Build();
 
 if (args.Contains(ReinicioLocal.Argumento))
     return await ReinicioLocal.EjecutarAsync(app.Services, builder.Configuration, app.Environment);
+if (args.Contains(InicializacionDespliegue.Argumento))
+    return await InicializacionDespliegue.EjecutarAsync(app.Services, builder.Configuration, app.Environment);
 
 // El arranque normal exige una clave JWT válida (Jwt__Key, fuera de Git); el reinicio local no firma tokens.
 try { ConfiguracionJwt.Leer(builder.Configuration); }
@@ -91,6 +111,8 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UsarProxyDeDespliegue(app.Environment);
+if (app.Environment.IsProduction()) app.UseMiddleware<EsperaBaseDormida>();
 app.UseMiddleware<LimiteAutenticacion>();
 app.UseHttpsRedirection();
 

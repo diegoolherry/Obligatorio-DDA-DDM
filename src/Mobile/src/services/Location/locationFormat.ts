@@ -1,5 +1,7 @@
 // Pure display helpers for locations. No React Native imports.
 
+import type { ConsultaUbicacionResponse } from '../../contracts/location';
+
 const uruguayOffsetMinutes = -3 * 60; // Uruguay has no daylight saving time.
 
 function pad(value: number): string {
@@ -41,4 +43,30 @@ export function formatAge(seconds: number): string {
   if (minutes < 60) return total % 60 === 0 ? `hace ${minutes} min` : `hace ${minutes} min ${total % 60} s`;
   const hours = Math.floor(minutes / 60);
   return minutes % 60 === 0 ? `hace ${hours} h` : `hace ${hours} h ${minutes % 60} min`;
+}
+
+export interface ServiceMapView {
+  center: { latitude: number; longitude: number };
+  /** Only a current position gets a marker; a stale one must not look like the bus is there now. */
+  showMarker: boolean;
+}
+
+/** Where the service map centers, or null when there is no valid position to show. */
+export function serviceMapView(data: Pick<ConsultaUbicacionResponse, 'ultimaPosicion' | 'desactualizada'>): ServiceMapView | null {
+  const position = data.ultimaPosicion;
+  if (position === null) return null;
+  const { latitud, longitud } = position;
+  if (!Number.isFinite(latitud) || !Number.isFinite(longitud) || Math.abs(latitud) > 90 || Math.abs(longitud) > 180) return null;
+  return { center: { latitude: latitud, longitude: longitud }, showMarker: !data.desactualizada };
+}
+
+/**
+ * Whether the map can be mounted. The Android Maps SDK crashes the app when the build has no Google Maps key,
+ * so only Android builds outside Expo Go (which brings its own key) without a key hide it.
+ * `executionEnvironment` is expo-constants' `Constants.executionEnvironment` («storeClient» is Expo Go).
+ */
+export function mapAvailable(platform: string, executionEnvironment: string | undefined, apiKey: string | undefined): boolean {
+  if (platform !== 'android') return true;
+  if (executionEnvironment === 'storeClient') return true;
+  return (apiKey ?? '').trim().length > 0;
 }

@@ -31,7 +31,7 @@ function text(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 function isState(value: unknown): value is EstadoTicket {
-  return value === 'sinUsar' || value === 'utilizado' || value === 'vencido';
+  return value === 'sinUsar' || value === 'utilizado' || value === 'vencido' || value === 'anulado';
 }
 
 function toTicket(value: unknown): TicketPasajeroDto | undefined {

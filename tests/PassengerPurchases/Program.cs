@@ -49,9 +49,9 @@ const string Pasajero2 = "pasajero-publico-2";
 const string PasajeroInactivo = "pasajero-inactivo";
 var hoy = new DateTime(2026, 11, 24);
 
-TicketRegistro Ticket(string id, int orden, string origen, string destino, DateTime salida, DateTime? usado = null, int? asiento = null) =>
+TicketRegistro Ticket(string id, int orden, string origen, string destino, DateTime salida, DateTime? usado = null, int? asiento = null, bool pagoDevuelto = false) =>
     new(id, $"QR{id.Replace("-", "")}".PadRight(64, '0'), usado, orden, $"SV-{id}", $"TR-{orden}", origen, destino, salida,
-        salida.AddHours(1), asiento is null ? PoliticaAsiento.SinAsiento : PoliticaAsiento.AsignacionAutomatica, asiento);
+        salida.AddHours(1), asiento is null ? PoliticaAsiento.SinAsiento : PoliticaAsiento.AsignacionAutomatica, asiento, pagoDevuelto);
 
 FakeComprasRepository NuevoRepo()
 {
@@ -66,6 +66,10 @@ FakeComprasRepository NuevoRepo()
     // Pasajero2: una compra con devolución pendiente.
     repo.Agregar(Pasajero2, new CompraPasajeroRegistro("CO-9", "IC-9", 80m, new DateTime(2026, 11, 22, 12, 0, 0, DateTimeKind.Utc), "UYU", EstadoPago.DevolucionPendiente),
         Ticket("TI-9", 1, "Conchillas", "Colonia", hoy.AddDays(1).AddHours(8)));
+    // FIN-013: compra con el pago Devuelto; sus tickets se conservan pero se informan anulados (aunque uno ya tenga marca de uso).
+    repo.Agregar("pasajero-devuelto", new CompraPasajeroRegistro("CO-7", "IC-7", 200m, new DateTime(2026, 11, 22, 12, 0, 0, DateTimeKind.Utc), "UYU", EstadoPago.Devuelto),
+        Ticket("TI-7", 1, "Ombúes", "Radial", hoy.AddHours(14), pagoDevuelto: true),
+        Ticket("TI-8", 2, "Radial", "Colonia", hoy.AddHours(16), usado: ahora.AddHours(-2), pagoDevuelto: true));
     repo.Inactivos.Add(PasajeroInactivo);
     return repo;
 }
@@ -102,6 +106,11 @@ await Caso("servicio", async () =>
         "S2: otro pasajero ve solo su compra y el estado de su pago");
     Verificar((await servicio.ListarDelPasajeroAsync("pasajero-sin-compras")).Count == 0,
         "S1: un pasajero sin compras recibe una lista vacía");
+
+    var devueltas = await servicio.ListarDelPasajeroAsync("pasajero-devuelto");
+    Verificar(devueltas.Count == 1 && devueltas[0].EstadoPago == EstadoPago.Devuelto && devueltas[0].Tickets.Count == 2
+        && devueltas[0].Tickets.All(t => t.Estado == EstadoTicket.Anulado),
+        "FIN-013: los tickets de una compra con pago devuelto se informan anulados, incluso uno ya usado");
 
     var rechazo = false;
     try { await servicio.ListarDelPasajeroAsync(PasajeroInactivo); }

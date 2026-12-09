@@ -90,7 +90,7 @@ El runner Sessions admite únicamente `--unit`; otro argumento imprime uso y exi
 
 ## Matriz pública pendiente (solo tras autorización y TLS confiable)
 
-Consultar rutas exactas/status en [API](../reference/api.md). No usar HTTP para enviar contraseñas o tokens, ni desactivar validación de certificados. No registrar cuerpos de ingreso/respuestas ni encabezados Authorization. No modificar firewall, confianza OS, LAN o despliegue como parte de estas comprobaciones.
+Consultar rutas exactas/status en [API](../reference/api.md). No usar HTTP para enviar contraseñas o tokens, ni desactivar validación de certificados. No registrar cuerpos de ingreso/respuestas ni encabezados Authorization. No modificar firewall, confianza OS, LAN o despliegue como parte de estas comprobaciones; el despliegue de la demo tiene su [guía](deploy-railway.md).
 
 1. HTTPS: ingreso de cuenta pasajera ficticia activa → `200`, JWT y vencimiento; sin contraseña ni PK. Desconocido, contraseña incorrecta e inactiva → mismo `401`/`ingresoRechazado`/mensaje; formato/presencia inválidos → `400` con mensajes originales.
 2. Sin Bearer, mal formado, alterado, firmado con otra clave, de otro emisor/audiencia o expirado → `401` con challenge Bearer en operaciones protegidas. Un usuario desactivado o con rol cambiado **conserva el efecto hasta el vencimiento** (riesgo aceptado): no se espera `401`.
