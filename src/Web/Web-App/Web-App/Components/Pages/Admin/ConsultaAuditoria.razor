@@ -92,11 +92,18 @@ else if (_eventos is not null)
     private async Task ComprobarAccesoAsync()
     {
         _cargando = true;
-        var acceso = await Sesion.ProbarAdministradorAsync();
-        _autorizado = acceso.Exito;
-        _mensajeAcceso = acceso.Mensaje;
+        try
+        {
+            var acceso = await Sesion.ProbarAdministradorAsync();
+            _autorizado = acceso.Exito;
+            _mensajeAcceso = acceso.Mensaje;
+        }
+        finally
+        {
+            _cargando = false;
+        }
+
         if (_autorizado) await CargarAsync();
-        _cargando = false;
     }
 
     private async Task CargarAsync()
