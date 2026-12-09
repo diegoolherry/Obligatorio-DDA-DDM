@@ -1,7 +1,7 @@
 using Web_App.Components.Ui;
 using Web_App.Models.Location;
 
-// FIN-021: cálculos del mapa de la Web que no dependen de Leaflet ni del navegador.
+// FIN-021: cálculos del mapa de la Web que no dependen del navegador.
 // El comportamiento con Leaflet (clic, centrado) se verifica con el recorrido manual del PR.
 var fallas = new List<string>();
 var total = 0;
@@ -36,10 +36,9 @@ ViajeEnCursoDto Viaje(string servicio, string ruta, decimal lat, decimal lng) =>
 var lista = new List<ViajeEnCursoDto> { Viaje("A", "R", -34.4m, -57.8m), Viaje("B", "<script>&", 95m, -57m), Viaje("C", "R", -34.5m, -57.9m) };
 var marcadores = ViajesMapa.Marcadores(lista);
 Check(marcadores.Select(m => (m.Numero, m.Etiqueta)).SequenceEqual([(1, "1"), (3, "3")]), "la etiqueta es el número del viaje en la lista (el omitido deja hueco)");
-Check(marcadores.All(m => !m.Etiqueta.Contains('<') && !m.Etiqueta.Contains('&')) && ViajesMapa.Etiqueta(7) == "7", "la etiqueta es corta y sin HTML");
 Check(marcadores.Count == 2 && marcadores.All(m => m.ServicioId != "B"), "las coordenadas fuera de rango se omiten");
-Check(ViajesMapa.GuidDe("S-1") == ViajesMapa.GuidDe("S-1"), "el guid es estable para el mismo servicio");
-Check(ViajesMapa.GuidDe("S-1") != ViajesMapa.GuidDe("S-2"), "el guid difiere entre servicios");
+var coordenada = ViajesMapa.Coordenada(marcadores[0]);
+Check(coordenada.Longitude == -57.8 && coordenada.Latitude == -34.4, "el marcador lleva (longitud, latitud) en ese orden");
 
 Console.WriteLine(fallas.Count == 0 ? $"{total}/{total} Web map checks passed." : $"FAIL: {string.Join("; ", fallas)}");
 return fallas.Count == 0 ? 0 : 1;

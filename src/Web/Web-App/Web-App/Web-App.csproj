@@ -11,6 +11,7 @@
 
   <ItemGroup>
     <PackageReference Include="LeafletForBlazor" Version="4.2.0.6" />
+    <PackageReference Include="OpenLayers.Blazor" Version="2.6.0" />
   </ItemGroup>
 
 </Project>

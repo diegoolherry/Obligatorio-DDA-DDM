@@ -1,62 +1,28 @@
-@using LeafletForBlazor
-@using static LeafletForBlazor.Map
-@using LeafletForBlazor.techs.core.Appearance
+@using OpenLayers.Blazor
 
-@* Mapa del inicio con un marcador por viaje en curso. Encapsula LeafletForBlazor como MapaPosicion, que sigue siendo el de un solo marcador. *@
+@* Mapa del inicio con un marcador por viaje en curso (OpenLayers.Blazor; MapaPosicion sigue en LeafletForBlazor).
+   Las coordenadas van como (longitud, latitud). La etiqueta se dibuja en canvas, sin HTML. *@
 <div class="mapa-viajes" role="region" aria-label="@Descripcion">
-    <Map loadParameters="@_carga" height="360px" width="100%" workingWithBootstrap="false" OnAfterMapLoaded="AlCargarMapaAsync" />
+    <OpenStreetMap Style="height:320px;width:100%" Center="_centro" Zoom="9">
+        <Features>
+            @foreach (var m in Marcadores)
+            {
+                <Point @key="m.ServicioId" Coordinate="@ViajesMapa.Coordenada(m)" Radius="12"
+                       Fill="#C41E24" Stroke="#FFFFFF" StrokeThickness="3"
+                       Text="@m.Etiqueta" TextColor="#FFFFFF" Font="bold 13px sans-serif" />
+            }
+        </Features>
+    </OpenStreetMap>
 </div>
 
 @code {
-    // Departamento de Colonia.
-    private const double LatitudInicial = -34.2, LongitudInicial = -57.6;
-    private const int ZoomInicial = 9;
+    // Departamento de Colonia (longitud, latitud).
+    private readonly Coordinate _centro = new(-57.6, -34.2);
 
-    /// <summary>Marcadores a mostrar; se leen al cargar el mapa.</summary>
+    /// <summary>Marcadores a mostrar.</summary>
     [Parameter] public IReadOnlyList<ViajesMapa.Marcador> Marcadores { get; set; } = [];
-
-    private Map? _mapa;
-    private LeafletForBlazor.techs.maps.Leaflet.LoadParameters _carga = default!;
 
     private string Descripcion => Marcadores.Count == 1
         ? "Mapa con 1 viaje en curso."
         : $"Mapa con {Marcadores.Count} viajes en curso.";
-
-    protected override void OnInitialized() =>
-        _carga = new()
-        {
-            location = new() { latitude = LatitudInicial, longitude = LongitudInicial },
-            zoomLevel = ZoomInicial,
-            showAttribution = true
-        };
-
-    private async Task AlCargarMapaAsync(MapEventArgs args)
-    {
-        _mapa = args.sender as Map;
-        if (_mapa is null) return;
-        await DibujarAsync();
-    }
-
-    // Se dibuja una sola vez por instancia: LeafletForBlazor guarda en el módulo JS todos los puntos agregados y los
-    // redibuja siempre, así que cambiar el conjunto en caliente acumularía círculos. Para actualizar se recarga la página.
-    private async Task DibujarAsync()
-    {
-        if (_mapa is null || Marcadores.Count == 0) return;
-        var puntos = _mapa.Geometric.Points;
-        await puntos.Add(Marcadores.Select(m => new StreamPoint
-        {
-            guid = ViajesMapa.GuidDe(m.ServicioId),
-            type = "viaje",
-            value = m.Etiqueta,
-            coordinates = new Coordinates { xy = [m.Latitud, m.Longitud] }
-        }).ToList());
-        // Add() no da estilo; SetStyle redibuja los puntos sin etiquetas, por eso SetLabel va después.
-        // `${value}` lo reemplaza LeafletForBlazor por StreamPoint.value (el número, ya codificado).
-        await puntos.Appearance(s => s.type == "viaje").SetStyle(new PointStyle
-        {
-            title = "Viajes en curso", radius = 10, fillColor = "#C41E24", fillOpacity = 1,
-            color = "#FFFFFF", weight = 3, opacity = 1
-        });
-        await puntos.Appearance(s => s.type == "viaje").SetLabel(new Label { title = "Viaje", text = "${value}" });
-    }
 }
