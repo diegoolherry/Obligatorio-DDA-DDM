@@ -22,7 +22,9 @@ if (args.Length == 0 || args.SequenceEqual(["--plan"]))
     Console.WriteLine("PLANNED ONLY: no environment secrets read, DbContext created, SQL executed, or tests run.");
     Console.WriteLine("Cases: (a) same role writes no audit and CambioRealizado=false; (b) a real change persists usuario_rol and exactly one audit row with the correct actor/accion/target;");
     Console.WriteLine("       (c) removing the last Administrador is rejected (UltimoAdministradorException) and leaves usuario_rol and audit unchanged; (c2) demoting an Administrador is allowed while another exists;");
-    Console.WriteLine("       (d) a missing actor is rejected (ActorAdministrativoInexistenteException) and leaves data unchanged; (e) an unknown role is rejected (RolNoDisponibleException) and leaves data unchanged.");
+    Console.WriteLine("       (d) a missing actor is rejected (ActorAdministrativoInexistenteException) and leaves data unchanged; (e) an unknown role is rejected (RolNoDisponibleException) and leaves data unchanged;");
+    Console.WriteLine("       (f) two concurrent role changes on the same user leave exactly one membership, audit rows matching the successful changes, and no unexpected exception type (repeated);");
+    Console.WriteLine("       (g) two concurrent demotions of the only two Administrador users leave at least one Administrador; the loser gets UltimoAdministradorException or AsignacionRolConcurrenteException and leaves no audit row (repeated; other admins are temporarily demoted and restored in finally).");
     Console.WriteLine(uso);
     return 0;
 }
@@ -119,6 +121,94 @@ static async Task RunAsync()
     await AdministradorAsync(f);
     await ActorInexistenteAsync(f);
     await RolDesconocidoAsync(f);
+    await CambiosConcurrentesMismoUsuarioAsync(f);
+    await DegradacionesConcurrentesUltimosAdministradoresAsync(f);
+}
+
+
+// Arranca las dos operaciones a la vez (cada una con su propio DbContext/repositorio) y captura el resultado o la excepción.
+static async Task<(AsignacionRolRegistro? Resultado, Exception? Error)[]> ConcurrentesAsync(Fixture f, params Func<Task<AsignacionRolRegistro>>[] operaciones)
+{
+    using var barrera = new Barrier(operaciones.Length);
+    var tareas = operaciones.Select(op => Task.Run(async () =>
+    {
+        barrera.SignalAndWait();
+        try { return ((AsignacionRolRegistro?)await op(), (Exception?)null); }
+        catch (Exception e) { return ((AsignacionRolRegistro?)null, (Exception?)e); }
+    })).ToArray();
+    return await Task.WhenAll(tareas);
+}
+
+static bool EsFalloEsperado(Exception? e) => e is UltimoAdministradorException or AsignacionRolConcurrenteException;
+
+// (f) Dos cambios simultáneos sobre el mismo usuario: una única membresía, auditoría coherente y ningún fallo inesperado (500).
+static async Task CambiosConcurrentesMismoUsuarioAsync(Fixture f)
+{
+    for (var i = 0; i < Fixture.Repeticiones; i++)
+    {
+        var objetivo = await f.NuevoUsuarioAsync(nameof(RolIngreso.Pasajero));
+        var r = await ConcurrentesAsync(f,
+            () => f.AsignarAsync(objetivo.Publico, nameof(RolIngreso.Cobrador), f.AdminA.Publico),
+            () => f.AsignarAsync(objetivo.Publico, nameof(RolIngreso.Administrador), f.AdminB.Publico));
+        Verificar(r.All(x => x.Error is null || EsFalloEsperado(x.Error)), $"(f#{i + 1}) every concurrent outcome is a result or AsignacionRolConcurrenteException (no 500-type error)");
+        var exitos = r.Count(x => x.Resultado?.CambioRealizado == true);
+        Verificar(exitos >= 1, $"(f#{i + 1}) at least one concurrent change succeeded");
+        var estado = await f.EstadoAsync(objetivo);
+        Verificar(estado.Membresias == 1, $"(f#{i + 1}) exactly one usuario_rol row remains (no duplicate membership)");
+        Verificar(estado.Auditorias == exitos, $"(f#{i + 1}) audit rows equal the successful changes ({exitos}); a failed change leaves none");
+        var detalles = await f.DetallesAuditoriaAsync(objetivo);
+        Verificar(detalles.Contains(estado.Rol!) && detalles.All(d => d is nameof(RolIngreso.Cobrador) or nameof(RolIngreso.Administrador)),
+            $"(f#{i + 1}) the final role matches an audited change");
+        // Se devuelve a Pasajero para que un Administrador residual no altere los casos posteriores.
+        if (estado.Rol == nameof(RolIngreso.Administrador)) await f.CambiarRolCrudoAsync(objetivo.Id, await f.RolIdAsync(nameof(RolIngreso.Pasajero)));
+    }
+}
+
+// (g) Dos degradaciones simultáneas de los dos únicos administradores: al menos uno queda y el perdedor no deja auditoría.
+// Como en (c), los demás administradores se mueven temporalmente a Pasajero y se restauran siempre en `finally`.
+static async Task DegradacionesConcurrentesUltimosAdministradoresAsync(Fixture f)
+{
+    var rolAdmin = await f.RolIdAsync(nameof(RolIngreso.Administrador));
+    var rolPasajero = await f.RolIdAsync(nameof(RolIngreso.Pasajero));
+    var x = await f.NuevoUsuarioAsync(nameof(RolIngreso.Administrador));
+    var y = await f.NuevoUsuarioAsync(nameof(RolIngreso.Administrador));
+    List<string> otros;
+    await using (var contexto = f.CrearContexto())
+        otros = await contexto.UsuariosRoles.AsNoTracking().Where(m => m.RolId == rolAdmin && m.UsuarioId != x.Id && m.UsuarioId != y.Id).Select(m => m.UsuarioId).ToListAsync();
+    try
+    {
+        foreach (var id in otros) await f.CambiarRolCrudoAsync(id, rolPasajero);
+        for (var i = 0; i < Fixture.Repeticiones; i++)
+        {
+            await f.CambiarRolCrudoAsync(x.Id, rolAdmin);
+            await f.CambiarRolCrudoAsync(y.Id, rolAdmin);
+            await using (var contexto = f.CrearContexto())
+                Verificar(await contexto.UsuariosRoles.CountAsync(m => m.RolId == rolAdmin) == 2, $"(g#{i + 1}) precondition: exactly two Administrador users exist");
+            var antesX = await f.EstadoAsync(x);
+            var antesY = await f.EstadoAsync(y);
+            var r = await ConcurrentesAsync(f,
+                () => f.AsignarAsync(x.Publico, nameof(RolIngreso.Pasajero), f.AdminA.Publico),
+                () => f.AsignarAsync(y.Publico, nameof(RolIngreso.Pasajero), f.AdminA.Publico));
+            var fallos = r.Where(e => e.Error is not null).Select(e => e.Error).ToList();
+            Verificar(fallos.All(EsFalloEsperado), $"(g#{i + 1}) any failure is UltimoAdministradorException or AsignacionRolConcurrenteException");
+            Verificar(r.Count(e => e.Resultado?.CambioRealizado == true) == 1 && fallos.Count == 1, $"(g#{i + 1}) exactly one demotion succeeds and the other is rejected");
+            await using (var contexto = f.CrearContexto())
+                Verificar(await contexto.UsuariosRoles.CountAsync(m => m.RolId == rolAdmin) >= 1, $"(g#{i + 1}) at least one Administrador remains");
+            var despuesX = await f.EstadoAsync(x);
+            var despuesY = await f.EstadoAsync(y);
+            var (antesRechazado, despuesRechazado) = r[0].Error is not null ? (antesX, despuesX) : (antesY, despuesY);
+            Verificar(despuesRechazado == antesRechazado && despuesRechazado.Rol == nameof(RolIngreso.Administrador),
+                $"(g#{i + 1}) the rejected request left no audit row and its Administrador membership unchanged");
+            Verificar(despuesX.Auditorias + despuesY.Auditorias - antesX.Auditorias - antesY.Auditorias == 1,
+                $"(g#{i + 1}) exactly one new audit row exists for the two targets (the winner's)");
+        }
+    }
+    finally
+    {
+        await f.CambiarRolCrudoAsync(x.Id, rolAdmin);
+        await f.CambiarRolCrudoAsync(y.Id, rolAdmin);
+        foreach (var id in otros) await f.CambiarRolCrudoAsync(id, rolAdmin);
+    }
 }
 
 // (a) Repetir el rol vigente no escribe auditoría ni toca usuario_rol.
@@ -226,6 +316,8 @@ sealed record EstadoUsuario(int Membresias, string? Rol, int Auditorias);
 
 sealed class Fixture
 {
+    public const int Repeticiones = 5;
+
     public required string Conexion { get; init; }
     public required string Password { get; init; }
     public required string Sufijo { get; init; }
@@ -268,6 +360,14 @@ sealed class Fixture
         var auditorias = await contexto.AuditoriasAdministrativas.AsNoTracking().CountAsync(a => a.IdentificadorPublicoObjetivo == usuario.Publico);
         return new EstadoUsuario(roles.Count, roles.SingleOrDefault(), auditorias);
     }
+
+    public async Task<List<string>> DetallesAuditoriaAsync(UsuarioPrueba usuario)
+    {
+        await using var contexto = Crear();
+        return await contexto.AuditoriasAdministrativas.AsNoTracking().Where(a => a.IdentificadorPublicoObjetivo == usuario.Publico).Select(a => a.DetalleSeguro).ToListAsync();
+    }
+
+    public BerrutiDbContext CrearContexto() => Crear();
 
     public async Task<int> AuditoriasTotalesAsync()
     {

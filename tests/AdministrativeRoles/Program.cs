@@ -119,6 +119,27 @@ Comprobar("otro código MySQL no se convierte en conflicto de rol",
 Comprobar("un error de actualización ajeno no se clasifica como concurrencia",
     !AsignacionRolConcurrenteException.EsConflictoEsperado(new DbUpdateException("unrelated")));
 
+// MySqlException no tiene constructor público: se crea por reflexión (como en tests/AbonoAssignment) con el número real de MySQL.
+static MySqlException ErrorMySql(string mensaje, int numero) => (MySqlException)typeof(MySqlException)
+    .GetConstructor(BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public, [typeof(string), typeof(int)])!.Invoke([mensaje, numero]);
+var bloqueo = ErrorMySql("Lock wait timeout exceeded; try restarting transaction", 1205);
+var interbloqueo = ErrorMySql("Deadlock found when trying to get lock; try restarting transaction", 1213);
+Comprobar("la MySqlException construida por reflexión conserva su número", bloqueo.Number == 1205 && interbloqueo.Number == 1213);
+Comprobar("1205 dentro de DbUpdateException se clasifica como conflicto de concurrencia",
+    AsignacionRolConcurrenteException.EsConflictoEsperado(new DbUpdateException("save", bloqueo)));
+Comprobar("1213 dentro de DbUpdateException se clasifica como conflicto de concurrencia",
+    AsignacionRolConcurrenteException.EsConflictoEsperado(new DbUpdateException("save", interbloqueo)));
+Comprobar("1205 lanzado directamente (consulta FOR UPDATE) se clasifica como conflicto de concurrencia",
+    AsignacionRolConcurrenteException.EsConflictoEsperado(bloqueo));
+Comprobar("1213 lanzado directamente (consulta FOR UPDATE) se clasifica como conflicto de concurrencia",
+    AsignacionRolConcurrenteException.EsConflictoEsperado(interbloqueo));
+Comprobar("un duplicado 1062 real de la membresía dentro de DbUpdateException se clasifica como conflicto",
+    AsignacionRolConcurrenteException.EsConflictoEsperado(new DbUpdateException("save", ErrorMySql("Duplicate entry 'x' for key 'usuario_rol.ux_usuario_rol_usuario_id'", 1062))));
+Comprobar("otro error MySQL real dentro de DbUpdateException no se clasifica como concurrencia",
+    !AsignacionRolConcurrenteException.EsConflictoEsperado(new DbUpdateException("save", ErrorMySql("Cannot add or update a child row", 1452))));
+Comprobar("el conflicto de concurrencia ya no es InvalidOperationException",
+    !typeof(InvalidOperationException).IsAssignableFrom(typeof(AsignacionRolConcurrenteException)));
+
 var conflictoController = new UsuariosController(new ServicioFalso(new AsignacionRolConcurrenteException(new Exception("internal db details"))))
 {
     ControllerContext = new ControllerContext
@@ -133,8 +154,12 @@ var conflictoController = new UsuariosController(new ServicioFalso(new Asignacio
 };
 var conflictoHttp = await conflictoController.AsignarRol("usuario-publico",
     new AsignarRolDto { Rol = "Pasajero" }, CancellationToken.None);
-Comprobar("un conflicto de membresía se traduce a 409 sin detalle de base de datos",
-    conflictoHttp.Result is ConflictResult);
+var conflicto = conflictoHttp.Result as ConflictObjectResult;
+var cuerpo = System.Text.Json.JsonSerializer.Serialize(conflicto?.Value);
+Comprobar("un conflicto de concurrencia se traduce a 409 con mensaje seguro",
+    conflicto?.StatusCode == StatusCodes.Status409Conflict && cuerpo.Contains("Recarg", StringComparison.Ordinal));
+Comprobar("el 409 de concurrencia no expone detalle de base de datos",
+    !cuerpo.Contains("internal db details", StringComparison.Ordinal) && !cuerpo.Contains("MySql", StringComparison.OrdinalIgnoreCase));
 
 return fallos == 0 ? 0 : 1;
 

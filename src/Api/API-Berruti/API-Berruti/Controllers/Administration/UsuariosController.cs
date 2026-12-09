@@ -40,5 +40,10 @@ public sealed class UsuariosController(IUsuariosAdministracionService service) :
         {
             return Conflict();
         }
+        catch (AsignacionRolConcurrenteException)
+        {
+            // Otra operación cambió o bloqueó los mismos datos: se reintenta. Sin detalle de base de datos en la respuesta.
+            return Conflict(new { mensaje = "La asignación cambió durante otra operación. Recargá y volvé a intentar." });
+        }
     }
 }

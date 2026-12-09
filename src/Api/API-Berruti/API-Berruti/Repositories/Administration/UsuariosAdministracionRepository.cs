@@ -30,27 +30,44 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
 
         var rol = await db.Roles.SingleOrDefaultAsync(r => r.Nombre == rolNombre, cancellationToken)
             ?? throw new RolNoDisponibleException();
-        var membresia = await db.UsuariosRoles.SingleOrDefaultAsync(m => m.UsuarioId == objetivo.Identificador, cancellationToken);
-        if (membresia?.RolId == rol.Identificador)
-            return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, false);
 
         try
         {
             await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
-            // Regla: el sistema no puede quedar sin administradores. Se comprueba dentro de la transacción y antes de escribir;
-            // al lanzar, la transacción se descarta (rollback) sin tocar usuario_rol ni auditoría.
-            if (membresia is not null && rol.Nombre != nameof(RolIngreso.Administrador))
+            // Bloqueo: la decisión depende de la membresía del objetivo y, para la regla del último administrador, de las demás
+            // membresías Administrador. Se leen con SELECT ... FOR UPDATE dentro de la transacción (la lectura bloqueante ve lo
+            // último confirmado, no la instantánea REPEATABLE READ). Orden fijo para evitar interbloqueos entre cambios:
+            // 1) fila del usuario objetivo (serializa cambios sobre el mismo usuario, tenga o no membresía; el gap lock de un
+            //    FOR UPDATE sobre una fila inexistente no lo haría sin interbloqueo), 2) membresías Administrador (solo si se
+            //    pide un rol distinto), 3) membresía del objetivo. Dos degradaciones simultáneas de los dos últimos
+            //    administradores se serializan en el paso 2: la segunda espera, relee y recibe UltimoAdministradorException.
+            // Si MySQL igual aborta (1205 espera vencida, 1213 interbloqueo) se traduce a AsignacionRolConcurrenteException (409).
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT usuario_id FROM usuario WHERE usuario_id = {objetivo.Identificador} FOR UPDATE", cancellationToken);
+            var esAdministrador = rol.Nombre == nameof(RolIngreso.Administrador);
+            string? rolAdministradorId = null;
+            if (!esAdministrador)
             {
-                var rolAdministradorId = await db.Roles.AsNoTracking()
+                rolAdministradorId = await db.Roles.AsNoTracking()
                     .Where(r => r.Nombre == nameof(RolIngreso.Administrador))
                     .Select(r => r.Identificador)
                     .SingleOrDefaultAsync(cancellationToken);
-                if (membresia.RolId == rolAdministradorId)
-                {
-                    var otros = await db.UsuariosRoles.AsNoTracking()
-                        .CountAsync(m => m.RolId == rolAdministradorId && m.UsuarioId != objetivo.Identificador, cancellationToken);
-                    if (otros == 0) throw new UltimoAdministradorException();
-                }
+                if (rolAdministradorId is not null)
+                    _ = await db.UsuariosRoles.FromSqlInterpolated($"SELECT * FROM usuario_rol WHERE rol_id = {rolAdministradorId} ORDER BY usuario_id FOR UPDATE")
+                        .AsNoTracking().ToListAsync(cancellationToken);
+            }
+
+            var membresia = (await db.UsuariosRoles.FromSqlInterpolated($"SELECT * FROM usuario_rol WHERE usuario_id = {objetivo.Identificador} FOR UPDATE")
+                .ToListAsync(cancellationToken)).SingleOrDefault();
+            if (membresia?.RolId == rol.Identificador)
+                return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, false); // sin auditoría; el rollback libera los bloqueos
+
+            // Regla: el sistema no puede quedar sin administradores. Con las filas bloqueadas, la cuenta es definitiva;
+            // al lanzar, la transacción se descarta (rollback) sin tocar usuario_rol ni auditoría.
+            if (membresia is not null && !esAdministrador && membresia.RolId == rolAdministradorId)
+            {
+                var otros = await db.UsuariosRoles.AsNoTracking()
+                    .CountAsync(m => m.RolId == rolAdministradorId && m.UsuarioId != objetivo.Identificador, cancellationToken);
+                if (otros == 0) throw new UltimoAdministradorException();
             }
 
             if (membresia is not null)
@@ -73,7 +90,7 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
             await transaccion.CommitAsync(cancellationToken);
             return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, true);
         }
-        catch (DbUpdateException error) when (AsignacionRolConcurrenteException.EsConflictoEsperado(error))
+        catch (Exception error) when (AsignacionRolConcurrenteException.EsConflictoEsperado(error))
         {
             db.ChangeTracker.Clear();
             throw new AsignacionRolConcurrenteException(error);
