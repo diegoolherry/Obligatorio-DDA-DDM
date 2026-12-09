@@ -1732,6 +1732,35 @@
         "El cambio de estado y su auditoría se guardan en la misma transacción; una operación sin cambio o fallida no genera evento.",
         "Los eventos solo incluyen identidad pública de objetivo y detalle seguro, sin QR, tokens, credenciales ni datos secretos; se mantienen las reglas vigentes de abonos."
       ]
+    },
+    {
+      "id": "MVP-007-06",
+      "parentId": "MVP-007",
+      "name": "Consultar historial de auditoría administrativa",
+      "description": "Permitir al administrador consultar eventos ya registrados de roles y operaciones de abonos, con actor y objetivo público y sin presentarlos como historial completo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T18:43:05-03:00",
+      "startedAt": "2026-12-04T18:43:05-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #163; commit 48265cc. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-04 (#162).\n(2) API: 0 errores; Web: 0 errores; AdministrativeAuditHistory: 7 PASS. HTTP autenticado real y recorrido manual pendientes. Consulta sin límite: paginación o tope pendiente como seguimiento.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-007-02",
+        "MVP-007-04"
+      ],
+      "acceptanceCriteria": [
+        "Un endpoint y página Administrador listan eventos existentes con actor público, fecha UTC, acción, recurso, objetivo público y detalle seguro.",
+        "La consulta no expone IDs internos, credenciales, tokens, QR o JSON crudo, y no filtra eventos históricos por rol o estado actual del actor.",
+        "La interfaz y la documentación aclaran que la lista cubre solo eventos ya registrados y no reconstruye acciones anteriores a la auditoría."
+      ]
     }
   ]
 }
