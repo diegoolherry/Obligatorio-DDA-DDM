@@ -11,10 +11,6 @@
     <p>Consulta de solo lectura de los resultados que se guardaron con una clave de idempotencia.</p>
 </div>
 
-<Alerta Tipo="TipoAviso.Advertencia" Titulo="Cobertura histórica limitada">
-    Solo aparecen intentos persistidos con <code>idValidacion</code>. Las llamadas sin esa clave no se guardaron y no se pueden reconstruir; esta vista no representa todos los escaneos ni una auditoría completa.
-</Alerta>
-
 @if (!Sesion.Estado.Autenticada)
 {
     <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
@@ -31,6 +27,10 @@ else if (!_autorizado)
 }
 else
 {
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Cobertura histórica limitada">
+        Solo aparecen intentos persistidos con <code>idValidacion</code>. Las llamadas sin esa clave no se guardaron y no se pueden reconstruir; esta vista no representa todos los escaneos ni una auditoría completa.
+    </Alerta>
+
     @if (_cargando)
     {
         <Alerta>Cargando validaciones…</Alerta>
@@ -101,10 +101,16 @@ else
     private async Task ComprobarAccesoAsync()
     {
         _comprobando = true;
-        var acceso = await Sesion.ProbarAdministradorAsync();
-        _autorizado = acceso.Exito;
-        _mensajeAcceso = acceso.Mensaje;
-        _comprobando = false;
+        try
+        {
+            var acceso = await Sesion.ProbarAdministradorAsync();
+            _autorizado = acceso.Exito;
+            _mensajeAcceso = acceso.Mensaje;
+        }
+        finally
+        {
+            _comprobando = false;
+        }
 
         if (_autorizado) await CargarAsync();
     }
@@ -114,11 +120,17 @@ else
         if (_cargando) return;
 
         _cargando = true;
-        _error = null;
-        var resultado = await Cliente.ListarAsync();
-        _registros = resultado.Datos;
-        _error = resultado.Error;
-        _cargando = false;
+        try
+        {
+            _error = null;
+            var resultado = await Cliente.ListarAsync();
+            _registros = resultado.Datos;
+            _error = resultado.Error;
+        }
+        finally
+        {
+            _cargando = false;
+        }
     }
 
     private static string MostrarSaldo(int? saldo) => saldo?.ToString() ?? "No disponible";
