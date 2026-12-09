@@ -36,7 +36,8 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
             await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
             // Bloqueo: la decisión depende de la membresía del objetivo y, para la regla del último administrador, de las demás
             // membresías Administrador. Se leen con SELECT ... FOR UPDATE dentro de la transacción (la lectura bloqueante ve lo
-            // último confirmado, no la instantánea REPEATABLE READ). Orden fijo para evitar interbloqueos entre cambios:
+            // último confirmado, no la instantánea REPEATABLE READ; por eso la regla cuenta sobre esas filas bloqueadas y no con una
+            // lectura común, que usaría la instantánea). Orden fijo para reducir interbloqueos entre cambios:
             // 1) fila del usuario objetivo (serializa cambios sobre el mismo usuario, tenga o no membresía; el gap lock de un
             //    FOR UPDATE sobre una fila inexistente no lo haría sin interbloqueo), 2) membresías Administrador (solo si se
             //    pide un rol distinto), 3) membresía del objetivo. Dos degradaciones simultáneas de los dos últimos
@@ -45,6 +46,7 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT usuario_id FROM usuario WHERE usuario_id = {objetivo.Identificador} FOR UPDATE", cancellationToken);
             var esAdministrador = rol.Nombre == nameof(RolIngreso.Administrador);
             string? rolAdministradorId = null;
+            List<UsuarioRol> administradores = [];
             if (!esAdministrador)
             {
                 rolAdministradorId = await db.Roles.AsNoTracking()
@@ -52,7 +54,7 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
                     .Select(r => r.Identificador)
                     .SingleOrDefaultAsync(cancellationToken);
                 if (rolAdministradorId is not null)
-                    _ = await db.UsuariosRoles.FromSqlInterpolated($"SELECT * FROM usuario_rol WHERE rol_id = {rolAdministradorId} ORDER BY usuario_id FOR UPDATE")
+                    administradores = await db.UsuariosRoles.FromSqlInterpolated($"SELECT * FROM usuario_rol WHERE rol_id = {rolAdministradorId} ORDER BY usuario_id FOR UPDATE")
                         .AsNoTracking().ToListAsync(cancellationToken);
             }
 
@@ -65,8 +67,7 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
             // al lanzar, la transacción se descarta (rollback) sin tocar usuario_rol ni auditoría.
             if (membresia is not null && !esAdministrador && membresia.RolId == rolAdministradorId)
             {
-                var otros = await db.UsuariosRoles.AsNoTracking()
-                    .CountAsync(m => m.RolId == rolAdministradorId && m.UsuarioId != objetivo.Identificador, cancellationToken);
+                var otros = administradores.Count(m => m.UsuarioId != objetivo.Identificador);
                 if (otros == 0) throw new UltimoAdministradorException();
             }
 
