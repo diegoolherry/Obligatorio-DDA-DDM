@@ -16,6 +16,7 @@ Anonymous API endpoint with the latest recent position of each in-progress servi
 - T1 (S1-S3) inline: API `GET api/mapa/viajes` (anonymous), service + repository bulk query, tests in `tests/Geolocation` (52/52). Commit: 087624b.
 - T2 (S1, S2, S4, S5) worker (context backstop): Web client, multi-marker map component, home page with periodic refresh, docs. Commit: pending.
 - T4 (S1, S2, S4) worker: home map with OpenLayers.Blazor (L11-L12). Commit: d96da3b.
+- T5 (S5) parent: PR #195 opened 2026-12-09; cross review by Enzo pending.
 - T3 (S1-S5) verify: independent verification (Risk item 2: new anonymous endpoint); round 4 PASS S1-S5 on d96da3b (L14). Commit: n/a.
 
 ## Log
