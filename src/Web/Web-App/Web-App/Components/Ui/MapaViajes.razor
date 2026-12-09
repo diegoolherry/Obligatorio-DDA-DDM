@@ -12,13 +12,10 @@
     private const double LatitudInicial = -34.2, LongitudInicial = -57.6;
     private const int ZoomInicial = 9;
 
-    /// <summary>Marcadores a mostrar; al cambiar el conjunto se redibuja.</summary>
+    /// <summary>Marcadores a mostrar; se leen al cargar el mapa.</summary>
     [Parameter] public IReadOnlyList<ViajesMapa.Marcador> Marcadores { get; set; } = [];
 
     private Map? _mapa;
-    private readonly SemaphoreSlim _sincronizando = new(1, 1);
-    private bool _hayMarcadores;
-    private IReadOnlyList<ViajesMapa.Marcador> _mostrados = [];
     private LeafletForBlazor.techs.maps.Leaflet.LoadParameters _carga = default!;
 
     private string Descripcion => Marcadores.Count == 1
@@ -37,41 +34,29 @@
     {
         _mapa = args.sender as Map;
         if (_mapa is null) return;
-        await SincronizarAsync();
+        await DibujarAsync();
     }
 
-    protected override Task OnParametersSetAsync() => _mapa is null ? Task.CompletedTask : SincronizarAsync();
-
-    private async Task SincronizarAsync()
+    // Se dibuja una sola vez por instancia: LeafletForBlazor guarda en el módulo JS todos los puntos agregados y los
+    // redibuja siempre, así que cambiar el conjunto en caliente acumularía círculos. Para actualizar se recarga la página.
+    private async Task DibujarAsync()
     {
-        // Una sincronización a la vez: dos refrescos seguidos no deben duplicar marcadores.
-        await _sincronizando.WaitAsync();
-        try
+        if (_mapa is null || Marcadores.Count == 0) return;
+        var puntos = _mapa.Geometric.Points;
+        await puntos.Add(Marcadores.Select(m => new StreamPoint
         {
-            if (_mapa is null || !ViajesMapa.Cambio(_mostrados, Marcadores)) return;
-            var nuevos = Marcadores;
-            _mostrados = nuevos;
-            var puntos = _mapa.Geometric.Points;
-            if (_hayMarcadores) { await puntos.Remove(); _hayMarcadores = false; }
-            if (nuevos.Count == 0) return;
-            await puntos.Add(nuevos.Select(m => new StreamPoint
-            {
-                guid = Guid.NewGuid(),
-                type = "viaje",
-                value = m.Etiqueta,
-                coordinates = new Coordinates { xy = [m.Latitud, m.Longitud] }
-            }).ToList());
-            // Remove() no borra los círculos ya dibujados y Add() no les da estilo: SetStyle redibuja solo los puntos
-            // actuales (como MapaPosicion) y no dibuja etiquetas, por eso SetLabel va después, en cada redibujado.
-            // `${value}` lo reemplaza LeafletForBlazor por StreamPoint.value (el número, ya codificado).
-            await puntos.Appearance(s => s.type == "viaje").SetStyle(new PointStyle
-            {
-                title = "Viajes en curso", radius = 10, fillColor = "#C41E24", fillOpacity = 1,
-                color = "#FFFFFF", weight = 3, opacity = 1
-            });
-            await puntos.Appearance(s => s.type == "viaje").SetLabel(new Label { title = "Viaje", text = "${value}" });
-            _hayMarcadores = true;
-        }
-        finally { _sincronizando.Release(); }
+            guid = ViajesMapa.GuidDe(m.ServicioId),
+            type = "viaje",
+            value = m.Etiqueta,
+            coordinates = new Coordinates { xy = [m.Latitud, m.Longitud] }
+        }).ToList());
+        // Add() no da estilo; SetStyle redibuja los puntos sin etiquetas, por eso SetLabel va después.
+        // `${value}` lo reemplaza LeafletForBlazor por StreamPoint.value (el número, ya codificado).
+        await puntos.Appearance(s => s.type == "viaje").SetStyle(new PointStyle
+        {
+            title = "Viajes en curso", radius = 10, fillColor = "#C41E24", fillOpacity = 1,
+            color = "#FFFFFF", weight = 3, opacity = 1
+        });
+        await puntos.Appearance(s => s.type == "viaje").SetLabel(new Label { title = "Viaje", text = "${value}" });
     }
 }

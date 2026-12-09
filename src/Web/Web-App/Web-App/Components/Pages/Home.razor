@@ -4,9 +4,9 @@
 @using Web_App.Models.Location
 @using Web_App.Services.Location
 @using Web_App.Components.Ui
-@implements IAsyncDisposable
 @inject CatalogoCliente Cliente
 @inject MapaPublicoCliente MapaCliente
+@inject NavigationManager Navegacion
 
 <PageTitle>Berrutti · Inicio</PageTitle>
 
@@ -47,21 +47,21 @@
     {
         <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos cargar los viajes en curso">
             @_errorViajes
-            <br /><button type="button" class="btn btn-secondary" @onclick="CargarViajesAsync">Reintentar</button>
+            <br /><button type="button" class="btn btn-secondary" @onclick="Recargar">Reintentar</button>
         </Alerta>
     }
     else
     {
-        @if (_errorViajes != null)
-        {
-            <Alerta Tipo="TipoAviso.Advertencia">No pudimos actualizar los viajes; se muestra la última posición conocida. @_errorViajes</Alerta>
-        }
         @if (_viajes.Count == 0)
         {
             <Alerta>No hay viajes en curso con ubicación reciente.</Alerta>
         }
         else
         {
+            <p class="text-secondary small">
+                Posiciones al cargar la página; para ver las nuevas, recargá.
+                <button type="button" class="btn btn-secondary" @onclick="Recargar">Actualizar</button>
+            </p>
             <MapaViajes Marcadores="@_marcadores" />
             <ul class="list-plain list-rows" aria-label="Viajes en curso, numerados como en el mapa">
                 @for (var i = 0; i < _viajes.Count; i++)
@@ -119,68 +119,30 @@
     private bool _cargando = true;
     private string? _error;
 
-    private static readonly TimeSpan PeriodoRefresco = TimeSpan.FromSeconds(30);
     private List<ViajeEnCursoDto>? _viajes;
     private IReadOnlyList<ViajesMapa.Marcador> _marcadores = [];
     private bool _cargandoViajes = true;
     private string? _errorViajes;
-    private readonly CancellationTokenSource _cancelar = new();
-    private Task? _refresco;
-    private readonly SemaphoreSlim _cargandoUna = new(1, 1);
 
-    protected override async Task OnInitializedAsync() => await CargarAsync();
-
-    // El refresco periódico arranca solo con el circuito interactivo, no durante el prerender.
-    protected override async Task OnAfterRenderAsync(bool firstRender)
+    // Los viajes se leen una sola vez por carga de página. Si el prerender y el circuito interactivo piden dos veces,
+    // solo se dibuja la copia del circuito (el mapa Leaflet no existe en el prerender), así que no se duplican marcadores.
+    protected override async Task OnInitializedAsync()
     {
-        if (!firstRender) return;
-        try { await CargarViajesAsync(); }
-        catch (OperationCanceledException) { return; } // la página se cerró durante la primera carga
-        _refresco = RefrescarPeriodicamenteAsync();
+        await CargarAsync();
+        await CargarViajesAsync();
     }
 
-    private async Task RefrescarPeriodicamenteAsync()
-    {
-        using var timer = new PeriodicTimer(PeriodoRefresco);
-        try
-        {
-            while (await timer.WaitForNextTickAsync(_cancelar.Token))
-                await CargarViajesAsync();
-        }
-        catch (OperationCanceledException) { } // se cerró la página
-    }
-
-    // Un refresco fallido conserva los últimos marcadores y avisa sin bloquear; sin datos previos muestra el error.
     private async Task CargarViajesAsync()
     {
-        // Una carga a la vez: «Reintentar» y el timer no se pisan; si ya hay una en curso, esta se descarta.
-        if (!await _cargandoUna.WaitAsync(0)) return;
-        try { await CargarViajesSinSolaparAsync(); }
-        finally { _cargandoUna.Release(); }
-    }
-
-    private async Task CargarViajesSinSolaparAsync()
-    {
-        var primera = _viajes is null;
-        if (primera || _errorViajes != null) { _cargandoViajes = primera; if (primera) _errorViajes = null; await InvokeAsync(StateHasChanged); }
-        var (item, error) = await MapaCliente.ViajesEnCursoAsync(_cancelar.Token);
-        if (_cancelar.IsCancellationRequested) return;
-        if (item is not null)
-        {
-            _viajes = item;
-            var nuevos = ViajesMapa.Marcadores(item);
-            if (ViajesMapa.Cambio(_marcadores, nuevos)) _marcadores = nuevos;
-        }
+        var (item, error) = await MapaCliente.ViajesEnCursoAsync();
+        _viajes = item;
+        _marcadores = item is null ? [] : ViajesMapa.Marcadores(item);
         _errorViajes = error;
         _cargandoViajes = false;
-        await InvokeAsync(StateHasChanged);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await _cancelar.CancelAsync();
-        if (_refresco is not null) await _refresco;
-    }
+    // Recarga completa: solo así se reinicia el módulo JS de Leaflet, que acumula los marcadores ya dibujados.
+    private void Recargar() => Navegacion.Refresh(forceReload: true);
 
     private async Task CargarAsync()
     {

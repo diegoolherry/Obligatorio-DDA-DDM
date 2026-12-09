@@ -1,4 +1,6 @@
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Globalization;
 using Web_App.Models.Location;
 
@@ -21,7 +23,7 @@ public static class ViajesMapa
             .Select(x => new Marcador(x.Numero, x.Viaje.ServicioId, (double)x.Viaje.Latitud, (double)x.Viaje.Longitud, Etiqueta(x.Numero)))
             .ToList();
 
-    // Se redibuja solo si cambió algún número, servicio o posición; un refresco igual no parpadea.
-    public static bool Cambio(IReadOnlyList<Marcador> anteriores, IReadOnlyList<Marcador> nuevos) =>
-        !anteriores.SequenceEqual(nuevos);
+    // Guid estable por servicio (MD5 del id en UTF-8): LeafletForBlazor conserva cada punto por su guid, así que al
+    // volver al inicio sin recarga se sobrescriben los mismos puntos en vez de acumular otros.
+    public static Guid GuidDe(string servicioId) => new(MD5.HashData(Encoding.UTF8.GetBytes(servicioId)));
 }

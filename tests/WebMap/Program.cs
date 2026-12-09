@@ -38,11 +38,8 @@ var marcadores = ViajesMapa.Marcadores(lista);
 Check(marcadores.Select(m => (m.Numero, m.Etiqueta)).SequenceEqual([(1, "1"), (3, "3")]), "la etiqueta es el número del viaje en la lista (el omitido deja hueco)");
 Check(marcadores.All(m => !m.Etiqueta.Contains('<') && !m.Etiqueta.Contains('&')) && ViajesMapa.Etiqueta(7) == "7", "la etiqueta es corta y sin HTML");
 Check(marcadores.Count == 2 && marcadores.All(m => m.ServicioId != "B"), "las coordenadas fuera de rango se omiten");
-var igual = ViajesMapa.Marcadores(lista);
-Check(!ViajesMapa.Cambio(marcadores, igual), "un conjunto sin cambios no se redibuja");
-var movido = ViajesMapa.Marcadores([Viaje("A", "R", -34.41m, -57.8m), lista[1], lista[2]]);
-Check(ViajesMapa.Cambio(marcadores, movido), "una posición movida redibuja");
-Check(ViajesMapa.Cambio(marcadores, []), "un conjunto vacío tras uno con viajes redibuja");
+Check(ViajesMapa.GuidDe("S-1") == ViajesMapa.GuidDe("S-1"), "el guid es estable para el mismo servicio");
+Check(ViajesMapa.GuidDe("S-1") != ViajesMapa.GuidDe("S-2"), "el guid difiere entre servicios");
 
 Console.WriteLine(fallas.Count == 0 ? $"{total}/{total} Web map checks passed." : $"FAIL: {string.Join("; ", fallas)}");
 return fallas.Count == 0 ? 0 : 1;

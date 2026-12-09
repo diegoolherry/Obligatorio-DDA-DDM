@@ -1588,7 +1588,7 @@
         "La pantalla de inicio muestra, sin ingresar, un mapa con un marcador por cada servicio en curso con posición reciente, identificado por su servicio y su ruta.",
         "Los servicios sin posición o con posición desactualizada no muestran marcador.",
         "El endpoint público no expone la identidad del cobrador ni datos de pasajeros o compras; una prueba automatizada lo verifica.",
-        "El mapa se actualiza periódicamente y los marcadores se mueven con las nuevas posiciones.",
+        "El mapa muestra las posiciones vigentes al cargar la página y se actualiza al recargarla, sin refresco periódico (decisión de Diego, 2026-12-09: LeafletForBlazor acumula los marcadores al redibujar).",
         "La Web compila y el recorrido manual del camino feliz queda descrito en el PR."
       ]
     }
