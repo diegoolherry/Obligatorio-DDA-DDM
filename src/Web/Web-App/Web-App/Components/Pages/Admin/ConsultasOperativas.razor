@@ -95,10 +95,16 @@ else
     private async Task ComprobarAccesoAsync()
     {
         _comprobando = true;
-        var acceso = await Sesion.ProbarAdministradorAsync();
-        _autorizado = acceso.Exito;
-        _mensajeAcceso = acceso.Mensaje;
-        _comprobando = false;
+        try
+        {
+            var acceso = await Sesion.ProbarAdministradorAsync();
+            _autorizado = acceso.Exito;
+            _mensajeAcceso = acceso.Mensaje;
+        }
+        finally
+        {
+            _comprobando = false;
+        }
 
         if (_autorizado)
         {
@@ -111,11 +117,17 @@ else
         if (_cargando) return;
 
         _cargando = true;
-        _errorPagos = null;
-        var pagos = await Cliente.ListarPagosAsync();
-        _pagos = pagos.Datos;
-        _errorPagos = pagos.Error;
-        _cargando = false;
+        try
+        {
+            _errorPagos = null;
+            var pagos = await Cliente.ListarPagosAsync();
+            _pagos = pagos.Datos;
+            _errorPagos = pagos.Error;
+        }
+        finally
+        {
+            _cargando = false;
+        }
     }
 
     private static string EstadoPago(string estado) => estado switch
