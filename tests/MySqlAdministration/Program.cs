@@ -4,9 +4,14 @@ using API_Berruti.DTOs.Authentication;
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Authentication;
 using API_Berruti.Repositories.Administration;
+using API_Berruti.DTOs.Catalogo;
+using API_Berruti.Models.Catalogo;
+using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Repositories.Catalogo;
 using API_Berruti.Repositories.Operational;
 using API_Berruti.Security.Authentication;
+using API_Berruti.Services.Catalogo;
 using API_Berruti.Services.Operational;
 using API_Berruti.Services.Identifiers;
 using Microsoft.AspNetCore.Identity;
@@ -30,6 +35,8 @@ if (args.Length == 0 || args.SequenceEqual(["--plan"]))
     Console.WriteLine("       (f) two concurrent role changes on the same user leave exactly one membership, audit rows matching the successful changes, and no unexpected exception type (repeated);");
     Console.WriteLine("       (g) two concurrent demotions of the only two Administrador users leave at least one Administrador; the loser gets UltimoAdministradorException or AsignacionRolConcurrenteException and leaves no audit row (repeated; other admins are temporarily demoted and restored in finally);");
     Console.WriteLine("       (h) MVP-007-08 (#165): creating and updating a parada and a tramo through the real repositories and services writes the entity and exactly one audit row each (actor/accion/recurso/target checked); with a missing actor ActorAdministrativoInexistenteException is thrown and no entity or audit row is written (row counts before/after).");
+    Console.WriteLine("       (i) MVP-007-09 (#166): generation through the real GeneracionServiciosService and GeneracionServiciosRepository (isolated catalog: GUID paradas/bloque/ruta/salida and a date range in 2099) writes the new tramos, servicios and salida and exactly one audit row per new tramo and per new servicio (actor/accion/recurso/target checked);");
+    Console.WriteLine("       repeating the same generation writes no new audit row and leaves the SA- counter unchanged; a missing actor throws ActorAdministrativoInexistenteException and rolls back everything (no salida, servicio, tramo or audit row written and the SA- counter unchanged); a null actor (local reset) generates without audit rows.");
     Console.WriteLine(uso);
     return 0;
 }
@@ -129,6 +136,7 @@ static async Task RunAsync()
     await CambiosConcurrentesMismoUsuarioAsync(f);
     await DegradacionesConcurrentesUltimosAdministradoresAsync(f);
     await AuditoriaCatalogoAsync(f);
+    await AuditoriaGeneracionAsync(f);
 }
 
 // (h) Paradas y tramos reales: la entidad y su auditoría se guardan juntas (un único SaveChanges) y, sin actor, no se escribe nada.
@@ -173,6 +181,85 @@ static async Task AuditoriaCatalogoAsync(Fixture f)
         && await f.ExisteAsync(c => c.Paradas.AnyAsync(p => p.Id == parada.Id && p.Nombre == "Auditada A2 " + f.Sufijo))
         && await f.ExisteAsync(c => c.Tramos.AnyAsync(t => t.Id == tramo.Id && t.DestinoId == tercera.Id)),
         "(h) the missing-actor rejections wrote no audit row, created no parada/tramo and left the existing rows unchanged");
+}
+
+// (i) Generación real: el servicio y el repositorio reales contra MySQL. El catálogo es propio y aislado (GUID): las paradas, el bloque, la ruta y la
+// salida del catálogo se insertan con identificadores nuevos (las claves foráneas lo exigen) y la fecha cae en 2099, donde el catálogo demo no genera nada.
+// Solo el ICatalogoRepository es un doble: devuelve ese catálogo aislado en memoria (más un feriado 2099) sin leer el catálogo compartido.
+static async Task AuditoriaGeneracionAsync(Fixture f)
+{
+    var fecha = DateTime.UtcNow;
+    var paradas = new List<Parada>();
+    for (var i = 0; i < 3; i++)
+    {
+        var nueva = await f.CatalogoAsync(c => new ParadasService(new ParadasRepository(c)).CrearAsync(new ParadaDto { Nombre = $"Generada {i} {f.Sufijo}", Latitud = -33m - i, Longitud = -58m }, f.AdminA.Publico, fecha));
+        paradas.Add(new Parada { Id = nueva.Id!, Nombre = nueva.Nombre, Latitud = nueva.Latitud, Longitud = nueva.Longitud });
+    }
+    var vehiculo = Vehiculo.Academicos[0];
+    var bloque = new BloqueHorario { Clave = "B-" + f.Sufijo, Nombre = "Bloque de prueba " + f.Sufijo, Empresa = "Prueba", FuenteUrl = "https://example.test" };
+    var ruta = new RutaCatalogo { BloqueId = bloque.Id, Clave = "R-" + f.Sufijo, Familia = "Prueba", Nombre = "Ruta de prueba " + f.Sufijo, VehiculoId = vehiculo.Id };
+    var paradasRuta = paradas.Select((p, i) => new ParadaRuta { RutaId = ruta.Id, Orden = i + 1, ParadaId = p.Id }).ToList();
+    var salidaCatalogo = new SalidaCatalogo { RutaId = ruta.Id, Dias = DiasOperacion.LunesAViernes };
+    var horas = new[] { new TimeSpan(8, 0, 0), new TimeSpan(8, 20, 0), new TimeSpan(8, 45, 0) }
+        .Select((h, i) => new HoraSalida { SalidaId = salidaCatalogo.Id, Orden = i + 1, Hora = h }).ToList();
+    await f.CatalogoAsync(async c =>
+    {
+        c.BloquesHorario.Add(bloque); c.Rutas.Add(ruta); c.ParadasRuta.AddRange(paradasRuta); c.SalidasCatalogo.Add(salidaCatalogo); c.HorasSalida.AddRange(horas);
+        await c.SaveChangesAsync();
+        // El contador SA- puede no existir en una base de pruebas sin escenario: se crea alineado con las salidas que ya haya.
+        await c.Database.ExecuteSqlRawAsync("INSERT IGNORE INTO contador_entidad (prefijo, ultimo) SELECT 'SA-', COALESCE(MAX(CAST(SUBSTRING(salida_id, 4) AS UNSIGNED)), 0) FROM salida");
+        return 0;
+    });
+    var datos = new DatosCatalogo([bloque], [ruta], paradasRuta, [salidaCatalogo], horas, paradas, [new Feriado { Fecha = new DateTime(2099, 1, 1), Nombre = "Prueba" }], []);
+    var lunes = new DateOnly(2099, 3, 2);
+    while (lunes.DayOfWeek != DayOfWeek.Monday) lunes = lunes.AddDays(1);
+    var martes = lunes.AddDays(1);
+    Task<ResultadoGeneracionDto> Generar(DateOnly dia, string? actor) => f.CatalogoAsync(c =>
+        new GeneracionServiciosService(new CatalogoFijo(datos), new GeneracionServiciosRepository(c))
+            .GenerarAsync(new GenerarServiciosDto { Desde = dia, Hasta = dia }, actor, fecha));
+    Task<int> Contador() => f.ContarAsync(async c => (int)(await c.Contadores.AsNoTracking().SingleAsync(x => x.Prefijo == "SA-")).Ultimo);
+    Task<int> Contar<T>(Func<BerrutiDbContext, IQueryable<T>> consulta) => f.ContarAsync(c => consulta(c).CountAsync());
+
+    var paradaIds = paradas.Select(p => p.Id).ToList();
+    var contador0 = await Contador();
+    var auditorias0 = await f.AuditoriasTotalesAsync();
+    var resultado = await Generar(lunes, f.AdminA.Publico);
+    var tramos = await f.CatalogoAsync(c => c.Tramos.AsNoTracking().Where(t => paradaIds.Contains(t.OrigenId) && paradaIds.Contains(t.DestinoId)).ToListAsync());
+    var servicios = await f.CatalogoAsync(c => c.Servicios.AsNoTracking().Where(s => s.SalidaCatalogoId == salidaCatalogo.Id).ToListAsync());
+    Verificar(resultado.TramosCreados == 3 && resultado.ServiciosCreados == 3 && resultado.SalidasCreadas == 1 && tramos.Count == 3 && servicios.Count == 3
+        && await Contar(c => c.Salidas.Where(s => s.SalidaCatalogoId == salidaCatalogo.Id)) == 1 && await Contador() == contador0 + 1,
+        "(i) real generation persists the new tramos, servicios and salida and advances the SA- counter by one");
+    var audit = await f.CatalogoAsync(c => c.AuditoriasAdministrativas.AsNoTracking()
+        .Where(a => a.Accion == "crear" && (a.Recurso == "tramo" || a.Recurso == "servicio")).ToListAsync());
+    var propias = audit.Where(a => tramos.Any(t => t.Id == a.IdentificadorPublicoObjetivo) || servicios.Any(s => s.Id == a.IdentificadorPublicoObjetivo)).ToList();
+    Verificar(propias.Count == 6 && await f.AuditoriasTotalesAsync() == auditorias0 + 6
+        && tramos.All(t => propias.Count(a => a.Recurso == "tramo" && a.IdentificadorPublicoObjetivo == t.Id && a.DetalleSeguro == "Tramo generado") == 1)
+        && servicios.All(s => propias.Count(a => a.Recurso == "servicio" && a.IdentificadorPublicoObjetivo == s.Id && a.DetalleSeguro == "Servicio generado") == 1)
+        && propias.All(a => a.ActorUsuarioId == f.AdminA.Id && a.FechaUtc.Kind == DateTimeKind.Utc),
+        "(i) exactly one audit row per new tramo and per new servicio, with the correct actor, accion crear and safe public target");
+
+    var repetido = await Generar(lunes, f.AdminA.Publico);
+    Verificar(repetido.ServiciosCreados == 0 && repetido.TramosCreados == 0 && repetido.SalidasCreadas == 0
+        && await f.AuditoriasTotalesAsync() == auditorias0 + 6 && await Contador() == contador0 + 1,
+        "(i) repeating the same generation creates nothing, writes no new audit row and leaves the SA- counter unchanged");
+
+    var serviciosAntes = await Contar(c => c.Servicios.Where(s => s.SalidaCatalogoId == salidaCatalogo.Id));
+    var salidasAntes = await Contar(c => c.Salidas.Where(s => s.SalidaCatalogoId == salidaCatalogo.Id));
+    var tramosAntes = await Contar(c => c.Tramos.Where(t => paradaIds.Contains(t.OrigenId)));
+    var auditoriasAntes = await f.AuditoriasTotalesAsync();
+    var contadorAntes = await Contador();
+    var error = await Capturar(() => Generar(martes, "actor-inexistente-" + Guid.NewGuid().ToString("N")));
+    Verificar(error is ActorAdministrativoInexistenteException
+        && await Contar(c => c.Servicios.Where(s => s.SalidaCatalogoId == salidaCatalogo.Id)) == serviciosAntes
+        && await Contar(c => c.Salidas.Where(s => s.SalidaCatalogoId == salidaCatalogo.Id)) == salidasAntes
+        && await Contar(c => c.Tramos.Where(t => paradaIds.Contains(t.OrigenId))) == tramosAntes
+        && await f.AuditoriasTotalesAsync() == auditoriasAntes && await Contador() == contadorAntes,
+        "(i) a missing actor throws ActorAdministrativoInexistenteException and rolls back: no salida, servicio, tramo or audit row and the SA- counter unchanged");
+
+    var sinAuditoria = await Generar(martes, null);
+    Verificar(sinAuditoria.ServiciosCreados == 3 && sinAuditoria.SalidasCreadas == 1 && await f.AuditoriasTotalesAsync() == auditoriasAntes
+        && await Contar(c => c.Servicios.Where(s => s.SalidaCatalogoId == salidaCatalogo.Id)) == serviciosAntes + 3,
+        "(i) a null actor (local reset) generates the next day without writing audit rows");
 }
 
 
@@ -460,3 +547,8 @@ sealed class Fixture
 }
 
 sealed class HarnessFailure(string message) : Exception(message);
+
+sealed class CatalogoFijo(DatosCatalogo datos) : ICatalogoRepository
+{
+    public Task<DatosCatalogo> ObtenerAsync() => Task.FromResult(datos);
+}
