@@ -4,11 +4,12 @@ import { FocusedOnly } from '../components/ui/FocusedOnly';
 import { useAppServices } from '../context/AppServicesContext';
 
 export default function TicketsScreen() {
-  const { authentication, tickets } = useAppServices();
+  const { authentication, tickets, ticketsCache, sessionEpoch } = useAppServices();
   const router = useRouter();
   return (
     <FocusedOnly>
-      <MyTickets session={authentication} service={tickets} onSearchTrip={() => router.navigate('/')} />
+      <MyTickets session={authentication} service={tickets} cache={ticketsCache} sessionEpoch={sessionEpoch}
+        onSearchTrip={() => router.navigate('/')} />
     </FocusedOnly>
   );
 }

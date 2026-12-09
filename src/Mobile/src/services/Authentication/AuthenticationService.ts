@@ -100,6 +100,7 @@ export class AuthenticationService implements IAuthenticationService {
   private token: string | undefined;
   private expiresAt = 0;
   private rol: RolIngreso | undefined;
+  private identificadorUsuario: string | undefined;
   private authorizedActive = new Set<AbortController>();
   private logoutPending = false;
   private active: AbortController | undefined;
@@ -123,10 +124,16 @@ export class AuthenticationService implements IAuthenticationService {
     return this.token !== undefined && !this.logoutPending ? this.rol : undefined;
   }
 
+  getIdentificadorUsuario(): string | undefined {
+    this.getState();
+    return this.token !== undefined && !this.logoutPending ? this.identificadorUsuario : undefined;
+  }
+
   discard(): void {
     this.generation++;
     this.token = undefined;
     this.rol = undefined;
+    this.identificadorUsuario = undefined;
     for (const controller of this.authorizedActive) controller.abort();
     this.authorizedActive.clear();
     this.expiresAt = 0;
@@ -241,6 +248,7 @@ export class AuthenticationService implements IAuthenticationService {
           if (this.token === token) {
             this.token = undefined;
             this.rol = undefined;
+            this.identificadorUsuario = undefined;
             this.logoutPending = false;
           }
           return { outcome: 'unauthenticated', status };
@@ -305,6 +313,7 @@ export class AuthenticationService implements IAuthenticationService {
           };
           // Do not abort our own completed exchange.
           this.token = undefined;
+          this.identificadorUsuario = undefined;
           this.logoutPending = false;
           return { ...unauthenticated, status };
         }
@@ -313,6 +322,8 @@ export class AuthenticationService implements IAuthenticationService {
         if (operation === 'salida') {
           if (status !== 204) return { ...invalid, status };
           this.token = undefined;
+          this.rol = undefined;
+          this.identificadorUsuario = undefined;
           this.logoutPending = false;
           return { outcome: 'success', message: 'Cierre de sesión confirmado.', status };
         }
@@ -335,6 +346,7 @@ export class AuthenticationService implements IAuthenticationService {
           this.token = body.token;
           this.expiresAt = expiresAt;
           this.rol = body.rol as RolIngreso;
+          this.identificadorUsuario = body.identificadorUsuario as string;
         }
         return { outcome: 'success', message: operation === 'ingreso' ? 'Sesión confirmada.'
           : operation === 'prueba-cobrador' ? 'Acceso de cobrador confirmado por la API.' : 'Acceso de pasajero confirmado por la API.', status };

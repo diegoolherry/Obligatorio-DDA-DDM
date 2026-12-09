@@ -27,14 +27,17 @@ function fixture(responses, url = 'https://api.example.invalid', timeout = 100) 
 test('public interface: exact requests, confirmed session, logout and instance isolation', async () => {
   const { service, calls } = fixture([reply(200, success), reply(200, identity), reply(204)]);
   assert.deepEqual(service.getState(), { authenticated: false, logoutPending: false });
+  assert.equal(service.getIdentificadorUsuario(), undefined);
   const login = await service.login(request);
   assert.equal(login.outcome, 'success');
   assert.equal(login.status, 200);
   assert.equal(login.message, 'Sesión confirmada.');
   assert.deepEqual(service.getState(), { authenticated: true, logoutPending: false });
+  assert.equal(service.getIdentificadorUsuario(), identity.identificadorUsuario);
   assert.equal(JSON.stringify(service.getState()).includes(token), false);
   assert.equal((await service.checkPassenger()).outcome, 'success');
   assert.equal((await service.logout()).message, 'Cierre de sesión confirmado.');
+  assert.equal(service.getIdentificadorUsuario(), undefined);
   assert.equal((await service.checkPassenger()).outcome, 'unauthenticated');
   assert.equal(calls.length, 3);
   assert.equal(calls[0][0], 'https://api.example.invalid/api/autenticacion/ingreso');

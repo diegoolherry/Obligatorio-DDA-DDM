@@ -8,6 +8,8 @@ export interface IAuthenticationService {
   getState(): SessionState;
   /** Single rol of the confirmed session; it is not secret. Undefined without a session. */
   getRol(): RolIngreso | undefined;
+  /** Public account subject of the confirmed session; never the token. */
+  getIdentificadorUsuario(): string | undefined;
   login(request: SolicitudIngresoDto): Promise<AuthenticationResult>;
   /** Anonymous sign-up; never stores, replaces or clears a session. */
   register(request: SolicitudRegistroDto): Promise<AuthenticationResult>;
