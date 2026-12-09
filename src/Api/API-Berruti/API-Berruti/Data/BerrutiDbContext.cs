@@ -1,5 +1,6 @@
 using API_Berruti.Models.Assistant;
 using API_Berruti.Models.Authentication;
+using API_Berruti.Models.Administration;
 using API_Berruti.Models.Catalogo;
 using API_Berruti.Models.Location;
 using API_Berruti.Models.Operational;
@@ -41,6 +42,7 @@ public class BerrutiDbContext : DbContext
     public DbSet<ValidacionProcesadaRegistro> ValidacionesProcesadas => Set<ValidacionProcesadaRegistro>();
     public DbSet<Vehiculo> Vehiculos => Set<Vehiculo>();
     public DbSet<MensajeAsistente> MensajesAsistente => Set<MensajeAsistente>();
+    public DbSet<AuditoriaAdministrativa> AuditoriasAdministrativas => Set<AuditoriaAdministrativa>();
 
     // Mismas restricciones que el esquema aprobado en scripts/database/create-auth-demo.sql.
     private const string Ascii = "ascii_bin";
@@ -346,6 +348,22 @@ public class BerrutiDbContext : DbContext
         procesada.HasOne<Usuario>().WithMany().HasForeignKey(v => v.CobradorId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_validacion_procesada_cobrador");
         procesada.HasIndex(v => v.CreadaUtc).HasDatabaseName("ix_validacion_procesada_creada");
+
+        var auditoria = modelo.Entity<AuditoriaAdministrativa>();
+        auditoria.ToTable("auditoria_administrativa");
+        auditoria.HasKey(a => a.Id);
+        auditoria.Property(a => a.Id).HasColumnName("auditoria_id").ValueGeneratedOnAdd();
+        auditoria.Property(a => a.ActorUsuarioId).HasColumnName("actor_usuario_id").HasMaxLength(8)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        ConfigurarUtc(auditoria.Property(a => a.FechaUtc).HasColumnName("fecha_utc").HasColumnType("datetime(6)").IsRequired());
+        auditoria.Property(a => a.Accion).HasColumnName("accion").HasMaxLength(40).IsRequired();
+        auditoria.Property(a => a.Recurso).HasColumnName("recurso").HasMaxLength(40).IsRequired();
+        auditoria.Property(a => a.IdentificadorPublicoObjetivo).HasColumnName("identificador_publico_objetivo").HasMaxLength(43)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        auditoria.Property(a => a.DetalleSeguro).HasColumnName("detalle_seguro").HasMaxLength(64).IsRequired();
+        auditoria.HasOne<Usuario>().WithMany().HasForeignKey(a => a.ActorUsuarioId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_auditoria_administrativa_actor");
+        auditoria.HasIndex(a => a.FechaUtc).HasDatabaseName("ix_auditoria_administrativa_fecha");
     }
 
     // FIN-001: catálogo de rutas dirigidas y calendarios transcripto del horario publicado.

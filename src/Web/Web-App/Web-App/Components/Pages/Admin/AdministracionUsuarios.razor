@@ -4,9 +4,13 @@
 @using Web_App.Services.Authentication
 @inject ISesionCliente Sesion
 @inject UsuariosAdministracionCliente Cliente
+@inject IJSRuntime JS
 
 <PageTitle>Usuarios · Berrutti</PageTitle>
-<div class="page-header"><h1>Usuarios</h1><p>Directorio de solo lectura: identidad pública, correo y rol actual.</p></div>
+<div class="page-header"><h1>Usuarios</h1><p>Directorio: identidad pública, correo y rol actual.</p></div>
+<Alerta Tipo="TipoAviso.Advertencia" Titulo="Los tokens vigentes no se revocan">
+    Al cambiar un rol, los JWT ya emitidos conservan sus permisos hasta vencer (máximo siete días).
+</Alerta>
 @if (!Sesion.Estado.Autenticada)
 {
     <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
@@ -40,7 +44,7 @@ else if (_usuarios is not null)
 {
     <div class="card">
         <table class="table">
-            <thead><tr><th>Identidad pública</th><th>Correo</th><th>Rol actual</th></tr></thead>
+            <thead><tr><th>Identidad pública</th><th>Correo</th><th>Rol actual</th><th>Asignar rol</th></tr></thead>
             <tbody>
         @foreach (var usuario in _usuarios)
         {
@@ -48,18 +52,45 @@ else if (_usuarios is not null)
                 <td>@usuario.IdentificadorPublico</td>
                 <td>@usuario.Correo</td>
                 <td>@(usuario.Rol ?? "Sin rol asignado")</td>
+                <td>
+                    <select class="form-select" @bind="_rolesSeleccionados[usuario.IdentificadorPublico]" disabled="@_guardando">
+                        @foreach (var rol in RolesDisponibles)
+                        {
+                            <option value="@rol">@rol</option>
+                        }
+                    </select>
+                    <button type="button" class="btn btn-secondary mt-2" @onclick="() => AsignarRolAsync(usuario)" disabled="@(_guardando || usuario.Rol == _rolesSeleccionados.GetValueOrDefault(usuario.IdentificadorPublico))">Asignar</button>
+                </td>
             </tr>
         }
             </tbody>
         </table>
     </div>
 }
+@if (_mensaje is not null)
+{
+    <Alerta Tipo="TipoAviso.Info">@_mensaje</Alerta>
+}
+@if (_errorAsignacion is not null)
+{
+    <Alerta Tipo="TipoAviso.Error" Titulo="No se pudo asignar el rol">
+        @_errorAsignacion
+        <br /><button type="button" class="btn btn-secondary" @onclick="ReintentarAsignacionAsync" disabled="@_guardando">Reintentar</button>
+    </Alerta>
+}
 
 @code {
     private IReadOnlyList<UsuarioDirectorioDto>? _usuarios;
+    private static readonly string[] RolesDisponibles = ["Pasajero", "Cobrador", "Administrador"];
+    private readonly Dictionary<string, string> _rolesSeleccionados = new(StringComparer.Ordinal);
     private string _mensajeAcceso = "Verificando permisos…";
     private string? _error;
     private bool _autorizado, _cargando;
+    private bool _guardando;
+    private string? _objetivoPendiente;
+    private string? _rolPendiente;
+    private string? _errorAsignacion;
+    private string? _mensaje;
 
     protected override async Task OnInitializedAsync()
     {
@@ -99,7 +130,53 @@ else if (_usuarios is not null)
             var respuesta = await Cliente.ListarAsync();
             _usuarios = respuesta.Datos;
             _error = respuesta.Error;
+            if (_usuarios is not null)
+            {
+                foreach (var usuario in _usuarios)
+                {
+                    _rolesSeleccionados.TryAdd(usuario.IdentificadorPublico,
+                        RolesDisponibles.Contains(usuario.Rol) ? usuario.Rol! : "Pasajero");
+                }
+            }
         }
         finally { _cargando = false; }
+    }
+
+    private async Task AsignarRolAsync(UsuarioDirectorioDto usuario)
+    {
+        var rol = _rolesSeleccionados.GetValueOrDefault(usuario.IdentificadorPublico);
+        if (rol is null || usuario.Rol == rol) return;
+
+        bool confirmado = await JS.InvokeAsync<bool>("confirm",
+            $"¿Asignar el rol {rol} a {usuario.Correo}? Los JWT vigentes conservarán sus permisos hasta vencer.");
+        if (!confirmado) return;
+        _objetivoPendiente = usuario.IdentificadorPublico;
+        _rolPendiente = rol;
+        await EnviarAsignacionAsync(usuario.IdentificadorPublico, rol);
+    }
+
+    private async Task ReintentarAsignacionAsync()
+    {
+        if (_objetivoPendiente is null || _rolPendiente is null) return;
+        await EnviarAsignacionAsync(_objetivoPendiente, _rolPendiente);
+    }
+
+    private async Task EnviarAsignacionAsync(string identificadorPublico, string rol)
+    {
+        _guardando = true;
+        _errorAsignacion = null;
+        _mensaje = null;
+        try
+        {
+            var resultado = await Cliente.AsignarRolAsync(identificadorPublico, rol);
+            if (resultado.Error is not null)
+            {
+                _errorAsignacion = resultado.Error;
+                return;
+            }
+            _mensaje = resultado.Datos!.CambioRealizado ? "Rol asignado." : "El usuario ya tenía ese rol; no se registró un cambio.";
+            await CargarAsync();
+        }
+        finally { _guardando = false; }
     }
 }
