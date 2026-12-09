@@ -29,10 +29,12 @@ Later boundaries must be checked against actual diffs; do not split layers or om
   Branch: `feature/mvp-007-01-consulta-usuarios`; base: first boundary. Forecast: at most 400 total lines.
 - [ ] U2 / MVP-007-02: assign an existing role with persistent actor/date audit; no dynamic roles/permissions.
   Route: delegated direct; mutation, atomic audit persistence and tests. Depends on U1 delivery.
-- [ ] U3 / MVP-007-03: administrative payment/validation queries with explicit historical coverage and UI states.
+- [ ] U3 / MVP-007-03: read-only administrative query of existing TEST payments with safe purchaser, amount, state and date fields.
+  Branch: `feature/mvp-007-03-consultas-operativas`; base: `4c513761eb3c6e30e1a971fdf6062ad355861cc9`. Validation results are explicitly deferred to U5.
   Route: delegated direct; API/Web query behavior and focused tests.
 - [ ] U4 / MVP-007-04: audit existing administrative abono operations and expose the audit history.
   Route: delegated direct; minimal instrumentation only, no MVP-006 rule changes. Depends on audit persistence.
+- [ ] U5 / MVP-007-05: read-only query of previously recorded validation results, using only records with persisted `idValidacion`; show known actor/date without claiming full historical coverage.
 
 ## Acceptance and verification
 Each slice includes its behavior, tests and contract documentation. Run deterministic focused tests RED → GREEN where applicable.
@@ -41,13 +43,12 @@ Run only affected builds/tests. Manual UI checks, real MySQL checks and Diego's 
 Do not run MVP-006's manual camera check. Preserve its task/document unchanged.
 
 ## Progress and next step
-U1 is implemented as a read-only API/Blazor directory. MVP-007 remains pending and MVP-007-01 remains in progress; neither is done. The local rebase for PR #158 is complete and awaits Diego's cross-review and authorization to publish the rebased commit.
-Current route reuses U1's delegated implementation and rebase; no new task file was created.
+U1 is implemented as a read-only API/Blazor directory. U3 adds a read-only API/Blazor query of existing TEST payments; validation results are deferred to U5 / MVP-007-05. The MVP-007 parent and children remain in progress until delivery and cross-review are complete.
 
-- Fresh verification: `dotnet run --project tests/AdministrativeDirectory/AdministrativeDirectory.csproj --no-restore` — 9/9; `dotnet build src/Api/API-Berruti/API-Berruti.slnx --no-restore` — 0 warnings, 0 errors; `dotnet build src/Web/Web-App/Web-App.slnx --no-restore` — 0 warnings, 0 errors.
-- Pending: AuthenticationSessions, authenticated HTTP and controller requests, MySQL, manual browser/E2E checks, and Diego's cross-review. The synthetic authorization-policy middleware test covers 401/403/200, not real requests through authentication and the controller. No task is marked done.
-- Historical environment note (pre-rebase): `NU1900` vulnerability-feed lookup was unavailable; the current builds reported no warnings.
+- Verification: writer focused checks 9/9; independent focused checks 9/9; AuthenticationSessions 78/78; Web build 0 warnings and 0 errors.
+- Scope limits: `NU1900` vulnerability-feed lookup was unavailable. The synthetic authorization-policy middleware covers 401/403/200, not real JWT/controller HTTP. Real MySQL, manual browser checks, and Diego's review remain pending. No task is marked done.
 
-Evidence: PR #158; implementation commit `e4f333358cd24b235b38d32cc8b0568b0cefd1c7`. The local rebase is complete; this rebased commit has not been pushed and awaits Diego's cross-review and authorization to publish.
-Historical assessment (pre-rebase): native mode on; committed slice assessed medium / under_budget (377 lines); no native review started or approval claimed.
-Next: Diego's cross-review and authorization to publish the rebased commit, followed by pending manual browser/MySQL checks. No merge or receipt exists. U2 depends on U1 delivery; U3 can proceed independently.
+Evidence: local implementation commit `ca408b3`; parent spot-check 9/9 and whitespace check passed. Complete slice: 376 added/deleted lines before this evidence update.
+Assessment: native mode on; committed slice assessed medium / under_budget (377 lines); no native review started or approval claimed.
+U3 verification: writer focused harness 4/4 PASS; independent focused check 4/4 PASS; initial RED was a compile failure from missing payment projection types, then the completed harness passed. Web build passed with 0 warnings/errors; NU1900 vulnerability-feed lookup unavailable. No actual JWT/controller HTTP, MySQL, or manual UI verification performed.
+Next: manual browser/MySQL verification and Diego cross-review. U3 is PR #159, rebased onto #158 with review fixes (try/finally on both loading flags). The payment query returns all TEST payments without a limit; pagination or a cap stays pending if the volume grows. No merge or receipt exists for U3. U2 depends on U1 delivery; U3 depends only on MVP-004; U5 owns validation queries.
