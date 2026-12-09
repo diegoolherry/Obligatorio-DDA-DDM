@@ -125,7 +125,7 @@
     private string? _errorViajes;
 
     // Los viajes se leen una sola vez por carga de página. Si el prerender y el circuito interactivo piden dos veces,
-    // solo se dibuja la copia del circuito (el mapa Leaflet no existe en el prerender), así que no se duplican marcadores.
+    // solo se dibuja la copia del circuito (el mapa de OpenLayers no existe en el prerender), así que no se duplican marcadores.
     protected override async Task OnInitializedAsync()
     {
         await CargarAsync();
@@ -141,7 +141,7 @@
         _cargandoViajes = false;
     }
 
-    // Recarga completa: solo así se reinicia el módulo JS de Leaflet, que acumula los marcadores ya dibujados.
+    // Recarga completa: el mapa no se refresca solo (FIN-029 S4); «Actualizar» y «Reintentar» vuelven a cargar la página.
     private void Recargar() => Navegacion.Refresh(forceReload: true);
 
     private async Task CargarAsync()

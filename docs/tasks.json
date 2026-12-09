@@ -1576,7 +1576,7 @@
       "startedAt": "2026-12-08T23:32:10-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "Rama feature/fin-029-mapa-inicio, sin PR; seguimiento odd/tasks/fin-029-mapa-inicio.md. Desbloqueada el 2026-12-09: Diego eligió OpenLayers.Blazor 2.6.0 solo para el mapa del inicio (prueba en ego-browser sin mezcla con LeafletForBlazor).",
+      "evidence": "Rama feature/fin-029-mapa-inicio (087624b..HEAD), PR pendiente; seguimiento odd/tasks/fin-029-mapa-inicio.md. Mapa del inicio con OpenLayers.Blazor 2.6.0 por decisión de Diego (2026-12-09, project-report §4).\nGeolocation 52/52, WebMap 14/14, WebAuthentication 217/217, builds Web/API sin errores; E2E en ego-browser sobre base local reiniciada: S1-S5 PASS, incluida la navegación interna sin mezcla con el mapa de FIN-020.\nRevisor: Enzo; revisión cruzada pendiente.",
       "area": [
         "API",
         "Web"
