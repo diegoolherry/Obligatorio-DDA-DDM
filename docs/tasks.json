@@ -951,11 +951,11 @@
       "area": [
         "Mobile"
       ],
-      "status": "pending",
-      "assignee": null,
-      "reviewer": null,
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
       "createdAt": "2026-11-12T17:36:21-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-06T18:05:42-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -966,7 +966,7 @@
         "Desde la copia guardada se puede mostrar el QR del ticket; la validación del cobrador sigue requiriendo la API (SUP-02).",
         "Las pantallas que dependen de la API distinguen «Sin conexión» de otros errores y ofrecen reintento; no se guardan tokens ni datos de pago en el dispositivo."
       ],
-      "evidence": "Creada a partir de FIN-006. Dependencias AsyncStorage y NetInfo aprobadas para este alcance; sus versiones se resuelven con npx expo install. Responsables sin asignar."
+      "evidence": "(1) T1 en feature/fin-009-connectivity, commit 140e5c8 desde main ecb2eac; T2 pendiente en feature/fin-009-tickets-offline; seguimiento odd/tasks/fin-009-tickets-offline.md.\n(2) npm run typecheck OK; git diff --check y manifest/lock raíz con NetInfo 12.0.1 OK; JSON validado con Node. Python y revisión de convenciones no disponibles por acceso denegado; recorrido manual pendiente.\n(3) Revisión cruzada de Diego pendiente; FIN-009 permanece in_progress. Dependencia MVP-005 verificada done."
     },
     {
       "id": "FIN-010",
