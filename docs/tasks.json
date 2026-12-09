@@ -1554,7 +1554,7 @@
       "startedAt": "2026-12-04T16:01:47-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) Commit local 5425cec; PR pendiente, sin push; rama feature/mvp-007-03-consultas-operativas, base 4c513761.\n(2) AdministrativeReports: 4/4 PASS; Web build: 0 advertencias, 0 errores; NU1900 por feed de vulnerabilidades inaccesible.\n(3) Revisión de Diego pendiente. Validaciones registradas reservadas para U5 / MVP-007-05.",
+      "evidence": "(1) PR #159; commit 29fe566 (rebase sobre #158 y correcciones de la revisión).\n(2) AdministrativeReports 4/4; builds API y Web: 0 advertencias, 0 errores. HTTP autenticado real, MySQL y recorrido manual pendientes. Paginación pendiente si crece el volumen.\n(3) Revisor Diego: revisión cruzada pendiente.",
       "dependencies": [
         "MVP-004"
       ],
