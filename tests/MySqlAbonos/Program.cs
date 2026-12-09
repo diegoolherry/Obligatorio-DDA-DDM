@@ -18,9 +18,9 @@ using MySql.Data.MySqlClient;
 // de AbonosRepository. Usa SOLO la base de prueba dedicada de compras (berruticomprastests / berruti_purchase_test,
 // loopback, la misma pareja que MySqlPurchase y MySqlTicketValidation). Esa base ya debe estar preparada con
 // `tests/MySqlPurchase --prepare` (cuentas, contadores). Si se preparó antes de la migración AbonosAsignacion, `--prepare`
-// de este proyecto aplica solo esa migración pendiente; lo mismo con ValidacionesProcesadas (MVP-006 L18, idValidacion). Escribe filas de prueba que se conservan: no hay limpieza.
+// de este proyecto aplica solo esa migración pendiente; lo mismo con ValidacionesProcesadas (MVP-006 L18, idValidacion) y con AuditoriaAdministrativa (MVP-007, auditoria_administrativa). Escribe filas de prueba que se conservan: no hay limpieza.
 // Sin los dos flags no se lee ninguna variable ni se abre ninguna conexión.
-const string uso = "Sin argumentos o --plan: solo muestra el plan. --prepare --allow-test-db-writes aplica solo las migraciones pendientes AbonosAsignacion y/o ValidacionesProcesadas (en ese orden) a la base de prueba dedicada ya preparada. --run --allow-test-db-writes ejecuta las comprobaciones. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena.";
+const string uso = "Sin argumentos o --plan: solo muestra el plan. --prepare --allow-test-db-writes aplica solo las migraciones pendientes AbonosAsignacion, ValidacionesProcesadas y/o AuditoriaAdministrativa (en ese orden) a la base de prueba dedicada ya preparada. --run --allow-test-db-writes ejecuta las comprobaciones. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena.";
 
 if (args.Length == 0 || args.SequenceEqual(["--plan"]))
 {
@@ -93,16 +93,17 @@ static async Task PrepareAsync()
         throw new HarnessFailure("prepare refused: the database has no applied migrations; run tests/MySqlPurchase --prepare on a fresh empty database first (it applies every migration)");
     if (pendientes.Count == 0)
     {
-        Console.WriteLine("Nothing to prepare: no pending migrations (AbonosAsignacion and ValidacionesProcesadas are already applied).");
+        Console.WriteLine("Nothing to prepare: no pending migrations (AbonosAsignacion, ValidacionesProcesadas and AuditoriaAdministrativa are already applied).");
         return;
     }
-    // Lista cerrada: lo pendiente debe ser exactamente [AbonosAsignacion, ValidacionesProcesadas], [ValidacionesProcesadas]
-    // o [AbonosAsignacion] (en ese orden); cualquier otra migración pendiente se rehúsa.
-    string[] permitidas = ["AbonosAsignacion", "ValidacionesProcesadas"];
+    // Lista cerrada: lo pendiente debe ser una secuencia contigua y en orden de [AbonosAsignacion, ValidacionesProcesadas,
+    // AuditoriaAdministrativa]; cualquier otra migración pendiente se rehúsa.
+    string[] permitidas = ["AbonosAsignacion", "ValidacionesProcesadas", "AuditoriaAdministrativa"];
     var nombres = pendientes.Select(m => m[(m.IndexOf('_') + 1)..]).ToArray();
-    var esperadas = new[] { permitidas, permitidas[1..], permitidas[..1] };
+    var esperadas = Enumerable.Range(0, permitidas.Length)
+        .SelectMany(inicio => Enumerable.Range(1, permitidas.Length - inicio).Select(largo => permitidas[inicio..(inicio + largo)]));
     if (!esperadas.Any(e => nombres.SequenceEqual(e)))
-        throw new HarnessFailure("prepare refused: the only pending migrations allowed are AbonosAsignacion and ValidacionesProcesadas (in that order); no cleanup was attempted");
+        throw new HarnessFailure("prepare refused: the only pending migrations allowed are AbonosAsignacion, ValidacionesProcesadas and AuditoriaAdministrativa (a contiguous run, in that order); no cleanup was attempted");
     await contexto.Database.MigrateAsync();
     Console.WriteLine($"Applied pending migrations {string.Join(", ", nombres)}. No password, token, connection string, or QR value was printed.");
 }
@@ -116,8 +117,8 @@ static async Task RunAsync()
     {
         await VerificarIdentidadAsync(contexto);
         await using var comando = contexto.Database.GetDbConnection().CreateCommand();
-        comando.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('abono', 'asignacion_abonos', 'validacion_procesada')";
-        Verificar(Convert.ToInt64(await comando.ExecuteScalarAsync()) == 3, "AbonosAsignacion and ValidacionesProcesadas migrations are applied (run --prepare if not)");
+        comando.CommandText = "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('abono', 'asignacion_abonos', 'validacion_procesada', 'auditoria_administrativa')";
+        Verificar(Convert.ToInt64(await comando.ExecuteScalarAsync()) == 4, "AbonosAsignacion, ValidacionesProcesadas and AuditoriaAdministrativa migrations are applied (run --prepare if not)");
     }
 
     var zona = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo");
@@ -126,6 +127,7 @@ static async Task RunAsync()
 
     await ValidacionAsync(f);
     await RepositorioAsync(f);
+    await AuditoriaAsync(f);
 }
 
 // ---------- T2b: descuento atómico contra MySQL real ----------
@@ -372,7 +374,7 @@ static async Task RepositorioAsync(Fixture f)
     var intentos = await Simultaneos(8, async () =>
     {
         var (asignacion, abonos) = FabricaAbonos.Construir(pasajero.Id, f.Pares, f.Mes, 20, 1, DateTime.UtcNow);
-        try { return (Guardado: (bool?)await f.Repositorio(r => r.CrearAsync(asignacion, abonos, f.CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)), Error: (Exception?)null); }
+        try { return (Guardado: (bool?)await f.Repositorio(r => r.CrearAsync(asignacion, abonos, f.AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)), Error: (Exception?)null); }
         catch (Exception e) { return (Guardado: (bool?)null, Error: (Exception?)e); }
     });
     Verificar(intentos.Count(x => x.Guardado == true) == 1, "eight concurrent assignments of the same passenger, itinerary and month: exactly one is saved");
@@ -382,10 +384,10 @@ static async Task RepositorioAsync(Fixture f)
     var abonosGuardados = await f.ContarAsync("SELECT COUNT(*) FROM abono a JOIN asignacion_abonos s ON s.asignacion_id = a.asignacion_id WHERE s.pasajero_id = @p", ("@p", pasajero.Id));
     Verificar(conjuntos == 1 && abonosGuardados == 2, "the database holds exactly one set with its two abonos (no orphan abonos from losers)");
     var duplicado = FabricaAbonos.Construir(pasajero.Id, f.Pares, f.Mes, 20, 1, DateTime.UtcNow);
-    Verificar(!await f.Repositorio(r => r.CrearAsync(duplicado.Asignacion, duplicado.Abonos, f.CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)) && await f.ContarAsync("SELECT COUNT(*) FROM abono a JOIN asignacion_abonos s ON s.asignacion_id = a.asignacion_id WHERE s.pasajero_id = @p", ("@p", pasajero.Id)) == 2,
+    Verificar(!await f.Repositorio(r => r.CrearAsync(duplicado.Asignacion, duplicado.Abonos, f.AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)) && await f.ContarAsync("SELECT COUNT(*) FROM abono a JOIN asignacion_abonos s ON s.asignacion_id = a.asignacion_id WHERE s.pasajero_id = @p", ("@p", pasajero.Id)) == 2,
         "a later duplicate assignment returns false and saves nothing");
     var reverso = FabricaAbonos.Construir(pasajero.Id, [(f.P3, f.P2), (f.P2, f.P1)], f.Mes, 20, 1, DateTime.UtcNow);
-    Verificar(reverso.Asignacion.ClaveItinerario == duplicado.Asignacion.ClaveItinerario && !await f.Repositorio(r => r.CrearAsync(reverso.Asignacion, reverso.Abonos, f.CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)),
+    Verificar(reverso.Asignacion.ClaveItinerario == duplicado.Asignacion.ClaveItinerario && !await f.Repositorio(r => r.CrearAsync(reverso.Asignacion, reverso.Abonos, f.AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)),
         "the reverse direction is the same itinerary (same key) and is rejected by the unique index");
 
     // Renovaciones simultáneas del mismo conjunto: gana una sola; el índice deja un único conjunto vigente.
@@ -393,7 +395,7 @@ static async Task RepositorioAsync(Fixture f)
     var renovaciones = await Simultaneos(8, async () =>
     {
         var nueva = FabricaAbonos.Construir(origen.Asignacion.PasajeroId, f.Pares, f.Mes, 30, 2, DateTime.UtcNow);
-        try { return (Resultado: (ResultadoReemplazo?)await f.Repositorio(r => r.ReemplazarAsync(origen.Asignacion.Id, nueva.Asignacion, nueva.Abonos, DateTime.UtcNow, f.CobradorPublico, "objetivo-publico-prueba")), Error: (Exception?)null); }
+        try { return (Resultado: (ResultadoReemplazo?)await f.Repositorio(r => r.ReemplazarAsync(origen.Asignacion.Id, nueva.Asignacion, nueva.Abonos, DateTime.UtcNow, f.AdministradorPublico, "objetivo-publico-prueba")), Error: (Exception?)null); }
         catch (Exception e) { return (Resultado: (ResultadoReemplazo?)null, Error: (Exception?)e); }
     });
     Verificar(renovaciones.Count(x => x.Resultado == ResultadoReemplazo.Reemplazado) == 1, "eight concurrent renewals of one set: exactly one wins");
@@ -409,32 +411,32 @@ static async Task RepositorioAsync(Fixture f)
 
     // Reemplazar un conjunto suspendido, y hacia un mes que ya tiene conjunto, no cambia nada.
     var suspendido = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 20);
-    await f.Repositorio(r => r.EstablecerSuspensionAsync(suspendido.Asignacion.Id, true, f.CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow));
+    await f.Repositorio(r => r.EstablecerSuspensionAsync(suspendido.Asignacion.Id, true, f.AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow));
     var paraSuspendido = FabricaAbonos.Construir(suspendido.Asignacion.PasajeroId, f.Pares, f.Mes, 20, 2, DateTime.UtcNow);
-    Verificar(await f.Repositorio(r => r.ReemplazarAsync(suspendido.Asignacion.Id, paraSuspendido.Asignacion, paraSuspendido.Abonos, DateTime.UtcNow, f.CobradorPublico, "objetivo-publico-prueba")) == ResultadoReemplazo.YaReemplazado
+    Verificar(await f.Repositorio(r => r.ReemplazarAsync(suspendido.Asignacion.Id, paraSuspendido.Asignacion, paraSuspendido.Abonos, DateTime.UtcNow, f.AdministradorPublico, "objetivo-publico-prueba")) == ResultadoReemplazo.YaReemplazado
         && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE pasajero_id = @p", ("@p", suspendido.Asignacion.PasajeroId)) == 1,
         "renewing a suspended set is refused and creates nothing");
     var enMes = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 20);
     await f.SembrarEnAsync(enMes.Asignacion.PasajeroId, f.Mes.AddMonths(1), 20);
     var haciaMes = FabricaAbonos.Construir(enMes.Asignacion.PasajeroId, f.Pares, f.Mes.AddMonths(1), 20, 2, DateTime.UtcNow);
-    Verificar(await f.Repositorio(r => r.ReemplazarAsync(enMes.Asignacion.Id, haciaMes.Asignacion, haciaMes.Abonos, DateTime.UtcNow, f.CobradorPublico, "objetivo-publico-prueba")) == ResultadoReemplazo.ItinerarioDuplicado
+    Verificar(await f.Repositorio(r => r.ReemplazarAsync(enMes.Asignacion.Id, haciaMes.Asignacion, haciaMes.Abonos, DateTime.UtcNow, f.AdministradorPublico, "objetivo-publico-prueba")) == ResultadoReemplazo.ItinerarioDuplicado
         && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE asignacion_id = @a AND vigente = 1 AND reemplazada_utc IS NULL", ("@a", enMes.Asignacion.Id)) == 1
         && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE pasajero_id = @p", ("@p", enMes.Asignacion.PasajeroId)) == 2,
         "renewing into a month that already has the itinerary returns ItinerarioDuplicado, the old set stays vigente and nothing is created");
 
     // Suspensión: filas afectadas reales.
     var susp = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 20);
-    Verificar(await f.Repositorio(r => r.EstablecerSuspensionAsync(susp.Asignacion.Id, true, f.CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow))
+    Verificar(await f.Repositorio(r => r.EstablecerSuspensionAsync(susp.Asignacion.Id, true, f.AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow))
         && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE asignacion_id = @a AND suspendida = 1", ("@a", susp.Asignacion.Id)) == 1,
         "suspending a vigente set affects one row");
-    Verificar(await f.Repositorio(r => r.EstablecerSuspensionAsync(susp.Asignacion.Id, true, f.CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)), "suspending an already suspended set is idempotent (one matched row)");
-    Verificar(await f.Repositorio(r => r.EstablecerSuspensionAsync(susp.Asignacion.Id, false, f.CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow))
+    Verificar(await f.Repositorio(r => r.EstablecerSuspensionAsync(susp.Asignacion.Id, true, f.AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)), "suspending an already suspended set is idempotent (one matched row)");
+    Verificar(await f.Repositorio(r => r.EstablecerSuspensionAsync(susp.Asignacion.Id, false, f.AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow))
         && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE asignacion_id = @a AND suspendida = 0", ("@a", susp.Asignacion.Id)) == 1,
         "reactivating affects one row");
-    Verificar(!await f.Repositorio(r => r.EstablecerSuspensionAsync(origen.Asignacion.Id, true, f.CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow))
+    Verificar(!await f.Repositorio(r => r.EstablecerSuspensionAsync(origen.Asignacion.Id, true, f.AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow))
         && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE asignacion_id = @a AND suspendida = 0", ("@a", origen.Asignacion.Id)) == 1,
         "suspending a replaced set affects zero rows (false) and changes nothing");
-    Verificar(!await f.Repositorio(r => r.EstablecerSuspensionAsync(Guid.NewGuid().ToString("D"), true, f.CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)), "suspending an unknown set affects zero rows");
+    Verificar(!await f.Repositorio(r => r.EstablecerSuspensionAsync(Guid.NewGuid().ToString("D"), true, f.AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow)), "suspending an unknown set affects zero rows");
 
     // Lecturas reales: rol Pasajero, vigentes, abonos en orden.
     var correo = await f.Repositorio(r => r.BuscarPasajeroPorCorreoAsync(pasajero.Correo));
@@ -472,6 +474,90 @@ static async Task RepositorioAsync(Fixture f)
         "ck_asignacion_abonos_vigente rejects vigente NULL without reemplazada_utc");
     var vigenciaInvertida = await Capturar(() => f.EjecutarAsync($"UPDATE asignacion_abonos SET vigente_hasta = DATE_SUB(vigente_desde, INTERVAL 1 DAY) WHERE asignacion_id = '{base1.Asignacion.Id}'"));
     Verificar(EsCheckViolado(vigenciaInvertida), "ck_asignacion_abonos_vigencia rejects an end before the start");
+}
+
+// ---------- MVP-007-04: auditoría administrativa atómica contra MySQL real ----------
+// Cada comprobación cuenta filas de auditoria_administrativa acotadas a datos propios de la ejecución: el objetivo
+// (identificador público) lleva un GUID nuevo, así que no se mezcla con filas de ejecuciones anteriores ni concurrentes.
+static async Task AuditoriaAsync(Fixture f)
+{
+    const string sqlFilas = "SELECT COUNT(*) FROM auditoria_administrativa WHERE identificador_publico_objetivo = @o";
+    const string sqlExacta = "SELECT COUNT(*) FROM auditoria_administrativa WHERE identificador_publico_objetivo = @o AND actor_usuario_id = @u AND accion = @a AND recurso = 'asignacion_abonos'";
+
+    // (a) Operación exitosa: exactamente una fila con actor, acción, recurso y objetivo correctos, por cada operación.
+    var objetivo = $"objetivo-{Guid.NewGuid():N}";
+    var pasajero = await f.NuevoPasajeroAsync();
+    var (asignacion, abonos) = FabricaAbonos.Construir(pasajero.Id, f.Pares, f.Mes, 20, 1, DateTime.UtcNow);
+    Verificar(await f.Repositorio(r => r.CrearAsync(asignacion, abonos, f.AdministradorPublico, objetivo, DateTime.UtcNow))
+        && await f.ContarAsync(sqlFilas, ("@o", objetivo)) == 1
+        && await f.ContarAsync(sqlExacta, ("@o", objetivo), ("@u", f.AdministradorId), ("@a", "asignar_abonos")) == 1,
+        "audit: a successful assignment writes exactly one audit row (asignar_abonos, asignacion_abonos, the administrator actor and the target)");
+
+    var objetivoRenovar = $"objetivo-{Guid.NewGuid():N}";
+    var nueva = FabricaAbonos.Construir(pasajero.Id, f.Pares, f.Mes, 30, 2, DateTime.UtcNow);
+    Verificar(await f.Repositorio(r => r.ReemplazarAsync(asignacion.Id, nueva.Asignacion, nueva.Abonos, DateTime.UtcNow, f.AdministradorPublico, objetivoRenovar)) == ResultadoReemplazo.Reemplazado
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoRenovar)) == 1
+        && await f.ContarAsync(sqlExacta, ("@o", objetivoRenovar), ("@u", f.AdministradorId), ("@a", "renovar_abonos")) == 1,
+        "audit: a successful renewal writes exactly one audit row (renovar_abonos, administrator actor, target)");
+
+    var objetivoSuspender = $"objetivo-{Guid.NewGuid():N}";
+    Verificar(await f.Repositorio(r => r.EstablecerSuspensionAsync(nueva.Asignacion.Id, true, f.AdministradorPublico, objetivoSuspender, DateTime.UtcNow))
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoSuspender)) == 1
+        && await f.ContarAsync(sqlExacta, ("@o", objetivoSuspender), ("@u", f.AdministradorId), ("@a", "suspender_abonos")) == 1,
+        "audit: a successful suspension writes exactly one audit row (suspender_abonos, administrator actor, target)");
+
+    var objetivoReactivar = $"objetivo-{Guid.NewGuid():N}";
+    Verificar(await f.Repositorio(r => r.EstablecerSuspensionAsync(nueva.Asignacion.Id, false, f.AdministradorPublico, objetivoReactivar, DateTime.UtcNow))
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoReactivar)) == 1
+        && await f.ContarAsync(sqlExacta, ("@o", objetivoReactivar), ("@u", f.AdministradorId), ("@a", "reactivar_abonos")) == 1,
+        "audit: a successful reactivation writes exactly one audit row (reactivar_abonos, administrator actor, target)");
+
+    // (b) Operación que no cambia nada: no deja fila de auditoría.
+    var objetivoIdempotente = $"objetivo-{Guid.NewGuid():N}";
+    Verificar(await f.Repositorio(r => r.EstablecerSuspensionAsync(nueva.Asignacion.Id, false, f.AdministradorPublico, objetivoIdempotente, DateTime.UtcNow))
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoIdempotente)) == 0,
+        "audit: reactivating a set that is already active changes nothing and writes no audit row");
+    var objetivoDesconocido = $"objetivo-{Guid.NewGuid():N}";
+    Verificar(!await f.Repositorio(r => r.EstablecerSuspensionAsync(Guid.NewGuid().ToString("D"), true, f.AdministradorPublico, objetivoDesconocido, DateTime.UtcNow))
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoDesconocido)) == 0,
+        "audit: suspending an unknown set changes nothing and writes no audit row");
+    var objetivoYaReemplazado = $"objetivo-{Guid.NewGuid():N}";
+    var otra = FabricaAbonos.Construir(pasajero.Id, f.Pares, f.Mes, 20, 3, DateTime.UtcNow);
+    Verificar(await f.Repositorio(r => r.ReemplazarAsync(asignacion.Id, otra.Asignacion, otra.Abonos, DateTime.UtcNow, f.AdministradorPublico, objetivoYaReemplazado)) == ResultadoReemplazo.YaReemplazado
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoYaReemplazado)) == 0,
+        "audit: renewing an already replaced set is refused and writes no audit row");
+    var objetivoDuplicado = $"objetivo-{Guid.NewGuid():N}";
+    var duplicada = FabricaAbonos.Construir(pasajero.Id, f.Pares, f.Mes, 20, 4, DateTime.UtcNow);
+    Verificar(!await f.Repositorio(r => r.CrearAsync(duplicada.Asignacion, duplicada.Abonos, f.AdministradorPublico, objetivoDuplicado, DateTime.UtcNow))
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoDuplicado)) == 0,
+        "audit: a duplicate assignment is rejected and writes no audit row (the audit is rolled back with it)");
+
+    // (c) Actor inexistente: se lanza la excepción y no queda ningún cambio de abonos ni auditoría.
+    var actorAusente = $"actor-inexistente-{Guid.NewGuid():N}";
+    var objetivoSinActor = $"objetivo-{Guid.NewGuid():N}";
+    var pasajeroSinActor = await f.NuevoPasajeroAsync();
+    var sinActor = FabricaAbonos.Construir(pasajeroSinActor.Id, f.Pares, f.Mes, 20, 1, DateTime.UtcNow);
+    var errorAsignar = await Capturar(() => f.Repositorio(r => r.CrearAsync(sinActor.Asignacion, sinActor.Abonos, actorAusente, objetivoSinActor, DateTime.UtcNow)));
+    Verificar(errorAsignar is UnauthorizedAccessException
+        && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE pasajero_id = @p", ("@p", pasajeroSinActor.Id)) == 0
+        && await f.ContarAsync("SELECT COUNT(*) FROM abono WHERE asignacion_id = @a", ("@a", sinActor.Asignacion.Id)) == 0
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoSinActor)) == 0,
+        "audit: assigning with a missing actor throws UnauthorizedAccessException and stores neither the set, its abonos nor an audit row");
+
+    var vigente = await f.SembrarAsync(await f.NuevoPasajeroAsync(), f.Mes, 20);
+    var reemplazoSinActor = FabricaAbonos.Construir(vigente.Asignacion.PasajeroId, f.Pares, f.Mes, 30, 2, DateTime.UtcNow);
+    var errorRenovar = await Capturar(() => f.Repositorio(r => r.ReemplazarAsync(vigente.Asignacion.Id, reemplazoSinActor.Asignacion, reemplazoSinActor.Abonos, DateTime.UtcNow, actorAusente, objetivoSinActor)));
+    Verificar(errorRenovar is UnauthorizedAccessException
+        && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE asignacion_id = @a AND vigente = 1 AND reemplazada_utc IS NULL", ("@a", vigente.Asignacion.Id)) == 1
+        && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE pasajero_id = @p", ("@p", vigente.Asignacion.PasajeroId)) == 1
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoSinActor)) == 0,
+        "audit: renewing with a missing actor throws and rolls back: the old set stays vigente, no new set, no audit row");
+
+    var errorSuspender = await Capturar(() => f.Repositorio(r => r.EstablecerSuspensionAsync(vigente.Asignacion.Id, true, actorAusente, objetivoSinActor, DateTime.UtcNow)));
+    Verificar(errorSuspender is UnauthorizedAccessException
+        && await f.ContarAsync("SELECT COUNT(*) FROM asignacion_abonos WHERE asignacion_id = @a AND suspendida = 0", ("@a", vigente.Asignacion.Id)) == 1
+        && await f.ContarAsync(sqlFilas, ("@o", objetivoSinActor)) == 0,
+        "audit: suspending with a missing actor throws and rolls back: the set is not suspended and no audit row exists");
 }
 
 static bool EsMySql(Exception? error, int numero)
@@ -525,6 +611,9 @@ sealed class Fixture
     public required string CobradorSinAsignarPublico { get; init; }
     public required string CobradorCorreo { get; init; }
     public required string CobradorId { get; init; }
+    // Actor de las operaciones administrativas sobre abonos (asignar, renovar, suspender, reactivar): rol Administrador.
+    public required string AdministradorPublico { get; init; }
+    public required string AdministradorId { get; init; }
     // Segundo cobrador asignado a los mismos servicios (para la clave de idempotencia de otro cobrador).
     public required string Cobrador2Publico { get; init; }
     public IReadOnlyList<(string ExtremoA, string ExtremoB)> Pares => [(P1, P2), (P2, P3)];
@@ -558,6 +647,8 @@ sealed class Fixture
         var cobrador = await cuentas.CrearUsuarioAsync("Prueba", cobradorCorreo, password, rolCobrador.Identificador);
         var sinAsignar = await cuentas.CrearUsuarioAsync("Prueba", $"cobrador.abonos.sin.{sufijo}@example.test", password, rolCobrador.Identificador);
         var cobrador2 = await cuentas.CrearUsuarioAsync("Prueba", $"cobrador.abonos.dos.{sufijo}@example.test", password, rolCobrador.Identificador);
+        var rolAdministrador = await contexto.Roles.FirstOrDefaultAsync(r => r.Nombre == nameof(RolIngreso.Administrador)) ?? await cuentas.CrearRolAsync(RolIngreso.Administrador);
+        var administrador = await cuentas.CrearUsuarioAsync("Prueba", $"administrador.abonos.{sufijo}@example.test", password, rolAdministrador.Identificador);
         contexto.AsignacionesCobrador.AddRange(servicios.Select(s => new AsignacionCobrador { UsuarioId = cobrador.Identificador, ServicioId = s.Id }));
         contexto.AsignacionesCobrador.AddRange(servicios.Select(s => new AsignacionCobrador { UsuarioId = cobrador2.Identificador, ServicioId = s.Id }));
         await contexto.SaveChangesAsync();
@@ -567,7 +658,7 @@ sealed class Fixture
             P1 = paradas[0].Id, P2 = paradas[1].Id, P3 = paradas[2].Id,
             ServicioP1P2 = servicios[0].Id, ServicioP2P1 = servicios[1].Id, ServicioP2P3 = servicios[2].Id,
             CobradorPublico = cobrador.IdentificadorPublico, CobradorSinAsignarPublico = sinAsignar.IdentificadorPublico, CobradorCorreo = cobradorCorreo,
-            CobradorId = cobrador.Identificador, Cobrador2Publico = cobrador2.IdentificadorPublico
+            CobradorId = cobrador.Identificador, AdministradorPublico = administrador.IdentificadorPublico, AdministradorId = administrador.Identificador, Cobrador2Publico = cobrador2.IdentificadorPublico
         };
     }
 
@@ -586,7 +677,7 @@ sealed class Fixture
     public async Task<ConjuntoSembrado> SembrarEnAsync(string pasajeroId, DateTime mes, int unidades)
     {
         var (asignacion, abonos) = FabricaAbonos.Construir(pasajeroId, Pares, mes, unidades, 1, DateTime.UtcNow);
-        if (!await Repositorio(r => r.CrearAsync(asignacion, abonos, CobradorPublico, "objetivo-publico-prueba", DateTime.UtcNow))) throw new HarnessFailure("seeding an abono set was rejected as a duplicate");
+        if (!await Repositorio(r => r.CrearAsync(asignacion, abonos, AdministradorPublico, "objetivo-publico-prueba", DateTime.UtcNow))) throw new HarnessFailure("seeding an abono set was rejected as a duplicate");
         return new ConjuntoSembrado(asignacion, abonos);
     }
 
