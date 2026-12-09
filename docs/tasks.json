@@ -1762,5 +1762,35 @@
         "La interfaz y la documentación aclaran que la lista cubre solo eventos ya registrados y no reconstruye acciones anteriores a la auditoría."
       ]
     }
+,
+    {
+      "id": "MVP-007-07",
+      "parentId": "MVP-007",
+      "name": "Auditar paradas y corregir proyecciones administrativas",
+      "description": "Registrar actor y fecha UTC en altas y actualizaciones existentes de paradas, y corregir el conflicto específico de asignación concurrente de roles y la proyección inconsistente de sinSaldo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-04T20:41:17-03:00",
+      "startedAt": "2026-12-04T20:41:17-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) PR #164; commit f09a99f. Inicio autorizado por Enzo con dependencias aún en curso: MVP-007-02 (#161), MVP-007-05 (#160).\n(2) API: 0 errores; Web: 0 errores; AdministrativeRoles: 36 PASS; RouteCatalog: 367/367; MySqlAdministration (MySQL de prueba): 72 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Revisor Diego: revisión cruzada pendiente.",
+      "dependencies": [
+        "MVP-002",
+        "MVP-007-02",
+        "MVP-007-05"
+      ],
+      "acceptanceCriteria": [
+        "Las operaciones existentes de creación y actualización de paradas registran actor autenticado y fecha UTC en la misma escritura; las bajas mantienen su comportamiento sin evento. Los tramos quedan para U8.",
+        "La concurrencia de membresía de rol identificada se traduce a 409 seguro y los errores de base de datos ajenos no se clasifican como conflicto de rol.",
+        "La proyección administrativa solo presenta sinSaldo cuando el saldo registrado es cero; los resultados inconsistentes no afirman un estado válido."
+      ]
+    }
   ]
 }
