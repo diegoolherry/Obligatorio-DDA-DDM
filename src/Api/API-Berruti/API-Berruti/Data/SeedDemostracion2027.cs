@@ -9,8 +9,8 @@ namespace API_Berruti.Data;
 // Explicit, additive demo command. Calendar persistence and each service generation batch are separate transactions.
 public static class SeedDemostracion2027
 {
-    public const string Argumento = "--sembrar-demo-2027";
-    public const string ArgumentoProduccion = "--sembrar-demo-2027-confirmado";
+    public const string Argumento = PlanDemostracion2027.Argumento;
+    public const string ArgumentoProduccion = PlanDemostracion2027.ArgumentoProduccion;
     // Same command timeout as the local reset uses for its own generation batches; the running API keeps its default.
     private const int TiempoComandoSegundos = 120;
 
@@ -18,14 +18,14 @@ public static class SeedDemostracion2027
         argumento.StartsWith("--sembrar-demo", StringComparison.Ordinal));
 
     public static bool ArgumentosValidos(string[] args, IHostEnvironment entorno) =>
-        args.Length == 1 && string.Equals(args[0], entorno.IsProduction() ? ArgumentoProduccion : Argumento,
-            StringComparison.Ordinal);
+        PlanDemostracion2027.TryLeerArgumentos(args, entorno.IsProduction(), out _);
 
     public static async Task<int> EjecutarAsync(IServiceProvider servicios, IHostEnvironment entorno, string[] args)
     {
-        if (!ArgumentosValidos(args, entorno))
+        if (!PlanDemostracion2027.TryLeerArgumentos(args, entorno.IsProduction(), out var rango))
         {
-            Console.Error.WriteLine("Demo 2027: argumento inválido para el entorno actual.");
+            Console.Error.WriteLine("Demo 2027: argumento inválido para el entorno actual. " +
+                "Formato: <argumento de siembra> [--hasta=yyyy-MM] (mes de 2027).");
             return 2;
         }
 
@@ -68,8 +68,8 @@ public static class SeedDemostracion2027
                 alcanceLote.ServiceProvider.GetRequiredService<BerrutiDbContext>().Database.SetCommandTimeout(TiempoComandoSegundos);
                 return await alcanceLote.ServiceProvider.GetRequiredService<IGeneracionServiciosService>().GenerarAsync(solicitud);
             }, (desde, hasta, lote) => Console.WriteLine(
-                $"Demo 2027: lote {desde:yyyy-MM-dd} a {hasta:yyyy-MM-dd}: servicios nuevos {lote.ServiciosCreados}, salidas nuevas {lote.SalidasCreadas}."));
-            Console.WriteLine($"Demo 2027: {plan.Desde:yyyy-MM-dd}–{plan.Hasta:yyyy-MM-dd} en {resultado.Lotes} lotes; " +
+                $"Demo 2027: lote {desde:yyyy-MM-dd} a {hasta:yyyy-MM-dd}: servicios nuevos {lote.ServiciosCreados}, salidas nuevas {lote.SalidasCreadas}."), rango.Hasta);
+            Console.WriteLine($"Demo 2027: {rango.Desde:yyyy-MM-dd}–{rango.Hasta:yyyy-MM-dd} en {resultado.Lotes} lotes; " +
                 $"servicios nuevos {resultado.ServiciosCreados}, existentes {resultado.ServiciosExistentes}; " +
                 $"salidas nuevas {resultado.SalidasCreadas}, existentes {resultado.SalidasExistentes}.");
             return 0;

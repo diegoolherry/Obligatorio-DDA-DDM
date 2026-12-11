@@ -20,6 +20,26 @@ public static class PlanDemostracion2027
     private static readonly DateOnly Turismo2027Desde = new(2027, 3, 22);
     private static readonly DateOnly Turismo2027Hasta = new(2027, 3, 28);
 
+    public const string Argumento = "--sembrar-demo-2027";
+    public const string ArgumentoProduccion = "--sembrar-demo-2027-confirmado";
+    public const string PrefijoHasta = "--hasta=";
+
+    // Pure argument validation: the seed argument first (base outside Production, confirmed in Production), then an
+    // optional --hasta=yyyy-MM in 2027. Returns the generation range; the calendar plan always covers the full year.
+    public static bool TryLeerArgumentos(string[] args, bool esProduccion, out (DateOnly Desde, DateOnly Hasta) rango)
+    {
+        rango = default;
+        if (args is null || args.Length is < 1 or > 2 ||
+            !string.Equals(args[0], esProduccion ? ArgumentoProduccion : Argumento, StringComparison.Ordinal)) return false;
+        if (args.Length == 1) { rango = (Desde2027, Hasta2027); return true; }
+        if (!args[1].StartsWith(PrefijoHasta, StringComparison.Ordinal)) return false;
+        var mes = args[1][PrefijoHasta.Length..];
+        if (mes.Length != 7 || !DateTime.TryParseExact(mes, "yyyy-MM", CultureInfo.InvariantCulture, DateTimeStyles.None, out var fecha) ||
+            fecha.Year != 2027) return false;
+        rango = (Desde2027, new DateOnly(2027, fecha.Month, DateTime.DaysInMonth(2027, fecha.Month)));
+        return true;
+    }
+
     public static PlanCalendarioDemostracion2027 Crear(ArchivoHorarios archivo, IEnumerable<BloqueHorario> bloques,
         IEnumerable<Feriado> feriados, IEnumerable<ExcepcionCalendario> excepciones)
     {
@@ -92,11 +112,15 @@ public static class PlanDemostracion2027
     // A full year in one generation call is one transaction with hundreds of thousands of seat rows, which exceeds the
     // connection command timeout. Reuse the local reset batch size: each batch is an independent, repeatable generation call.
     public static async Task<ResultadoDemostracion2027> GenerarPorLotesAsync(PlanCalendarioDemostracion2027 plan,
-        Func<GenerarServiciosDto, Task<ResultadoGeneracionDto>> generarLote, Action<DateOnly, DateOnly, ResultadoGeneracionDto>? alTerminarLote = null)
+        Func<GenerarServiciosDto, Task<ResultadoGeneracionDto>> generarLote, Action<DateOnly, DateOnly, ResultadoGeneracionDto>? alTerminarLote = null,
+        DateOnly? hastaGeneracion = null)
     {
         ArgumentNullException.ThrowIfNull(generarLote);
+        var fin = hastaGeneracion ?? plan.Hasta;
+        if (fin < plan.Desde || fin > plan.Hasta)
+            throw new ArgumentOutOfRangeException(nameof(hastaGeneracion), "El fin de generación debe estar dentro del plan.");
         int lotes = 0, serviciosCreados = 0, serviciosExistentes = 0, salidasCreadas = 0, salidasExistentes = 0;
-        foreach (var (desde, hasta) in PlanReinicioLocal.Crear(plan.Desde, plan.Hasta).Lotes)
+        foreach (var (desde, hasta) in PlanReinicioLocal.Crear(plan.Desde, fin).Lotes)
         {
             var resultado = await generarLote(new GenerarServiciosDto { Desde = desde, Hasta = hasta });
             lotes++;
