@@ -23,7 +23,7 @@
         <p>Pago de prueba con Mercado Pago. No ingreses datos de tarjeta en esta aplicación.</p>
         @if (_intento is null && !_creacionAmbigua && !_disponibilidadCargada)
         {
-            <button type="button" class="btn btn-primary" disabled="@Ocupado" @onclick="PrepararCompraAsync">@(Ocupado ? "Consultando asientos…" : TieneTramosConAsiento ? _estado == EstadoCompra.Error ? "Reintentar consulta de asientos" : "Consultar asientos" : "Iniciar compra")</button>
+            <button type="button" class="btn btn-primary" disabled="@Ocupado" @onclick="PrepararCompraAsync">@EtiquetaPrimerBoton</button>
         }
         @if (_disponibilidadCargada && _intento is null && !_creacionAmbigua)
         {
@@ -178,6 +178,15 @@
     private bool PuedeIniciarIntento => !_requiereConfirmacionAsientos
         || TramosConAsiento.All(tramo => _asientosConfirmados.Contains(tramo.Orden));
     private bool Ocupado => _estado is EstadoCompra.ConsultandoDisponibilidad or EstadoCompra.CreandoIntento or EstadoCompra.CargandoCotizacion or EstadoCompra.IniciandoPago or EstadoCompra.CargandoSincronizacion;
+    private string EtiquetaPrimerBoton
+    {
+        get
+        {
+            if (Ocupado) return "Consultando asientos…";
+            if (!TieneTramosConAsiento) return "Iniciar compra";
+            return _estado == EstadoCompra.Error ? "Reintentar consulta de asientos" : "Consultar asientos";
+        }
+    }
     private bool Vencio => _intento is not null && DateTime.UtcNow >= AUtc(_intento.HoldVenceEn);
     private bool CheckoutSeguro => Uri.TryCreate(_pago?.CheckoutUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo);
     private static DateTime AUtc(DateTime fecha) => fecha.Kind == DateTimeKind.Utc ? fecha : DateTime.SpecifyKind(fecha, DateTimeKind.Utc);
