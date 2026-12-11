@@ -1,4 +1,5 @@
 using System.Globalization;
+using API_Berruti.DTOs.Catalogo;
 using API_Berruti.Models.Catalogo;
 
 namespace API_Berruti.Data.Catalogo;
@@ -7,6 +8,8 @@ namespace API_Berruti.Data.Catalogo;
 public sealed record PlanCalendarioDemostracion2027(
     DateOnly Desde, DateOnly Hasta, IReadOnlyList<BloqueHorario> BloquesAExtender,
     IReadOnlyList<Feriado> FeriadosAAgregar, IReadOnlyList<ExcepcionCalendario> ExcepcionesAAgregar);
+
+public sealed record ResultadoDemostracion2027(int Lotes, int ServiciosCreados, int ServiciosExistentes, int SalidasCreadas, int SalidasExistentes);
 
 public static class PlanDemostracion2027
 {
@@ -84,6 +87,26 @@ public static class PlanDemostracion2027
         }
         var excepcionesFaltantes = excepciones2027.Where(e => !coincidentes.Contains(e.Id)).ToList();
         return new PlanCalendarioDemostracion2027(Desde2027, Hasta2027, extender, feriadosFaltantes, excepcionesFaltantes);
+    }
+
+    // A full year in one generation call is one transaction with hundreds of thousands of seat rows, which exceeds the
+    // connection command timeout. Reuse the local reset batch size: each batch is an independent, repeatable generation call.
+    public static async Task<ResultadoDemostracion2027> GenerarPorLotesAsync(PlanCalendarioDemostracion2027 plan,
+        Func<GenerarServiciosDto, Task<ResultadoGeneracionDto>> generarLote, Action<DateOnly, DateOnly, ResultadoGeneracionDto>? alTerminarLote = null)
+    {
+        ArgumentNullException.ThrowIfNull(generarLote);
+        int lotes = 0, serviciosCreados = 0, serviciosExistentes = 0, salidasCreadas = 0, salidasExistentes = 0;
+        foreach (var (desde, hasta) in PlanReinicioLocal.Crear(plan.Desde, plan.Hasta).Lotes)
+        {
+            var resultado = await generarLote(new GenerarServiciosDto { Desde = desde, Hasta = hasta });
+            lotes++;
+            serviciosCreados += resultado.ServiciosCreados;
+            serviciosExistentes += resultado.ServiciosExistentes;
+            salidasCreadas += resultado.SalidasCreadas;
+            salidasExistentes += resultado.SalidasExistentes;
+            alTerminarLote?.Invoke(desde, hasta, resultado);
+        }
+        return new ResultadoDemostracion2027(lotes, serviciosCreados, serviciosExistentes, salidasCreadas, salidasExistentes);
     }
 
     private static DateOnly? Fecha(string? valor) => valor is null ? null : DateOnly.ParseExact(valor, "yyyy-MM-dd", CultureInfo.InvariantCulture);

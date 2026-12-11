@@ -5,11 +5,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace API_Berruti.Data;
 
-// Explicit, additive demo command. Calendar persistence and service generation are separate transactions.
+// Explicit, additive demo command. Calendar persistence and each service generation batch are separate transactions.
 public static class SeedDemostracion2027
 {
     public const string Argumento = "--sembrar-demo-2027";
     public const string ArgumentoProduccion = "--sembrar-demo-2027-confirmado";
+    // Same command timeout as the local reset uses for its own generation batches; the running API keeps its default.
+    private const int TiempoComandoSegundos = 120;
 
     public static bool SeSolicito(string[] args) => args.Any(argumento =>
         argumento.StartsWith("--sembrar-demo", StringComparison.Ordinal));
@@ -58,16 +60,23 @@ public static class SeedDemostracion2027
 
         try
         {
-            var resultado = await alcance.ServiceProvider.GetRequiredService<IGeneracionServiciosService>()
-                .GenerarAsync(new GenerarServiciosDto { Desde = plan.Desde, Hasta = plan.Hasta });
-            Console.WriteLine($"Demo 2027: {resultado.Desde:yyyy-MM-dd}–{resultado.Hasta:yyyy-MM-dd}; " +
+            var resultado = await PlanDemostracion2027.GenerarPorLotesAsync(plan, async solicitud =>
+            {
+                // Each batch gets its own scope and DbContext so a batch never carries the previous batches' tracked rows.
+                using var alcanceLote = servicios.CreateScope();
+                alcanceLote.ServiceProvider.GetRequiredService<BerrutiDbContext>().Database.SetCommandTimeout(TiempoComandoSegundos);
+                return await alcanceLote.ServiceProvider.GetRequiredService<IGeneracionServiciosService>().GenerarAsync(solicitud);
+            }, (desde, hasta, lote) => Console.WriteLine(
+                $"Demo 2027: lote {desde:yyyy-MM-dd} a {hasta:yyyy-MM-dd}: servicios nuevos {lote.ServiciosCreados}, salidas nuevas {lote.SalidasCreadas}."));
+            Console.WriteLine($"Demo 2027: {plan.Desde:yyyy-MM-dd}–{plan.Hasta:yyyy-MM-dd} en {resultado.Lotes} lotes; " +
                 $"servicios nuevos {resultado.ServiciosCreados}, existentes {resultado.ServiciosExistentes}; " +
                 $"salidas nuevas {resultado.SalidasCreadas}, existentes {resultado.SalidasExistentes}.");
             return 0;
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            Console.Error.WriteLine("Demo 2027: calendario listo, pero falló la generación. El comando es repetible; no se afirma atomicidad entre ambas operaciones.");
+            Console.Error.WriteLine($"Demo 2027: calendario listo, pero falló la generación ({error.GetType().Name}: {error.Message}). " +
+                "Los lotes ya guardados se conservan; el comando es repetible y no duplica lo existente. No se afirma atomicidad entre lotes.");
             return 1;
         }
     }

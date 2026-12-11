@@ -44,14 +44,24 @@ static class Demo2027Checks
         var datos = Catalog.Data(catalogo);
         check(calendario2026 == SnapshotCalendario(datos), "extending 2027 preserves every 2026 calendar resolution");
         generador = new GeneracionServiciosService(new MemoryCatalogoRepository(datos), repositorio);
-        var solicitud = new GenerarServiciosDto { Desde = plan.Desde, Hasta = plan.Hasta };
-        var primera = await generador.GenerarAsync(solicitud);
+        var rangos = new List<(DateOnly Desde, DateOnly Hasta)>();
+        Task<ResultadoGeneracionDto> GenerarLote(GenerarServiciosDto dto)
+        {
+            rangos.Add((dto.Desde!.Value, dto.Hasta!.Value));
+            return generador.GenerarAsync(dto);
+        }
+        var primera = await PlanDemostracion2027.GenerarPorLotesAsync(plan, GenerarLote);
+        check(rangos.Count > 1 && rangos.All(r => r.Hasta.DayNumber - r.Desde.DayNumber + 1 <= PlanReinicioLocal.DiasPorLote),
+            "2027 generation runs in bounded batches, never as one full-year transaction");
+        check(rangos[0].Desde == plan.Desde && rangos[^1].Hasta == plan.Hasta && rangos.Zip(rangos.Skip(1)).All(p => p.Second.Desde == p.First.Hasta.AddDays(1)),
+            "2027 batches are contiguous and cover January 1 to December 31 without gaps or overlaps");
+        check(primera.Lotes == rangos.Count && primera.ServiciosCreados > 0, "batch totals report every batch and the created services");
         check(primera.ServiciosCreados > 0 && repositorio.Salidas.Any(s => s.Fecha.Year == 2027 && s.Fecha.Month == 1) && repositorio.Salidas.Any(s => s.Fecha == new DateOnly(2027, 12, 31)), "the existing generator creates January and December 2027 output");
         check(snapshot2026 == Snapshot(repositorio, 2026), "generating 2027 preserves existing 2026 operational IDs and fields");
         check(CalendarioYSalidasCorrectos(datos, repositorio), "all 365 days resolve expected calendar rules and eligible generated departures");
         var salidasAntes = repositorio.Salidas.Count;
         var serviciosAntes = repositorio.Servicios.Count;
-        var segunda = await generador.GenerarAsync(solicitud);
+        var segunda = await PlanDemostracion2027.GenerarPorLotesAsync(plan, GenerarLote);
         check(segunda.SalidasCreadas == 0 && segunda.ServiciosCreados == 0 && repositorio.Salidas.Count == salidasAntes && repositorio.Servicios.Count == serviciosAntes, "repeating full-year generation does not duplicate output");
     }
 
