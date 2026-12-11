@@ -392,7 +392,7 @@
         "Pruebas end-to-end cubren relevo adyacente, superposición rechazada, competencia concurrente, cambio de vehículo, reintento idempotente y pagos TEST incluidos casos tardíos según la política previamente aprobada.",
         "La evidencia de revisión cruzada y comandos/resultados acredita tickets solo tras confirmación autoritativa; selección del cliente no se presenta como venta ni implementación sin pruebas."
       ],
-      "evidence": "(1) PR pendiente de publicación; reintento y cobertura por tramo en 818a955/184fe95; T2 integrado en 04f5f12; requisitos FIN-003 y MVP-008 done en main.\n(2) dotnet run --no-restore --project tests/WebPurchase/WebPurchase.csproj: 270/270; dotnet build --no-restore Web-App.csproj: PASS, NU1900; JSON y git diff --check PASS.\n(3) Revisor: Enzo; revisión cruzada, recorrido manual, E2E y pagos TEST pendientes; FIN-004 conserva pending."
+      "evidence": "(1) PRs #206-#208 (Enzo); E2E en navegador en feature/fin-004-04-e2e (odd/tasks/fin-004-e2e.md, E0-E8).\n(2) WebPurchase 270/270 y build Web 0 errores (#208); E2E 2026-12-11 Web local + API Railway + MP TEST: relevo adyacente, superposición, competencia, cambio de vehículo y pago aprobado PASS; reintento idempotente y aprobación tardía no ejecutados en navegador; vencimiento parcial.\n(3) Revisión cruzada pendiente: asignación assignee/reviewer a corregir (Enzo implementó); FIN-004 conserva pending."
     },
     {
       "id": "MVP-001-01",
