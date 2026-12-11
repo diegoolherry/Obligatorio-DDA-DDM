@@ -1,5 +1,6 @@
 using API_Berruti.Data.Catalogo;
 using API_Berruti.DTOs.Catalogo;
+using API_Berruti.Repositories.Catalogo;
 using API_Berruti.Services.Catalogo;
 using Microsoft.EntityFrameworkCore;
 
@@ -75,7 +76,10 @@ public static class SeedDemostracion2027
         }
         catch (Exception error)
         {
-            Console.Error.WriteLine($"Demo 2027: calendario listo, pero falló la generación ({error.GetType().Name}: {error.Message}). " +
+            // Domain messages are safe to show (same set ReinicioLocal reports); provider/driver messages may expose server details.
+            var detalle = error is ArgumentException or GeneracionNoPosibleException or GeneracionConcurrenteException or ContadorSalidasException
+                ? $"{error.GetType().Name}: {error.Message}" : error.GetType().Name;
+            Console.Error.WriteLine($"Demo 2027: calendario listo, pero falló la generación ({detalle}). " +
                 "Los lotes ya guardados se conservan; el comando es repetible y no duplica lo existente. No se afirma atomicidad entre lotes.");
             return 1;
         }
