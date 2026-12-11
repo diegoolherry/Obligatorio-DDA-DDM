@@ -34,6 +34,38 @@ static class Demo2027Checks
         fuenteFutura.Feriados![0].Fecha = "2027-01-01";
         check(Rechaza(() => PlanDemostracion2027.Crear(fuenteFutura, catalogo.Bloques, catalogo.Feriados, catalogo.Excepciones)) && catalogo.Bloques.Single(b => b.Clave == "NP-COL").VigenteHasta == finFuente, "preflight rejects an unexpected source year without mutating the stored block");
 
+        ComprobarArgumentos(check);
+
+        var repositorioQ1 = new MemoryGeneracionRepository();
+        var generadorQ1 = new GeneracionServiciosService(new MemoryCatalogoRepository(CatalogoExtendido(archivo, json)), repositorioQ1);
+        var rangosQ1 = new List<(DateOnly Desde, DateOnly Hasta)>();
+        var finQ1 = new DateOnly(2027, 3, 31);
+        Task<ResultadoGeneracionDto> GenerarLoteQ1(GenerarServiciosDto dto)
+        {
+            rangosQ1.Add((dto.Desde!.Value, dto.Hasta!.Value));
+            return generadorQ1.GenerarAsync(dto);
+        }
+        var planQ1 = PlanDemostracion2027.Crear(archivo, catalogo.Bloques, catalogo.Feriados, catalogo.Excepciones);
+        var primerTrimestre = await PlanDemostracion2027.GenerarPorLotesAsync(planQ1, GenerarLoteQ1, null, finQ1);
+        check(rangosQ1.Count > 1 && rangosQ1.All(r => r.Hasta.DayNumber - r.Desde.DayNumber + 1 <= PlanReinicioLocal.DiasPorLote),
+            "first-quarter generation runs in bounded batches of at most three days");
+        check(rangosQ1[0].Desde == new DateOnly(2027, 1, 1) && rangosQ1[^1].Hasta == finQ1 && rangosQ1.Zip(rangosQ1.Skip(1)).All(p => p.Second.Desde == p.First.Hasta.AddDays(1)),
+            "first-quarter batches are contiguous from January 1 and end exactly on March 31");
+        check(primerTrimestre.Lotes == rangosQ1.Count && repositorioQ1.Salidas.Any(s => s.Fecha.Year == 2027 && s.Fecha.Month == 1) && repositorioQ1.Salidas.Any(s => s.Fecha.Year == 2027 && s.Fecha.Month == 3),
+            "first-quarter generation creates January and March output");
+        check(repositorioQ1.Salidas.All(s => s.Fecha <= finQ1) && repositorioQ1.Servicios.All(s => DateOnly.FromDateTime(s.Salida) <= finQ1),
+            "first-quarter generation creates nothing after March 31");
+        var serviciosQ1 = repositorioQ1.Servicios.Count;
+        var salidasQ1 = repositorioQ1.Salidas.Count;
+        var restoDelAnio = await PlanDemostracion2027.GenerarPorLotesAsync(planQ1, GenerarLoteQ1);
+        check(restoDelAnio.ServiciosCreados > 0 && repositorioQ1.Servicios.Count == serviciosQ1 + restoDelAnio.ServiciosCreados
+            && repositorioQ1.Salidas.Count == salidasQ1 + restoDelAnio.SalidasCreadas
+            && repositorioQ1.Servicios.Select(s => s.Id).Distinct().Count() == repositorioQ1.Servicios.Count
+            && repositorioQ1.Salidas.Select(s => s.Id).Distinct().Count() == repositorioQ1.Salidas.Count
+            && repositorioQ1.Servicios.Count(s => s.Salida < new DateTime(2027, 4, 1)) == serviciosQ1,
+            "rerunning the full year after the first quarter only creates April to December without duplicating the first quarter");
+        check(restoDelAnio.ServiciosExistentes == serviciosQ1, "the full-year rerun reports the first-quarter services as existing");
+
         var repositorio = new MemoryGeneracionRepository();
         var generador = new GeneracionServiciosService(new MemoryCatalogoRepository(Catalog.Data(catalogo)), repositorio);
         await generador.GenerarAsync(new GenerarServiciosDto { Desde = new DateOnly(2026, 1, 1), Hasta = new DateOnly(2026, 12, 31) });
@@ -63,6 +95,41 @@ static class Demo2027Checks
         var serviciosAntes = repositorio.Servicios.Count;
         var segunda = await PlanDemostracion2027.GenerarPorLotesAsync(plan, GenerarLote);
         check(segunda.SalidasCreadas == 0 && segunda.ServiciosCreados == 0 && repositorio.Salidas.Count == salidasAntes && repositorio.Servicios.Count == serviciosAntes, "repeating full-year generation does not duplicate output");
+    }
+
+    private static API_Berruti.Repositories.Catalogo.DatosCatalogo CatalogoExtendido(ArchivoHorarios archivo, string json)
+    {
+        var catalogo = HorariosPublicados.Construir(archivo, []);
+        var plan = PlanDemostracion2027.Crear(archivo, catalogo.Bloques, catalogo.Feriados, catalogo.Excepciones);
+        foreach (var bloque in plan.BloquesAExtender) bloque.VigenteHasta = plan.Hasta.ToDateTime(TimeOnly.MinValue);
+        catalogo.Feriados.AddRange(plan.FeriadosAAgregar);
+        catalogo.Excepciones.AddRange(plan.ExcepcionesAAgregar);
+        return Catalog.Data(catalogo);
+    }
+
+    private static void ComprobarArgumentos(Action<bool, string> check)
+    {
+        const string Base = "--sembrar-demo-2027", Confirmado = "--sembrar-demo-2027-confirmado";
+        bool Valido(string[] args, bool produccion, DateOnly desde, DateOnly hasta) =>
+            PlanDemostracion2027.TryLeerArgumentos(args, produccion, out var rango) && rango == (desde, hasta);
+        bool Invalido(string[] args, bool produccion) => !PlanDemostracion2027.TryLeerArgumentos(args, produccion, out _);
+        var inicio = new DateOnly(2027, 1, 1);
+        check(Valido([Base], false, inicio, new DateOnly(2027, 12, 31)), "demo args: base argument alone generates the full year");
+        check(Valido([Confirmado], true, inicio, new DateOnly(2027, 12, 31)), "demo args: confirmed argument alone generates the full year in Production");
+        check(Valido([Base, "--hasta=2027-03"], false, inicio, new DateOnly(2027, 3, 31)), "demo args: base with --hasta=2027-03 ends March 31");
+        check(Valido([Confirmado, "--hasta=2027-03"], true, inicio, new DateOnly(2027, 3, 31)), "demo args: confirmed with --hasta=2027-03 ends March 31 in Production");
+        check(Valido([Base, "--hasta=2027-02"], false, inicio, new DateOnly(2027, 2, 28)), "demo args: --hasta=2027-02 ends February 28");
+        check(Valido([Base, "--hasta=2027-12"], false, inicio, new DateOnly(2027, 12, 31)), "demo args: --hasta=2027-12 ends December 31");
+        foreach (var malo in new[] { "--hasta=2028-01", "--hasta=2026-12", "--hasta=2027-13", "--hasta=2027-00", "--hasta=2027-3", "--hasta=", "--hasta= ", "--hasta=2027-03-01", "--HASTA=2027-03" })
+            check(Invalido([Base, malo], false), $"demo args: {malo} is rejected");
+        check(Invalido([Base, "--hasta=2027-03", "--hasta=2027-03"], false), "demo args: duplicated --hasta is rejected");
+        check(Invalido([Base, "--otro"], false), "demo args: an unknown extra argument is rejected");
+        check(Invalido(["--hasta=2027-03", Base], false), "demo args: --hasta before the seed argument is rejected");
+        check(Invalido(["--hasta=2027-03"], false), "demo args: --hasta alone is rejected");
+        check(Invalido([Confirmado], false) && Invalido([Confirmado, "--hasta=2027-03"], false), "demo args: confirmed argument outside Production is rejected");
+        check(Invalido([Base], true) && Invalido([Base, "--hasta=2027-03"], true), "demo args: base argument in Production is rejected");
+        check(Invalido([Base, "--hasta=2027-03", "--otro"], false), "demo args: three arguments are rejected");
+        check(Invalido([], false), "demo args: no arguments are rejected");
     }
 
     private static bool Rechaza(Action action)
