@@ -55,3 +55,4 @@ Branch `feature/fin-004-04-e2e` stacked on `feature/fin-004-03-idempotent-retry`
 - L4 — User: «1- listo ya se pago.» (pago TEST de IC-9 hecho en la pestaña p5 con Mercado Pago TEST).
 - L5 — User: «listo ya inicie como admin».
 - L6 — User: «dale aplica las correccciones». Selected: S5, S6, S7 (not the 409 «sin plano» fallback); backlog: S8; commits «En mi rama E2E (sobre #208)».
+- L7 — User: «enzo ya reviso. Esas dos las dejamos asi.» Decision: keep the 409 «sin plano» behavior (blocks the whole purchase) and PG-8 staying pending after hold expiry as they are. Reported review by Enzo; on 2026-12-11 GitHub showed no review from Enzo on #209.
