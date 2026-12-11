@@ -952,8 +952,8 @@
         "Mobile"
       ],
       "status": "in_progress",
-      "assignee": "Diego",
-      "reviewer": "Enzo",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
       "createdAt": "2026-11-12T17:36:21-03:00",
       "startedAt": "2026-12-06T18:05:42-03:00",
       "completedAt": null,
@@ -966,7 +966,7 @@
         "Desde la copia guardada se puede mostrar el QR del ticket; la validación del cobrador sigue requiriendo la API (SUP-02).",
         "Las pantallas que dependen de la API distinguen «Sin conexión» de otros errores y ofrecen reintento; no se guardan tokens ni datos de pago en el dispositivo."
       ],
-      "evidence": "(1) PR #178 (667d9ec) y PR #179 (3f8582d) mergeados en main.\n(2) En #179 se reportaron `node --test` (55/55) y `npm run typecheck` PASS; recorrido manual en dispositivo sin red pendiente.\n(3) Revisor Diego aprobó #178 y mergeó #179; verificación manual en dispositivo y cierre pendientes."
+      "evidence": "(1) PR #178 (667d9ec) y PR #179 (3f8582d) mergeados en main.\n(2) En #179 se reportaron `node --test` (55/55) y `npm run typecheck` PASS; recorrido manual en dispositivo sin red pendiente.\n(3) Implementó Enzo y revisó Diego (aprobó #178 y mergeó #179), confirmado por Diego el 2026-12-11; recorrido manual en dispositivo sin red y cierre pendientes."
     },
     {
       "id": "FIN-010",
@@ -1570,14 +1570,14 @@
       "name": "Mapa público de los viajes en curso en el inicio de Blazor",
       "description": "Pedido de Diego (2026-12-08): un mapa en la pantalla de inicio de la Web Blazor con la ubicación actual de todos los viajes. Decisiones de Diego del 2026-12-08: el mapa es público (sin ingreso) y muestra solo los servicios en curso con una posición reciente del cobrador. Reutiliza el mapa de FIN-020 (LeafletForBlazor).",
       "priority": "alta",
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-08T23:23:24-03:00",
       "startedAt": "2026-12-08T23:32:10-03:00",
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "(1) PR #195 mergeado en main (f194c72), rama feature/fin-029-mapa-inicio (087624b..49f3f2b); mapa con OpenLayers.Blazor 2.6.0.\n(2) Geolocation 52/52, WebMap 14/14, WebAuthentication 217/217, builds Web/API sin errores; E2E en ego-browser S1-S5 PASS.\n(3) Revisor Enzo; confirmación de revisión cruzada pendiente para cerrar.",
+      "completedAt": "2026-12-11T19:02:22-03:00",
+      "completedBy": "Diego",
+      "evidence": "(1) PR #195 mergeado en main (f194c72), rama feature/fin-029-mapa-inicio (087624b..49f3f2b); mapa con OpenLayers.Blazor 2.6.0.\n(2) Geolocation 52/52, WebMap 14/14, WebAuthentication 217/217, builds Web/API sin errores; E2E en ego-browser S1-S5 PASS.\n(3) Revisor Enzo; revisión cruzada confirmada por Diego el 2026-12-11.",
       "area": [
         "API",
         "Web"
