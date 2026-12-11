@@ -1,0 +1,61 @@
+.seat-selector {
+    border: 1px solid #adb5bd;
+    border-radius: .375rem;
+    margin: 1rem 0;
+    padding: 1rem;
+}
+
+.seat-map {
+    display: grid;
+    gap: .5rem;
+    max-width: 24rem;
+}
+
+.seat-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(2.75rem, 1fr)) 1.5rem repeat(2, minmax(2.75rem, 1fr));
+    gap: .5rem;
+}
+
+.seat-button {
+    min-height: 2.75rem;
+    border: 2px solid #0d6efd;
+    border-radius: .375rem;
+    background: #fff;
+    color: #084298;
+    font-weight: 600;
+}
+
+.seat-button.selected {
+    background: #084298;
+    color: #fff;
+}
+
+.seat-button.occupied {
+    border-color: #6c757d;
+    background: #e9ecef;
+    color: #495057;
+}
+
+.seat-status-symbol {
+    margin-left: .25rem;
+    font-size: 1.1em;
+    font-weight: 700;
+}
+
+.seat-button:focus-visible,
+.seat-selector button:focus-visible {
+    outline: 3px solid #212529;
+    outline-offset: 2px;
+}
+
+.seat-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin: .75rem 0;
+}
+
+.seat-choice-summary {
+    margin: .5rem 0;
+}

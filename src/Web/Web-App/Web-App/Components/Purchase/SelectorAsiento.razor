@@ -1,0 +1,72 @@
+@using Web_App.Models.Purchase
+
+<fieldset class="seat-selector">
+    <legend class="h6">Elegí asiento para el tramo @Orden</legend>
+    <p class="text-muted">Salida @Disponibilidad.SalidaId · La selección no reserva el asiento.</p>
+    <div class="seat-map" role="group" aria-label="Plano académico 2+2">
+        @foreach (var fila in Disponibilidad.Asientos.OrderBy(asiento => asiento.Numero).Chunk(4))
+        {
+            <div class="seat-row">
+                @for (var indice = 0; indice < fila.Length; indice++)
+                {
+                    if (indice == 2)
+                    {
+                        <span class="seat-aisle" aria-hidden="true"></span>
+                    }
+                    var asiento = fila[indice];
+                    if (asiento.Disponible)
+                    {
+                        <button type="button" class="seat-button @(NumeroSeleccionado == asiento.Numero ? "selected" : "")" disabled="@Deshabilitado"
+                                aria-pressed="@(NumeroSeleccionado == asiento.Numero && !ConfirmacionPendiente)"
+                                aria-label="Asiento @asiento.Numero, disponible@(NumeroSeleccionado == asiento.Numero ? ", seleccionado" : "")"
+                                @onclick="() => SeleccionarAsync(asiento.Numero)">@asiento.Numero
+                            @if (NumeroSeleccionado == asiento.Numero)
+                            {
+                                <span class="seat-status-symbol" aria-hidden="true">✓</span>
+                            }
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="seat-button occupied" disabled aria-label="Asiento @asiento.Numero, ocupado">
+                            @asiento.Numero <span class="seat-status-symbol" aria-hidden="true">×</span>
+                        </button>
+                    }
+                }
+                @if (fila.Length == 2)
+                {
+                    <span class="seat-aisle" aria-hidden="true"></span>
+                }
+            </div>
+        }
+    </div>
+    <p class="seat-legend"><span>Disponible</span><span><b aria-hidden="true">×</b> Ocupado</span><span><b aria-hidden="true">✓</b> Seleccionado</span></p>
+    <p class="seat-choice-summary" role="status">
+        @if (NumeroSeleccionado is int elegido)
+        {
+            <strong>Elegiste el asiento @elegido.</strong>
+        }
+        else if (ConfirmacionPendiente)
+        {
+            <strong>Confirmá la asignación automática para este tramo.</strong>
+        }
+        else
+        {
+            <span>El servidor asignará el asiento; elegirlo es opcional y no lo reserva.</span>
+        }
+    </p>
+    <button type="button" class="btn btn-outline-secondary btn-sm" disabled="@Deshabilitado" aria-pressed="@(NumeroSeleccionado is null && !ConfirmacionPendiente)"
+            @onclick="DejarAutomaticoAsync">Dejar que el servidor asigne el asiento</button>
+</fieldset>
+
+@code {
+    [Parameter, EditorRequired] public AsientosServicioDto Disponibilidad { get; set; } = new();
+    [Parameter, EditorRequired] public int Orden { get; set; }
+    [Parameter] public int? NumeroSeleccionado { get; set; }
+    [Parameter] public bool ConfirmacionPendiente { get; set; }
+    [Parameter] public bool Deshabilitado { get; set; }
+    [Parameter] public EventCallback<int?> AlCambiar { get; set; }
+
+    private Task SeleccionarAsync(int numero) => AlCambiar.InvokeAsync(numero);
+    private Task DejarAutomaticoAsync() => AlCambiar.InvokeAsync(null);
+}

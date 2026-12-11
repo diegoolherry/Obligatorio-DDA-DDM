@@ -16,10 +16,11 @@ Stop and report any blocker or limit overrun; never compress code, remove tests 
 
 ## Tasks
 - [x] R1 — Reject successful availability responses with missing/null seat arrays; existing runner regression tests (T1). RED: missing `asientos` was accepted because the DTO defaulted to `[]`; GREEN: 233/233 with missing/null rejected and present empty accepted.
-- [ ] R2 — Exercise independent per-leg choices and conflict reconfirmation using the existing runner, without E2E (T2 if within budget).
+- [ ] R2 — Exercise independent per-leg choices and conflict reconfirmation using the existing runner, without E2E. Additional branch: `feature/fin-004-02b-seat-behavior-tests` from T2; preflight predicts the cohesive checks exceed T2's remaining budget. Historical baseline: 242/242; existing coverage will arrive in T3.
+R1 correction commit: `04b18232d19d78be44f7369612d518b83295231b`; full T1: 152 changed lines, assessment medium/under_budget. Propagated to T2 by merge `10b0833`, without rewriting existing commits.
 - [x] T1 — Typed seat availability query and existing-console-harness tests. Branch: `feature/fin-004-01-seat-availability` from `main`.
-- [ ] T2 — Academic 2+2 selector, independent choices per leg, `NumeroAsiento` request and conflict/remote states. Branch: `feature/fin-004-02-seat-selection` from T1.
-- [ ] T3 — Stable creation key and explicit retry of an ambiguous creation, retaining the same payload. Branch: `feature/fin-004-03-idempotent-retry` from T2.
+- [x] T2 — Academic 2+2 selector, independent choices per leg, `NumeroAsiento` request and conflict/remote states. Branch: `feature/fin-004-02-seat-selection` from T1.
+- [ ] T3 — Stable creation key and explicit retry of an ambiguous creation, retaining the same payload. Branch: `feature/fin-004-03-idempotent-retry` from R2.
 All tasks use delegated direct execution: multiple non-trivial files and preparation for writing require a bounded writer.
 Each slice includes focused tests and documentation and closes with a local Conventional Commit only after observed checks.
 
@@ -35,6 +36,7 @@ Read-only native review mode is on by default; follow candidate consent without 
 ## Historical implementation evidence
 Historical preflight (before #174 merged): clean updated main; #174 was open and shared only the backlog with the intended edits. Do not edit its layout/Mobile/configuration surfaces.
 T1 implementation commit: `acac0a4b83210449bf600b7824cea2975260e8fe`; 131 changed lines against main, including tests and documentation. Baseline WebPurchase: 219/219; RED: availability method absent; GREEN: 230/230. Web-App no-restore build: 0 warnings/errors. JSON and diff checks passed; parent repeated `git diff --check`.
+Historical T2: implementation `4d726d8d17d9c7ae1af2f8c0a5a1196b8c791cb0` added independent academic 2+2 choices, left SinAsiento legs unqueried/unmodified, and refreshed availability after 409 with per-leg reconfirmation. RED: missing NumeroAsiento; GREEN: 239/239 and Web build 0 warnings/errors; 313 lines against `31a21a1`. Text and ✓/× markers avoid color-only state. The original T1/T2 review was approved with two non-blocking warnings and its acknowledgement burned; later R1/R2 work does not reopen it. R1 propagated through merge `10b0833`; historical T1 assessment was medium/under_budget.
 At that historical snapshot T2/T3 and dependency PR #174 were pending. Current prerequisites are complete; branch-specific checkboxes record implementation verification, not FIN-004 acceptance.
 Next: assess each committed candidate and follow native consent; FIN-004 acceptance, cross-review and full E2E proof remain pending. Mirror: `odd/fin-004-web-seats/tasks`.
 
@@ -44,6 +46,8 @@ The authorized delivery route is three local stacked PR-ready branches, not a tr
 Current backlog authority from `origin/main`: FIN-003 and MVP-008 are `done` (PRs #150/#151 and #174; current-main follow-up #203). Preserve FIN-004 fields, all four acceptance criteria, dependencies and every unrelated task; only its three-line evidence changes.
 
 T1 preparation: current main merged without code conflicts; WebPurchase **233/233**; Web-App build **0 errors, 1 NU1900 warning** (NuGet vulnerability feed unavailable). `dotnet restore tests/WebPurchase/WebPurchase.csproj` succeeded with NU1900 and changed no versioned dependency/configuration files. JSON equality/unique-ID, conflict-marker and diff checks passed. Existing implementation commits `acac0a4`/`04b1823` remain ancestors. Native assessment/review is deferred to the parent; no publication or acceptance is implied.
+
+T2 preparation: T1 `15a73fd0cc9b6759626f0eae58bd05a86fe26091` merged normally; only the ODD document conflicted. Existing T2 code/tests preserved; WebPurchase **242/242**, Web-App build **0 errors, 1 NU1900 warning**, JSON/unique-ID/conflict-marker and slice/worktree diff checks passed. Native review and publication remain pending.
 
 Per-PR budget is 400 additions plus deletions across code, tests, `docs/tasks.json`, and this document. Each slice keeps its component tests and current verification evidence. Planned titles: “FIN-004: consultar disponibilidad de asientos en Web”; “FIN-004: seleccionar asientos por tramo en Web”; “FIN-004: conservar la solicitud al reintentar una compra”. Publication, GitHub writes, E2E, database work, new functionality and test deletion are out of scope.
 

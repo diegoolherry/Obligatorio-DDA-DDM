@@ -8,6 +8,7 @@ public sealed class SeleccionTramoCompraDto
 {
     public int Orden { get; set; }
     public string ServicioId { get; set; } = string.Empty;
+    public int? NumeroAsiento { get; set; }
 }
 
 public sealed class IniciarIntentoCompraRequestDto
