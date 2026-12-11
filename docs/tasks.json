@@ -1865,7 +1865,7 @@
       "startedAt": "2026-12-09T19:56:37-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) Rama feature/mvp-007-10-auditar-catalogo; PR pendiente. Inicio autorizado por Diego con dependencias MVP-007-02 (#161/#196) y MVP-007-09 (#166) mergeadas en main y pendientes de cierre.\n(2) Pruebas pendientes.\n(3) Revisión cruzada de Enzo pendiente.",
+      "evidence": "(1) Rama feature/mvp-007-10-auditar-catalogo (393e5ac, b170d92); PR pendiente. Inicio autorizado por Diego con dependencias MVP-007-02 (#161/#196) y MVP-007-09 (#166) mergeadas en main y pendientes de cierre.\n(2) API: 0 errores; RouteCatalog: 422/422; OperationalAdministration: 248 checks; OperationalControllerValidation: 8/8; AdministrativeRoles: 36 PASS; MySqlAdministration (MySQL de prueba, corrida de Diego): exit 0, casos (j) 9 PASS y (k) 22 PASS. HTTP autenticado real y recorrido manual pendientes.\n(3) Verificación independiente aprobada (S1-S5, sin bloqueantes); revisión cruzada de Enzo pendiente.",
       "dependencies": [
         "MVP-007-02",
         "MVP-007-09"
