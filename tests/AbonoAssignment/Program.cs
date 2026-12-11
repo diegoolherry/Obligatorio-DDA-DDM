@@ -5,6 +5,7 @@ using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using API_Berruti.Data;
 using API_Berruti.Controllers.Operational;
 using API_Berruti.DTOs.Authentication;
 using API_Berruti.DTOs.Operational;
@@ -56,6 +57,28 @@ async Task<Exception?> Capturar(Func<Task> accion)
     try { await accion(); return null; }
     catch (Exception error) { return error; }
 }
+
+var production = new DemoSeedEnvironment("Production");
+var development = new DemoSeedEnvironment("Development");
+Verificar(!SeedDemostracion2027.ArgumentosValidos([SeedDemostracion2027.Argumento], production)
+    && SeedDemostracion2027.ArgumentosValidos([SeedDemostracion2027.ArgumentoProduccion], production),
+    "FIN-028: Production exige el argumento confirmado exacto");
+Verificar(SeedDemostracion2027.ArgumentosValidos([SeedDemostracion2027.Argumento], development)
+    && !SeedDemostracion2027.ArgumentosValidos([SeedDemostracion2027.ArgumentoProduccion], development),
+    "FIN-028: entornos no productivos conservan el argumento base y rechazan el confirmado");
+string[][] argumentosInvalidos =
+[
+    [SeedDemostracion2027.ArgumentoProduccion, "--extra"], ["--sembrar-demo-2027-typo"],
+    [SeedDemostracion2027.Argumento, SeedDemostracion2027.Argumento],
+    [SeedDemostracion2027.Argumento, ReinicioLocal.Argumento],
+    [SeedDemostracion2027.ArgumentoProduccion, "--inicializar-despliegue"]
+];
+Verificar(!SeedDemostracion2027.SeSolicito([]) && !SeedDemostracion2027.ArgumentosValidos([], production)
+    && argumentosInvalidos.All(argumentos => SeedDemostracion2027.SeSolicito(argumentos)
+    && !SeedDemostracion2027.ArgumentosValidos(argumentos, production)),
+    "FIN-028: argumentos vacíos, extra, mal escritos, duplicados o mezclados se rechazan");
+var rechazoSinServicios = await SeedDemostracion2027.EjecutarAsync(null!, production, [SeedDemostracion2027.Argumento]);
+Verificar(rechazoSinServicios == 2, "FIN-028: el rechazo en Production ocurre antes de resolver servicios o DB");
 
 // Reloj: 2026-11-29 15:00 UTC = 12:00 en Montevideo (UTC-3), mes en curso 2026-11.
 var ahora = new DateTime(2026, 11, 29, 15, 0, 0, DateTimeKind.Utc);
@@ -1265,4 +1288,12 @@ static class AbonosServiceTestExtensions
 
     public static Task<AsignacionAbonosDto> ReactivarAsync(this AbonosService service, string asignacionId, CancellationToken cancellationToken = default) =>
         service.ReactivarAsync(asignacionId, ActorPublico, cancellationToken);
+}
+
+sealed class DemoSeedEnvironment(string environmentName) : IHostEnvironment
+{
+    public string EnvironmentName { get; set; } = environmentName;
+    public string ApplicationName { get; set; } = "AbonoAssignment";
+    public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+    public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
 }

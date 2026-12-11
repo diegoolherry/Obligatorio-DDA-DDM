@@ -111,8 +111,8 @@ public static class MesesAbono
         return mes is not null && DateOnly.TryParseExact(mes + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out primerDia);
     }
 
-    // El mes en curso y los siguientes (por defecto 12), como pide la API.
-    public static IReadOnlyList<string> Disponibles(TimeProvider reloj, int cantidad = 12)
+    // El mes en curso y los doce siguientes para cubrir diciembre del año próximo.
+    public static IReadOnlyList<string> Disponibles(TimeProvider reloj, int cantidad = 13)
     {
         var hoy = DateOnly.FromDateTime(AhoraUruguay(reloj));
         var primero = new DateOnly(hoy.Year, hoy.Month, 1);
