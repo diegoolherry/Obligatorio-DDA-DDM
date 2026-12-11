@@ -178,6 +178,7 @@ sealed class Checks
         await SeatSelectionChecks.RunAsync((condition, name) => True(condition, name));
         await SeatSelectionBehaviorChecks.RunAsync((condition, name) => True(condition, name));
         await CreationRetryChecks.RunAsync((condition, name) => True(condition, name));
+        await ExpiredHoldChecks.RunAsync((condition, name) => True(condition, name));
         CheckRazorAttributes();
         CheckEstimateLabels();
     }

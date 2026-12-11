@@ -100,8 +100,15 @@
         }
         @if (_estado == EstadoCompra.Rechazado)
         {
-            <p role="status">El pago fue rechazado. No se emitieron tickets. Podés revisar el precio y reintentar mientras el hold siga vigente.</p>
-            <button type="button" class="btn btn-outline-primary" disabled="@(Ocupado || Vencio)" @onclick="CargarCotizacionAsync">@(Ocupado ? "Consultando…" : "Revisar cotización para reintentar")</button>
+            @if (Vencio)
+            {
+                <p role="status">El hold venció y el pago fue rechazado. No se emitieron tickets. Para comprar, iniciá una compra nueva desde los itinerarios.</p>
+            }
+            else
+            {
+                <p role="status">El pago fue rechazado. No se emitieron tickets. Podés revisar el precio y reintentar mientras el hold siga vigente.</p>
+                <button type="button" class="btn btn-outline-primary" disabled="@(Ocupado || Vencio)" @onclick="CargarCotizacionAsync">@(Ocupado ? "Consultando…" : "Revisar cotización para reintentar")</button>
+            }
         }
         @if (_estado == EstadoCompra.DevolucionPendiente)
         {
