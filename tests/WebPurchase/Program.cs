@@ -178,6 +178,7 @@ sealed class Checks
         await SeatSelectionChecks.RunAsync((condition, name) => True(condition, name));
         await SeatSelectionBehaviorChecks.RunAsync((condition, name) => True(condition, name));
         await CreationRetryChecks.RunAsync((condition, name) => True(condition, name));
+        await PaymentTimeoutChecks.RunAsync((condition, name) => True(condition, name));
         await ExpiredHoldChecks.RunAsync((condition, name) => True(condition, name));
         CheckRazorAttributes();
         CheckEstimateLabels();
@@ -294,6 +295,12 @@ sealed class FakeSession(params RespuestaApiAdministracion[] responses) : ISesio
     public Task<ResultadoAutenticacion> ProbarPasajeroAsync() => throw new NotImplementedException();
     public Task<ResultadoAutenticacion> ProbarAdministradorAsync() => throw new NotImplementedException();
     public Task<RespuestaApiAdministracion> SolicitarAdministradorAsync(HttpMethod metodo, string ruta, string? json = null) => throw new NotImplementedException();
+    public List<(string Ruta, TimeSpan Espera)> Esperas { get; } = [];
+    public Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json, TimeSpan espera)
+    {
+        Esperas.Add((ruta, espera));
+        return SolicitarAutenticadaAsync(metodo, ruta, json);
+    }
     public Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json = null)
     {
         Calls.Add((metodo, ruta, json));
