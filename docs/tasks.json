@@ -1548,7 +1548,7 @@
       "startedAt": "2026-12-09T17:40:54.0432889-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "(1) PR/commit pendientes: implementación local en feature/fin-028-servicios-2027 integrada sobre main ad5014d; diff 396 líneas. Respaldo conservado en refs/backups/fin-028/pre-main-20261211-152145 (6b6d089544352096ba71ec39c8d263e6efc10d88); se conserva el respaldo anterior. Diego ejecutará Production manualmente; el agente no accedió a Railway.\n(2) RouteCatalog 436/436; AbonoAssignment 230/230; WebAbonos 39/39; OperationalAdministration 248/248; WebAuditLabels 33/33; PurchaseHolds 205/205. API build: 0 errores, 1 NU1900; Web build: 0 errores/advertencias. Restauración dirigida de assets faltantes en WebAuditLabels y PurchaseHolds; sin seeds, migraciones ni conexiones a bases.\n(3) Revisor Diego pendiente; ejecución operativa/Railway y recorrido de asignar, consultar y consumir siguen pendientes.",
+      "evidence": "(1) PR #205 (663d5c9) y PR #210 (4293153): generación en lotes de 3 días y `--hasta=yyyy-MM`. En Railway se aplicó `--sembrar-demo-2027-confirmado --hasta=2027-03` tras un respaldo con mysqldump: 11 704 servicios y 2936 salidas de enero a marzo de 2027, sin duplicados; huella de 2026 sin cambios (3632 servicios). Abril a diciembre no se siembran: el año completo (~160 MB) no entra en el volumen de 0,5 GB.\n(2) RouteCatalog 468/468; AbonoAssignment 230/230; build API sin errores. Local: año completo 50 908 servicios, segunda corrida 0 nuevos. E2E local y en Railway: enero 2028 rechazado, enero 2027 Ombúes → Colonia asignado y consultado por admin y pasajero.\n(3) Revisión cruzada de #205 por Diego. Pendiente: consumir un abono 2027 (solo posible desde enero de 2027; requiere asignar al cobrador servicios de 2027).",
       "area": [
         "API",
         "Web",
@@ -1953,6 +1953,29 @@
         "Pruebas de cliente cubren la construcción de la solicitud con asientos elegidos, el conflicto 409 con reintento y los estados de error; un recorrido manual en dispositivo acredita la compra con asiento elegido."
       ],
       "evidence": "Creada a pedido de Diego el 2026-12-11 (decisión de alcance informada por Diego, con acuerdo de Enzo): amplía la selección de asiento a Mobile. Planificada, no iniciada."
+    },
+    {
+      "id": "FIN-031",
+      "name": "Corregir la codificación de «Ombúes» en producción",
+      "description": "Hallazgo del 2026-12-11 durante FIN-028: en la base de Railway, GET /api/paradas devuelve el nombre «OmbÃºes» (UTF-8 interpretado como latin1), mientras que la base local devuelve «Ombúes». Afecta lo que ven los usuarios en Web y Mobile. Causa no diagnosticada: carga inicial o charset de la conexión.",
+      "priority": "media",
+      "area": [
+        "API"
+      ],
+      "status": "pending",
+      "assignee": null,
+      "reviewer": null,
+      "createdAt": "2026-12-11T18:45:48-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "Se identifica la causa de la codificación incorrecta en la base de Railway y se documenta.",
+        "GET /api/paradas en producción devuelve «Ombúes» y los demás nombres con tildes sin caracteres corruptos, sin perder datos ni identificadores.",
+        "Las altas o ediciones de paradas con tildes posteriores a la corrección se guardan y se leen correctamente en producción."
+      ],
+      "evidence": ""
     }
   ]
 }
