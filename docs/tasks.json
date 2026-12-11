@@ -1875,6 +1875,33 @@
         "Crear, modificar o borrar feriados, excepciones y salidas desde CatalogoAdministracionController registra su evento en la misma escritura; las operaciones sin cambios no crean eventos.",
         "Un actor inexistente responde 401 sin escribir datos ni auditoria, y hay pruebas contra el repositorio real del exito y del rollback."
       ]
+    },
+    {
+      "id": "MVP-007-12",
+      "parentId": "MVP-007",
+      "name": "Corregir textos de bajas y etiquetas de auditoria en Web",
+      "description": "Corregir la concordancia del mensaje de baja en AdministracionOperativa (\"tarifa eliminado.\") y mostrar en ConsultaAuditoria etiquetas legibles y consistentes para todas las acciones y recursos auditados.",
+      "priority": "baja",
+      "area": [
+        "Web"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-11T14:29:54-03:00",
+      "startedAt": "2026-12-11T14:29:54-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) Rama fix/mvp-007-12-textos-auditoria; PR pendiente. Hallazgos del E2E Web local del 2026-12-11; dependencias MVP-007-06 y MVP-007-10 cerradas en PR #200.\n(2) Pruebas pendientes.\n(3) Revisión cruzada de Enzo pendiente.",
+      "dependencies": [
+        "MVP-007-06",
+        "MVP-007-10"
+      ],
+      "acceptanceCriteria": [
+        "El mensaje tras borrar concuerda en género con el recurso (por ejemplo, \"Tarifa eliminada.\").",
+        "La consulta de auditoría muestra para cada evento una etiqueta legible en español con el mismo estilo para abonos, roles, catálogo y calendario, sin valores crudos como crear, eliminar o asignacion_abonos; acciones desconocidas se muestran de forma segura sin romper la página.",
+        "No cambia la API, los datos auditados ni los contratos."
+      ]
     }
   ]
 }
