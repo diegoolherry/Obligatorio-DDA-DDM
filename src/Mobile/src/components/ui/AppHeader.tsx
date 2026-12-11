@@ -20,6 +20,9 @@ export function AppHeader({ title = 'Berrutti', onBack }: AppHeaderProps) {
         )}
         <Text accessibilityRole="header" className="text-2xl font-extrabold text-surface-0">{title}</Text>
       </View>
+      <Text className="mt-2 text-xs text-surface-0">
+        Proyecto académico. Datos de demostración ficticios y pagos en modo TEST; no representa la operación oficial de la empresa.
+      </Text>
     </View>
   );
 }

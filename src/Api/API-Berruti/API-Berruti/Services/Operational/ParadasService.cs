@@ -7,22 +7,22 @@ namespace API_Berruti.Services.Operational;
 public class ParadasService(IParadasRepository repository) : IParadasService
 {
     public async Task<IReadOnlyList<ParadaDto>> ListarAsync() => (await repository.ListarAsync()).Select(ToDto).ToArray();
-    public async Task<ParadaDto> CrearAsync(ParadaDto dto)
+    public async Task<ParadaDto> CrearAsync(ParadaDto dto, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var parada = new Parada { Nombre = Normalizar(dto.Nombre) };
         (parada.Latitud, parada.Longitud) = Ubicacion(dto);
         await repository.AgregarAsync(parada);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "crear", parada.Id, "Parada creada");
         return ToDto(parada);
     }
-    public async Task<ParadaDto> ActualizarAsync(string id, ParadaDto dto)
+    public async Task<ParadaDto> ActualizarAsync(string id, ParadaDto dto, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var parada = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
         var nombre = Normalizar(dto.Nombre);
         var (latitud, longitud) = Ubicacion(dto);
         parada.Nombre = nombre;
         (parada.Latitud, parada.Longitud) = (latitud, longitud);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "actualizar", parada.Id, "Parada actualizada");
         return ToDto(parada);
     }
     public async Task EliminarAsync(string id)

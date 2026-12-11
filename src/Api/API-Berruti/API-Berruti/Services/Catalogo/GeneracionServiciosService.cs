@@ -23,7 +23,7 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
     // Un año de calendario: acota el trabajo y el tamaño de la transacción de una sola solicitud.
     public const int DiasMaximos = 366;
 
-    public async Task<ResultadoGeneracionDto> GenerarAsync(GenerarServiciosDto dto)
+    public async Task<ResultadoGeneracionDto> GenerarAsync(GenerarServiciosDto dto, string? actorIdentificadorPublico = null, DateTime fechaUtc = default)
     {
         if (dto.Desde is null || dto.Hasta is null) throw new ArgumentException("Las fechas desde y hasta son obligatorias.");
         if (dto.Hasta < dto.Desde) throw new ArgumentException("La fecha hasta no puede ser anterior a la fecha desde.");
@@ -159,7 +159,7 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
             .Select(r => r.Clave).Order(StringComparer.Ordinal).ToList();
 
         if (tramosNuevos.Count > 0 || tarifasNuevas.Count > 0 || salidasNuevas.Count > 0 || serviciosEnExistentes.Count > 0)
-            await repository.GuardarAsync(tramosNuevos, tarifasNuevas, salidasNuevas, serviciosEnExistentes);
+            await repository.GuardarAsync(tramosNuevos, tarifasNuevas, salidasNuevas, serviciosEnExistentes, actorIdentificadorPublico, fechaUtc);
         return new ResultadoGeneracionDto
         {
             Desde = desde, Hasta = hasta, ServiciosCreados = serviciosCreados, ServiciosExistentes = repetidos, TramosCreados = tramosNuevos.Count,

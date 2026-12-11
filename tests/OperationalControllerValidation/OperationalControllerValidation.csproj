@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Compile Include="../../src/Api/API-Berruti/API-Berruti/Repositories/Administration/ExcepcionesAdministracion.cs" Link="Production/ExcepcionesAdministracion.cs" />
     <Compile Include="../../src/Api/API-Berruti/API-Berruti/Controllers/Operational/ParadasController.cs" Link="Production/ParadasController.cs" />
     <Compile Include="../../src/Api/API-Berruti/API-Berruti/DTOs/Operational/ParadaDto.cs" Link="Production/ParadaDto.cs" />
     <Compile Include="../../src/Api/API-Berruti/API-Berruti/Services/Operational/IParadasService.cs" Link="Production/IParadasService.cs" />

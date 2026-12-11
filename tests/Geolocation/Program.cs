@@ -489,6 +489,90 @@ await Prueba("HTTP consulta: 200 existente y 404 inexistente", async () =>
     return Estado(ok) == 200 && no is NotFoundResult;
 });
 
+// FIN-029: mapa público de los viajes en curso. Reloj: 12:00 UTC = 09:00 en Uruguay; SV-COLONIA (08:45-10:00) está en curso
+// y SV-SIN-DESTINO (08:00-08:30) ya terminó.
+PosicionRecibida Posicion(string servicioId, decimal lat, decimal lon, DateTime recibidaUtc) =>
+    new() { UsuarioId = "US-2", ServicioId = servicioId, Latitud = lat, Longitud = lon, RecibidaUtc = recibidaUtc };
+var ahoraUtc = ahoraInicial.UtcDateTime;
+await Prueba("FIN-029 S1 un marcador por servicio en curso con posición reciente, con servicio y ruta", async () =>
+{
+    var (repo, _, service) = Crear();
+    repo.Rutas[ServicioId] = "Ombues → Colonia, por Radial";
+    repo.Servicios.Add(new ServicioUbicacionDto { Id = "SV-FUTURO", Origen = "Ombues", Destino = "Colonia",
+        Salida = new DateTime(2026, 11, 11, 9, 30, 0), Llegada = new DateTime(2026, 11, 11, 11, 0, 0) });
+    repo.Posiciones.Add(Posicion(ServicioId, -34.3m, -57.9m, ahoraUtc.AddSeconds(-10)));
+    repo.Posiciones.Add(Posicion(ServicioSinDestino, -34.1m, -57.8m, ahoraUtc.AddSeconds(-5)));
+    repo.Posiciones.Add(Posicion("SV-FUTURO", -34.0m, -57.7m, ahoraUtc.AddSeconds(-5)));
+    var viajes = await service.ListarViajesEnCursoAsync();
+    return viajes.Count == 1 && viajes[0] is { ServicioId: ServicioId, Ruta: "Ombues → Colonia, por Radial", Origen: "Radial de Conchillas",
+        Destino: "Colonia", Latitud: -34.3m, Longitud: -57.9m, AntiguedadSegundos: 10 }
+        && viajes[0].Salida == new DateTime(2026, 11, 11, 8, 45, 0) && viajes[0].Llegada == new DateTime(2026, 11, 11, 10, 0, 0);
+});
+await Prueba("FIN-029 S1 sin ruta del catálogo se identifica por origen y destino; varios servicios ordenados por salida", async () =>
+{
+    var (repo, _, service) = Crear();
+    repo.Servicios.Add(new ServicioUbicacionDto { Id = "SV-TEMPRANO", Origen = "Ombues", Destino = "Colonia",
+        Salida = new DateTime(2026, 11, 11, 8, 0, 0), Llegada = new DateTime(2026, 11, 11, 9, 0, 0) });
+    repo.Rutas["SV-TEMPRANO"] = "Ombues → Colonia";
+    repo.Posiciones.Add(Posicion(ServicioId, -34.3m, -57.9m, ahoraUtc));
+    repo.Posiciones.Add(Posicion("SV-TEMPRANO", -34.2m, -57.6m, ahoraUtc));
+    var viajes = await service.ListarViajesEnCursoAsync();
+    return viajes.Select(v => v.ServicioId).SequenceEqual(["SV-TEMPRANO", ServicioId])
+        && viajes[1].Ruta == "Radial de Conchillas → Colonia" && viajes[0].Ruta == "Ombues → Colonia";
+});
+await Prueba("FIN-029 S2 sin posición o con posición desactualizada no hay marcador; 120 s todavía es reciente", async () =>
+{
+    var (repo, reloj, service) = Crear();
+    var sinPosicion = await service.ListarViajesEnCursoAsync();
+    repo.Posiciones.Add(Posicion(ServicioId, -34.3m, -57.9m, ahoraUtc));
+    reloj.Avanzar(TimeSpan.FromSeconds(120));
+    var enElLimite = await service.ListarViajesEnCursoAsync();
+    reloj.Avanzar(TimeSpan.FromSeconds(1));
+    var desactualizada = await service.ListarViajesEnCursoAsync();
+    return sinPosicion.Count == 0 && enElLimite.Count == 1 && enElLimite[0].AntiguedadSegundos == 120 && desactualizada.Count == 0;
+});
+await Prueba("FIN-029 S4 la nueva posición reemplaza a la anterior (el marcador se mueve)", async () =>
+{
+    var (repo, reloj, service) = Crear();
+    await service.PublicarAsync(Cobrador, ServicioId, Pos(-34.3m, -57.9m));
+    var antes = await service.ListarViajesEnCursoAsync();
+    reloj.Avanzar(TimeSpan.FromSeconds(30));
+    await service.PublicarAsync(Cobrador, ServicioId, Pos(-34.35m, -57.85m));
+    var despues = await service.ListarViajesEnCursoAsync();
+    return antes is [{ Latitud: -34.3m, Longitud: -57.9m }] && despues is [{ Latitud: -34.35m, Longitud: -57.85m, AntiguedadSegundos: 0 }];
+});
+await Prueba("FIN-029 en curso incluye los bordes: sale ahora o llega ahora", async () =>
+{
+    var (repo, _, service) = Crear();
+    repo.Servicios.Add(new ServicioUbicacionDto { Id = "SV-SALE-AHORA", Origen = "Ombues", Destino = "Colonia",
+        Salida = new DateTime(2026, 11, 11, 9, 0, 0), Llegada = new DateTime(2026, 11, 11, 10, 0, 0) });
+    repo.Servicios.Add(new ServicioUbicacionDto { Id = "SV-LLEGA-AHORA", Origen = "Ombues", Destino = "Colonia",
+        Salida = new DateTime(2026, 11, 11, 8, 0, 0), Llegada = new DateTime(2026, 11, 11, 9, 0, 0) });
+    repo.Posiciones.Add(Posicion("SV-SALE-AHORA", -34.3m, -57.9m, ahoraUtc));
+    repo.Posiciones.Add(Posicion("SV-LLEGA-AHORA", -34.3m, -57.9m, ahoraUtc));
+    var ids = (await service.ListarViajesEnCursoAsync()).Select(v => v.ServicioId).ToHashSet();
+    return ids.SetEquals(["SV-SALE-AHORA", "SV-LLEGA-AHORA"]);
+});
+await Prueba("FIN-029 S3 el endpoint es público y no expone al cobrador, pasajeros ni compras", async () =>
+{
+    var (repo, _, service) = Crear();
+    await service.PublicarAsync(Cobrador, ServicioId, Pos(-34.3m, -57.9m));
+    var anonimo = typeof(MapaPublicoController).GetCustomAttributes<AllowAnonymousAttribute>().Any()
+        && !typeof(MapaPublicoController).GetCustomAttributes<AuthorizeAttribute>().Any()
+        && typeof(MapaPublicoController).GetMethods().All(m => m.GetCustomAttribute<AuthorizeAttribute>() == null);
+    var campos = typeof(ViajeEnCursoDto).GetProperties().Select(p => p.Name).ToHashSet();
+    var permitidos = new[] { "ServicioId", "Ruta", "Origen", "Destino", "Salida", "Llegada", "Latitud", "Longitud", "AntiguedadSegundos" };
+    var controlador = new MapaPublicoController(service)
+    {
+        ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+    };
+    var resultado = (await controlador.ListarViajes()).Result!;
+    var json = System.Text.Json.JsonSerializer.Serialize((resultado as ObjectResult)?.Value);
+    return anonimo && campos.SetEquals(permitidos) && Estado(resultado) == 200
+        && json.Contains(ServicioId) && !json.Contains("US-2") && !json.Contains(Cobrador)
+        && !json.Contains("Usuario", StringComparison.OrdinalIgnoreCase) && !json.Contains("Compra", StringComparison.OrdinalIgnoreCase);
+});
+
 Console.WriteLine($"{pruebas - fallos}/{pruebas} pruebas de geolocalización aprobadas.");
 return fallos == 0 ? 0 : 1;
 
@@ -505,6 +589,8 @@ sealed class RepositorioMemoria : IUbicacionRepository
     public List<ServicioUbicacionDto> Servicios { get; } = new();
     public List<(string UsuarioId, string ServicioId)> Asignaciones { get; } = new();
     public List<PosicionRecibida> Posiciones { get; } = new();
+    // Nombre de la ruta del catálogo por servicio; los que no figuran no tienen salida del catálogo.
+    public Dictionary<string, string> Rutas { get; } = new();
     private readonly List<PosicionRecibida> _pendientes = new();
     public int Guardados { get; private set; }
 
@@ -532,6 +618,12 @@ sealed class RepositorioMemoria : IUbicacionRepository
     public Task<bool> EstaAsignadoAsync(string usuarioId, string servicioId) => Task.FromResult(Asignaciones.Contains((usuarioId, servicioId)));
     public Task<PosicionRecibida?> BuscarUltimaPosicionAsync(string servicioId) =>
         Task.FromResult(Posiciones.Where(p => p.ServicioId == servicioId).OrderByDescending(p => p.RecibidaUtc).FirstOrDefault());
+    public Task<List<ViajeEnCursoDto>> ListarServiciosEnCursoAsync(DateTime ahoraLocal) =>
+        Task.FromResult(Servicios.Where(s => s.Salida <= ahoraLocal && s.Llegada >= ahoraLocal).OrderBy(s => s.Salida).ThenBy(s => s.Id, StringComparer.Ordinal)
+            .Select(s => new ViajeEnCursoDto { ServicioId = s.Id, Ruta = Rutas.GetValueOrDefault(s.Id) ?? $"{s.Origen} → {s.Destino}",
+                Origen = s.Origen, Destino = s.Destino, Salida = s.Salida, Llegada = s.Llegada }).ToList());
+    public Task<List<PosicionRecibida>> ListarPosicionesDesdeAsync(IReadOnlyCollection<string> servicioIds, DateTime desdeUtc) =>
+        Task.FromResult(Posiciones.Where(p => servicioIds.Contains(p.ServicioId) && p.RecibidaUtc >= desdeUtc).ToList());
     public Task AgregarPosicionAsync(PosicionRecibida posicion) { _pendientes.Add(posicion); return Task.CompletedTask; }
     public Task GuardarAsync() { Posiciones.AddRange(_pendientes); _pendientes.Clear(); Guardados++; return Task.CompletedTask; }
 }

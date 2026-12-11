@@ -1,7 +1,12 @@
 @page "/"
 @using Web_App.Models.Catalogo
 @using Web_App.Services.Catalogo
+@using Web_App.Models.Location
+@using Web_App.Services.Location
+@using Web_App.Components.Ui
 @inject CatalogoCliente Cliente
+@inject MapaPublicoCliente MapaCliente
+@inject NavigationManager Navegacion
 
 <PageTitle>Berrutti · Inicio</PageTitle>
 
@@ -26,11 +31,53 @@
         <Tarjeta>
             <h2 class="h3">Ubicación del servicio</h2>
             <p>Última posición conocida de un servicio y su llegada aproximada.</p>
-            <p class="card-soft small">Requiere ingresar como pasajero.</p>
+            <p class="card-soft small">El mapa de abajo es público; el detalle de un servicio requiere ingresar como pasajero.</p>
             <a href="pasajero/ubicacion">Ver ubicación</a>
         </Tarjeta>
     </div>
 </div>
+
+<section class="card viajes-en-curso" aria-labelledby="titulo-viajes" aria-busy="@_cargandoViajes.ToString().ToLowerInvariant()">
+    <h2 id="titulo-viajes">Viajes en curso</h2>
+    @if (_cargandoViajes)
+    {
+        <Alerta>Cargando viajes en curso…</Alerta>
+    }
+    else if (_viajes is null || (_errorViajes != null && _viajes.Count == 0))
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos cargar los viajes en curso">
+            @_errorViajes
+            <br /><button type="button" class="btn btn-secondary" @onclick="Recargar">Reintentar</button>
+        </Alerta>
+    }
+    else
+    {
+        @if (_viajes.Count == 0)
+        {
+            <Alerta>No hay viajes en curso con ubicación reciente.</Alerta>
+        }
+        else
+        {
+            <p class="text-secondary small">
+                Posiciones al cargar la página; para ver las nuevas, recargá.
+                <button type="button" class="btn btn-secondary" @onclick="Recargar">Actualizar</button>
+            </p>
+            <MapaViajes Marcadores="@_marcadores" />
+            <ul class="list-plain list-rows" aria-label="Viajes en curso, numerados como en el mapa">
+                @for (var i = 0; i < _viajes.Count; i++)
+                {
+                    var viaje = _viajes[i];
+                    <li class="linea">
+                        <strong><span class="viaje-numero">@(i + 1)</span> @viaje.Ruta</strong>
+                        <span class="text-secondary">
+                            Servicio @viaje.ServicioId · @viaje.Salida.ToString("HH:mm")–@viaje.Llegada.ToString("HH:mm") · posición de hace @((int)Math.Round(viaje.AntiguedadSegundos)) s
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+    }
+</section>
 
 <section class="card lineas" aria-labelledby="titulo-lineas" aria-busy="@_cargando.ToString().ToLowerInvariant()">
     <h2 id="titulo-lineas">Líneas y paradas</h2>
@@ -72,7 +119,30 @@
     private bool _cargando = true;
     private string? _error;
 
-    protected override async Task OnInitializedAsync() => await CargarAsync();
+    private List<ViajeEnCursoDto>? _viajes;
+    private IReadOnlyList<ViajesMapa.Marcador> _marcadores = [];
+    private bool _cargandoViajes = true;
+    private string? _errorViajes;
+
+    // Los viajes se leen una sola vez por carga de página. Si el prerender y el circuito interactivo piden dos veces,
+    // solo se dibuja la copia del circuito (el mapa de OpenLayers no existe en el prerender), así que no se duplican marcadores.
+    protected override async Task OnInitializedAsync()
+    {
+        await CargarAsync();
+        await CargarViajesAsync();
+    }
+
+    private async Task CargarViajesAsync()
+    {
+        var (item, error) = await MapaCliente.ViajesEnCursoAsync();
+        _viajes = item;
+        _marcadores = item is null ? [] : ViajesMapa.Marcadores(item);
+        _errorViajes = error;
+        _cargandoViajes = false;
+    }
+
+    // Recarga completa: el mapa no se refresca solo (FIN-029 S4); «Actualizar» y «Reintentar» vuelven a cargar la página.
+    private void Recargar() => Navegacion.Refresh(forceReload: true);
 
     private async Task CargarAsync()
     {

@@ -1,5 +1,5 @@
-import type { ReactElement } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native';
+import type { ReactElement, ReactNode } from 'react';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import type { ServicioUbicacionDto } from '../../contracts/location';
 import type { MoreState } from '../../hooks/useServicePages';
 import { localHour } from '../../services/Location/locationFormat';
@@ -17,18 +17,22 @@ export function Notice({ kind, children }: { kind: 'error' | 'warning' | 'info';
   return <Banner kind={kind}>{children}</Banner>;
 }
 
-function ServiceOption({ item, selected, disabled, onSelect }: {
-  item: ServicioUbicacionDto; selected: boolean; disabled: boolean; onSelect: (id: string) => void;
+/** radio: a choice inside the same screen; button: opens the service detail. */
+type OptionRole = 'radio' | 'button';
+
+function ServiceOption({ item, selected, disabled, role, onSelect }: {
+  item: ServicioUbicacionDto; selected: boolean; disabled: boolean; role: OptionRole; onSelect: (id: string) => void;
 }) {
   const label = `${item.origen} a ${item.destino}, sale ${localHour(item.salida)}, llega ${localHour(item.llegada)}`;
   return (
-    <Pressable accessibilityRole="radio" accessibilityLabel={label}
+    <Pressable accessibilityRole={role} accessibilityLabel={label}
+      accessibilityHint={role === 'button' ? 'Abre el detalle del servicio' : undefined}
       accessibilityState={{ selected, disabled }} disabled={disabled} onPress={() => onSelect(item.id)}
       className={selected
         ? 'min-h-12 gap-1 rounded-md border-2 border-ink-900 bg-ink-900 p-3 active:opacity-80'
         : 'min-h-12 gap-1 rounded-md border-2 border-ink-300 bg-surface-0 p-3 active:bg-surface-100'}>
       <Text className={selected ? 'text-base font-semibold text-surface-0' : 'text-base font-semibold text-ink-900'}>
-        {selected ? '● ' : '○ '}{item.origen} → {item.destino}
+        {role === 'radio' ? (selected ? '● ' : '○ ') : ''}{item.origen} → {item.destino}{role === 'button' ? '  ›' : ''}
       </Text>
       <Text className={selected ? 'text-base text-surface-0' : 'text-base text-ink-500'}>
         Sale {localHour(item.salida)} · llega {localHour(item.llegada)} (hora de Uruguay)
@@ -38,8 +42,9 @@ function ServiceOption({ item, selected, disabled, onSelect }: {
 }
 
 /**
- * The screen's scroll container: today's services in a FlatList, with the rest of the screen
- * as header and footer so the list is never nested in a ScrollView. onEndReached asks for the next page.
+ * The list screen: today's services in a FlatList, with the rest of the list screen as header and
+ * footer so the list is never nested in a ScrollView. onEndReached asks for the next page.
+ * Tapping a service opens its detail; when disabled, only the marked service can be opened.
  */
 export function ServiceChooser({ services, selectedId, disabled = false, onSelect, onEndReached, header, footer }: {
   services: ServicioUbicacionDto[]; selectedId: string | undefined; disabled?: boolean; onSelect: (id: string) => void;
@@ -50,7 +55,8 @@ export function ServiceChooser({ services, selectedId, disabled = false, onSelec
       data={services}
       keyExtractor={item => item.id}
       renderItem={({ item }) => (
-        <ServiceOption item={item} selected={item.id === selectedId} disabled={disabled} onSelect={onSelect} />
+        <ServiceOption item={item} selected={item.id === selectedId} disabled={disabled && item.id !== selectedId}
+          role="button" onSelect={onSelect} />
       )}
       extraData={`${selectedId ?? ''}|${disabled ? 1 : 0}`}
       ListHeaderComponent={header}
@@ -69,9 +75,39 @@ export function ServiceOptions({ services, selectedId, onSelect }: {
   return (
     <View className={parts.section} accessibilityRole="radiogroup">
       {services.map(item => (
-        <ServiceOption key={item.id} item={item} selected={item.id === selectedId} disabled={false} onSelect={onSelect} />
+        <ServiceOption key={item.id} item={item} selected={item.id === selectedId} disabled={false} role="radio" onSelect={onSelect} />
       ))}
     </View>
+  );
+}
+
+/**
+ * List → detail inside one tab. The list is never hidden with display none nor resized (a collapsed
+ * list can lose its scroll offset on Android): it keeps its layout and the detail is drawn on top in an
+ * opaque absolute overlay. While the detail is open the list is removed from touches and accessibility,
+ * so «Volver a la lista» returns to the same scroll position with the loaded pages kept.
+ */
+export function ListWithDetail({ list, detail }: { list: ReactElement; detail: ReactElement | null }) {
+  return (
+    <View className="flex-1">
+      <View className="flex-1"
+        accessibilityElementsHidden={detail ? true : false}
+        importantForAccessibility={detail ? 'no-hide-descendants' : 'auto'}
+        pointerEvents={detail ? 'none' : 'auto'}>
+        {list}
+      </View>
+      {detail && <View className="absolute inset-0 bg-surface-50">{detail}</View>}
+    </View>
+  );
+}
+
+/** The detail screen of a service: «Volver a la lista» first, then the content without the list above it. */
+export function ServiceDetailScreen({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+  return (
+    <ScrollView className="flex-1" contentContainerClassName={parts.container}>
+      <Action label="Volver a la lista" secondary onPress={onBack} />
+      {children}
+    </ScrollView>
   );
 }
 

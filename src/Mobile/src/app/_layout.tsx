@@ -4,6 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { AppHeader } from '../components/ui/AppHeader';
+import { ConnectivityStatus } from '../components/ui/ConnectivityStatus';
 import { TabBar } from '../components/ui/TabBar';
 import { AppServicesProvider } from '../context/AppServicesContext';
 
@@ -13,6 +14,7 @@ export default function RootLayout() {
       <AppServicesProvider>
         <View className="flex-1 bg-surface-50">
           <AppHeader />
+          <ConnectivityStatus />
           {/* style, not className: NativeWind did not apply className to this third-party SafeAreaView on device (empty tabs). The bottom edge keeps the tab bar above the device's bottom inset. */}
           <SafeAreaView style={{ flex: 1 }} edges={['left', 'right', 'bottom']}>
             <Tabs tabBar={props => <TabBar {...props} />} screenOptions={{ headerShown: false, tabBarPosition: 'bottom' }}>

@@ -39,6 +39,8 @@ public interface IGeneracionServiciosRepository
     Task<List<Servicio>> ListarGeneradosAsync(DateTime desde, DateTime hasta);
     // Guarda todo en una transacción: reserva con una sola actualización del contador los SA- de todas las salidas
     // nuevas, y agrega tramos, tarifas estimadas, salidas (con paradas, asientos y servicios) y los servicios de salidas ya existentes.
-    // Lanza GeneracionConcurrenteException si choca con un índice único y ContadorSalidasException si el contador no alcanza.
-    Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes);
+    // Actor nulo (reinicio local) = sin auditoría. Por cada tramo y servicio nuevo agrega una fila de auditoría_administrativa (actor y fecha UTC) en el mismo SaveChanges.
+    // Lanza ActorAdministrativoInexistenteException (sin guardar nada) si el actor no existe, GeneracionConcurrenteException si choca con un índice único y ContadorSalidasException si el contador no alcanza.
+    Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes,
+        string? actorIdentificadorPublico, DateTime fechaUtc);
 }

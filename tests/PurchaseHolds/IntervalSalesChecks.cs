@@ -466,7 +466,8 @@ internal sealed class GenerationMemory : IGeneracionServiciosRepository
         Task.FromResult(Salidas.Where(s => s.SalidaCatalogoId != null && s.Fecha >= desde && s.Fecha <= hasta).ToList());
     public Task<List<Servicio>> ListarGeneradosAsync(DateTime desde, DateTime hasta) =>
         Task.FromResult(Servicios.Where(s => s.SalidaCatalogoId != null && s.Salida >= desde && s.Salida < hasta).ToList());
-    public Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes)
+    public Task GuardarAsync(IReadOnlyList<Tramo> tramosNuevos, IReadOnlyList<Tarifa> tarifasNuevas, IReadOnlyList<PlanSalida> salidasNuevas, IReadOnlyList<Servicio> serviciosEnSalidasExistentes,
+        string? actorIdentificadorPublico, DateTime fechaUtc)
     {
         var ids = IdsSalida.Reservar(_last, salidasNuevas.Count);
         _last += salidasNuevas.Count;

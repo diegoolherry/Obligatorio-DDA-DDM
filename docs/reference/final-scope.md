@@ -1,6 +1,6 @@
 # Obligatorio Berruti — Alcance de la entrega final
 
-La entrega completa conserva el [MVP](../explanation/mvp.md) y agrega mejoras elegidas por el equipo: catálogo de rutas/calendarios, configuraciones de vehículos y selección web de asientos con disponibilidad por intervalo. **No son requisitos académicos explícitos ni funcionalidad implementada.** La consigna oficial sigue pendiente. El usuario informa aprobación de Diego y Enzo de la base conceptual evolutiva del [modelo](../explanation/data-model.md), no del esquema físico ni de la implementación de estas ampliaciones.
+La entrega completa conserva el [MVP](../explanation/mvp.md) y agrega mejoras elegidas por el equipo: catálogo de rutas/calendarios, configuraciones de vehículos y selección de asientos con disponibilidad por intervalo en Web (FIN-004) y Mobile (FIN-030). **No son requisitos académicos explícitos ni funcionalidad implementada.** La consigna oficial sigue pendiente. El usuario informa aprobación de Diego y Enzo de la base conceptual evolutiva del [modelo](../explanation/data-model.md), no del esquema físico ni de la implementación de estas ampliaciones.
 
 ## 1. Dos cortes, sin reescribir el MVP
 
@@ -9,7 +9,7 @@ La entrega completa conserva el [MVP](../explanation/mvp.md) y agrega mejoras el
 | Primeras semanas de octubre: MVP | Demo Ombúes–Radial–Colonia, asiento automático en el segundo servicio, tickets/abonos y pagos TEST | [MVP vigente](../explanation/mvp.md) |
 | Entrega final completa | MVP más las ampliaciones de este documento; sin fecha final confirmada aquí | [Backlog del proyecto completo](../tasks.json), tareas FIN |
 
-El [modelo complementario](../explanation/data-model.md#5-modelo-conceptual-complementario-de-la-entrega-final) no reemplaza el UML/ER MVP ni resuelve sus preguntas abiertas. No se amplían pagos a producción, reglas comerciales, tarifas, telemetría ni otros canales de selección de asiento por esta planificación.
+El [modelo complementario](../explanation/data-model.md#5-modelo-conceptual-complementario-de-la-entrega-final) no reemplaza el UML/ER MVP ni resuelve sus preguntas abiertas. No se amplían pagos a producción, reglas comerciales, tarifas ni telemetría por esta planificación. La selección de asiento se amplió a Mobile en FIN-030 por decisión del equipo informada por Diego el 2026-12-11; no se agregan otros canales.
 
 ## 2. Catálogo y evidencia de horarios
 
