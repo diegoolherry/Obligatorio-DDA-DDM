@@ -40,6 +40,22 @@ internal static class LockTimeoutChecks
             ("tarifa", async e => { tarifas.Error = e; return (await new TarifasController(tarifas, TimeProvider.System) { ControllerContext = contexto }.Crear(new TarifaDto())).Result; },
                        async e => { tarifas.Error = e; return (await new TarifasController(tarifas, TimeProvider.System) { ControllerContext = contexto }.Actualizar("f1", new TarifaDto())).Result; })
         };
+        var eliminaciones = new (string Nombre, Func<Exception?, Task<IActionResult>> Eliminar)[]
+        {
+            ("tramo", async e => { tramos.Error = e; return await new TramosController(tramos, TimeProvider.System) { ControllerContext = contexto }.Eliminar("t1"); }),
+            ("servicio", async e => { servicios.Error = e; return await new ServiciosController(servicios, TimeProvider.System) { ControllerContext = contexto }.Eliminar("s1"); }),
+            ("tarifa", async e => { tarifas.Error = e; return await new TarifasController(tarifas, TimeProvider.System) { ControllerContext = contexto }.Eliminar("f1"); })
+        };
+        foreach (var (nombre, eliminar) in eliminaciones)
+        {
+            check(await eliminar(actorFaltante) is UnauthorizedResult, $"MVP-007-10 DELETE {nombre} con actor inexistente responde 401");
+            check(await eliminar(new KeyNotFoundException()) is NotFoundResult, $"MVP-007-10 DELETE {nombre} inexistente sigue respondiendo 404");
+            check(await eliminar(concurrencia) is ConflictObjectResult, $"MVP-007-10 DELETE {nombre} con concurrencia real responde 409");
+            // La tarifa no tenía este catch (nada la referencia): el borrado de una tarifa no cambia.
+            if (nombre != "tarifa")
+                check(await eliminar(new Microsoft.EntityFrameworkCore.DbUpdateException()) is ConflictObjectResult,
+                    $"MVP-007-10 DELETE {nombre} con DbUpdateException (clave foránea) sigue respondiendo 409");
+        }
         foreach (var (nombre, crear, actualizar) in casos)
         {
             check(await crear(actorFaltante) is UnauthorizedResult, $"MVP-007-08 POST {nombre} con actor inexistente responde 401");
@@ -81,7 +97,7 @@ internal static class LockTimeoutChecks
         public Task<IReadOnlyList<TramoDto>> ListarAsync() => throw new NotSupportedException();
         public Task<TramoDto> CrearAsync(TramoDto dto, string actor, DateTime fechaUtc) => Lanzar<TramoDto>();
         public Task<TramoDto> ActualizarAsync(string id, TramoDto dto, string actor, DateTime fechaUtc) => Lanzar<TramoDto>();
-        public Task EliminarAsync(string id) => Lanzar<object>();
+        public Task EliminarAsync(string id, string actor, DateTime fechaUtc) => Lanzar<object>();
     }
 
     private sealed class ServicioServicios : Falla, IServiciosService
@@ -89,7 +105,7 @@ internal static class LockTimeoutChecks
         public Task<IReadOnlyList<ServicioDto>> ListarAsync(DateOnly? dia = null) => throw new NotSupportedException();
         public Task<ServicioDto> CrearAsync(ServicioDto dto, string actor, DateTime fechaUtc) => Lanzar<ServicioDto>();
         public Task<ServicioDto> ActualizarAsync(string id, ServicioDto dto, string actor, DateTime fechaUtc) => Lanzar<ServicioDto>();
-        public Task EliminarAsync(string id) => Lanzar<object>();
+        public Task EliminarAsync(string id, string actor, DateTime fechaUtc) => Lanzar<object>();
     }
 
     private sealed class ServicioTarifas : Falla, ITarifasService
@@ -97,6 +113,6 @@ internal static class LockTimeoutChecks
         public Task<IReadOnlyList<TarifaDto>> ListarAsync() => throw new NotSupportedException();
         public Task<TarifaDto> CrearAsync(TarifaDto dto, string actor, DateTime fechaUtc) => Lanzar<TarifaDto>();
         public Task<TarifaDto> ActualizarAsync(string id, TarifaDto dto, string actor, DateTime fechaUtc) => Lanzar<TarifaDto>();
-        public Task EliminarAsync(string id) => Lanzar<object>();
+        public Task EliminarAsync(string id, string actor, DateTime fechaUtc) => Lanzar<object>();
     }
 }

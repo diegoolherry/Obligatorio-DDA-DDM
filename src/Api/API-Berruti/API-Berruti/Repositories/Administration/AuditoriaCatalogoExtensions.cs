@@ -16,18 +16,26 @@ public static class AuditoriaCatalogoExtensions
     public static async Task GuardarConAuditoriaAsync(this BerrutiDbContext contexto, string actorIdentificadorPublico,
         DateTime fechaUtc, string accion, string recurso, string objetivo, string detalle)
     {
-        var actorId = await contexto.Usuarios.AsNoTracking()
+        var actorId = await contexto.ResolverActorAsync(actorIdentificadorPublico);
+        contexto.AgregarAuditoria(actorId, fechaUtc, accion, recurso, objetivo, detalle);
+        try { await contexto.SaveChangesAsync(); }
+        catch (Exception e) when (EsConflictoEsperado(e)) { throw new CatalogoEscrituraConcurrenteException(e); }
+    }
+
+    /// <exception cref="ActorAdministrativoInexistenteException">El actor del token ya no existe (401).</exception>
+    public static async Task<string> ResolverActorAsync(this BerrutiDbContext contexto, string actorIdentificadorPublico) =>
+        await contexto.Usuarios.AsNoTracking()
             .Where(usuario => usuario.IdentificadorPublico == actorIdentificadorPublico)
             .Select(usuario => usuario.Identificador)
             .SingleOrDefaultAsync() ?? throw new ActorAdministrativoInexistenteException();
+
+    public static void AgregarAuditoria(this BerrutiDbContext contexto, string actorId, DateTime fechaUtc,
+        string accion, string recurso, string objetivo, string detalle) =>
         contexto.AuditoriasAdministrativas.Add(new AuditoriaAdministrativa
         {
             ActorUsuarioId = actorId, FechaUtc = DateTime.SpecifyKind(fechaUtc, DateTimeKind.Utc),
             Accion = accion, Recurso = recurso, IdentificadorPublicoObjetivo = objetivo, DetalleSeguro = detalle
         });
-        try { await contexto.SaveChangesAsync(); }
-        catch (Exception e) when (EsConflictoEsperado(e)) { throw new CatalogoEscrituraConcurrenteException(e); }
-    }
 
     private static bool EsConflictoEsperado(Exception error)
     {

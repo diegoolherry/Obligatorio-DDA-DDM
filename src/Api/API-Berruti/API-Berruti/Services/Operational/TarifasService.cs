@@ -29,11 +29,11 @@ public class TarifasService(ITarifasRepository repository) : ITarifasService
         await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "actualizar", tarifa.Id, "Tarifa actualizada");
         return ToDto(tarifa);
     }
-    public async Task EliminarAsync(string id)
+    public async Task EliminarAsync(string id, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var tarifa = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
         await repository.EliminarAsync(tarifa);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "eliminar", tarifa.Id, "Tarifa eliminada");
     }
     private async Task ValidarAsync(TarifaDto dto)
     {

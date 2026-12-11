@@ -32,6 +32,7 @@ try
     await CatalogAdministrationChecks.RunAsync(json, Check);
     SeedStopCoordinatesChecks.Run(json, Check);
     await CalendarAdministrationChecks.RunAsync(json, Check);
+    await CatalogAuditChecks.RunAsync(json, Check);
 }
 catch (Exception e)
 {

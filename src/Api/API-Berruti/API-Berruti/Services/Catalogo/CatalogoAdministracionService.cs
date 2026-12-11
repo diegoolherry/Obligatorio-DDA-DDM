@@ -27,52 +27,58 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
         };
     }
 
-    public async Task<FeriadoDto> CrearFeriadoAsync(FeriadoEscrituraDto dto)
+    public async Task<FeriadoDto> CrearFeriadoAsync(FeriadoEscrituraDto dto, string actor, DateTime fechaUtc)
     {
         var datos = await lectura.ObtenerAsync();
         if (dto.Fecha is not { } fecha) throw new ArgumentException("La fecha es obligatoria.");
         var feriado = new Feriado { Fecha = fecha.ToDateTime(TimeOnly.MinValue), Nombre = Texto(dto.Nombre, 100, "El nombre es obligatorio y tiene hasta 100 caracteres.") };
         if (datos.Feriados.Any(f => f.Fecha == feriado.Fecha)) throw new CatalogoConflictoException($"Ya existe un feriado el {fecha:yyyy-MM-dd}.");
-        await escritura.AgregarFeriadoAsync(feriado);
+        await escritura.AgregarFeriadoAsync(feriado, Auditoria(actor, fechaUtc, "crear", "feriado", Dia(fecha), "Feriado creado"));
         return Feriado(feriado);
     }
 
-    public async Task<FeriadoDto> ActualizarFeriadoAsync(DateOnly fecha, FeriadoEscrituraDto dto)
+    public async Task<FeriadoDto> ActualizarFeriadoAsync(DateOnly fecha, FeriadoEscrituraDto dto, string actor, DateTime fechaUtc)
     {
         var dia = fecha.ToDateTime(TimeOnly.MinValue);
-        if ((await lectura.ObtenerAsync()).Feriados.All(f => f.Fecha != dia)) throw new KeyNotFoundException();
+        var actual = (await lectura.ObtenerAsync()).Feriados.FirstOrDefault(f => f.Fecha == dia) ?? throw new KeyNotFoundException();
         var feriado = new Feriado { Fecha = dia, Nombre = Texto(dto.Nombre, 100, "El nombre es obligatorio y tiene hasta 100 caracteres.") };
-        await escritura.ActualizarFeriadoAsync(feriado);
+        // Sin cambios no se escribe ni se audita.
+        if (actual.Nombre == feriado.Nombre) return Feriado(feriado);
+        await escritura.ActualizarFeriadoAsync(feriado, Auditoria(actor, fechaUtc, "actualizar", "feriado", Dia(fecha), "Feriado actualizado"));
         return Feriado(feriado);
     }
 
-    public async Task EliminarFeriadoAsync(DateOnly fecha)
+    public async Task EliminarFeriadoAsync(DateOnly fecha, string actor, DateTime fechaUtc)
     {
         var dia = fecha.ToDateTime(TimeOnly.MinValue);
         if ((await lectura.ObtenerAsync()).Feriados.All(f => f.Fecha != dia)) throw new KeyNotFoundException();
-        await escritura.EliminarFeriadoAsync(dia);
+        await escritura.EliminarFeriadoAsync(dia, Auditoria(actor, fechaUtc, "eliminar", "feriado", Dia(fecha), "Feriado eliminado"));
     }
 
-    public async Task<ExcepcionAdministracionDto> CrearExcepcionAsync(ExcepcionEscrituraDto dto)
+    public async Task<ExcepcionAdministracionDto> CrearExcepcionAsync(ExcepcionEscrituraDto dto, string actor, DateTime fechaUtc)
     {
         var excepcion = ValidarExcepcion(await lectura.ObtenerAsync(), new ExcepcionCalendario(), dto);
-        await escritura.AgregarExcepcionAsync(excepcion);
+        await escritura.AgregarExcepcionAsync(excepcion, Auditoria(actor, fechaUtc, "crear", "excepcion", excepcion.Id, "Excepcion de calendario creada"));
         return Excepcion(excepcion);
     }
 
-    public async Task<ExcepcionAdministracionDto> ActualizarExcepcionAsync(string id, ExcepcionEscrituraDto dto)
+    public async Task<ExcepcionAdministracionDto> ActualizarExcepcionAsync(string id, ExcepcionEscrituraDto dto, string actor, DateTime fechaUtc)
     {
         var datos = await lectura.ObtenerAsync();
-        ExcepcionVisible(datos, id);
+        var actual = ExcepcionVisible(datos, id);
         var excepcion = ValidarExcepcion(datos, new ExcepcionCalendario { Id = id }, dto);
-        await escritura.ActualizarExcepcionAsync(excepcion);
+        // Sin cambios no se escribe ni se audita.
+        if (actual.BloqueId == excepcion.BloqueId && actual.Desde == excepcion.Desde && actual.Hasta == excepcion.Hasta
+            && actual.Tipo == excepcion.Tipo && actual.Motivo == excepcion.Motivo)
+            return Excepcion(excepcion);
+        await escritura.ActualizarExcepcionAsync(excepcion, Auditoria(actor, fechaUtc, "actualizar", "excepcion", id, "Excepcion de calendario actualizada"));
         return Excepcion(excepcion);
     }
 
-    public async Task EliminarExcepcionAsync(string id)
+    public async Task EliminarExcepcionAsync(string id, string actor, DateTime fechaUtc)
     {
         ExcepcionVisible(await lectura.ObtenerAsync(), id);
-        await escritura.EliminarExcepcionAsync(id);
+        await escritura.EliminarExcepcionAsync(id, Auditoria(actor, fechaUtc, "eliminar", "excepcion", id, "Excepcion de calendario eliminada"));
     }
 
     private static ExcepcionCalendario ValidarExcepcion(DatosCatalogo datos, ExcepcionCalendario excepcion, ExcepcionEscrituraDto dto)
@@ -152,32 +158,41 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
         await escritura.ActualizarRutaAsync(Copia(actual, activo: false), null);
     }
 
-    public async Task<SalidaAdministracionDto> CrearSalidaAsync(SalidaEscrituraDto dto)
+    public async Task<SalidaAdministracionDto> CrearSalidaAsync(SalidaEscrituraDto dto, string actor, DateTime fechaUtc)
     {
         var datos = await lectura.ObtenerAsync();
         var (salida, horas) = ValidarSalida(datos, new SalidaCatalogo(), dto);
-        await escritura.AgregarSalidaAsync(salida, horas);
+        await escritura.AgregarSalidaAsync(salida, horas, Auditoria(actor, fechaUtc, "crear", "salida", salida.Id, "Salida creada"));
         return Salida(salida, horas, 0);
     }
 
-    public async Task<SalidaAdministracionDto> ActualizarSalidaAsync(string id, SalidaEscrituraDto dto)
+    public async Task<SalidaAdministracionDto> ActualizarSalidaAsync(string id, SalidaEscrituraDto dto, string actor, DateTime fechaUtc)
     {
         var datos = await lectura.ObtenerAsync();
         var actual = SalidaActiva(datos, id);
         if (dto.RutaId != actual.RutaId) throw new ArgumentException("Una salida no puede cambiar de ruta.");
         var (salida, horas) = ValidarSalida(datos, new SalidaCatalogo { Id = actual.Id }, dto);
-        await escritura.ActualizarSalidaAsync(salida, horas);
+        // Sin cambios no se escribe ni se audita.
+        var igual = actual.Dias == salida.Dias && actual.Codigos == salida.Codigos && actual.Nota == salida.Nota
+            && datos.Horas.Where(h => h.SalidaId == id).OrderBy(h => h.Orden).Select(h => (h.Orden, h.Hora, h.Estimada)).SequenceEqual(horas.Select(h => (h.Orden, h.Hora, h.Estimada)));
+        if (!igual) await escritura.ActualizarSalidaAsync(salida, horas, Auditoria(actor, fechaUtc, "actualizar", "salida", salida.Id, "Salida actualizada"));
         var servicios = await escritura.ContarServiciosPorSalidaAsync();
         return Salida(salida, horas, servicios.GetValueOrDefault(salida.Id));
     }
 
-    public async Task EliminarSalidaAsync(string id)
+    public async Task EliminarSalidaAsync(string id, string actor, DateTime fechaUtc)
     {
         var datos = await lectura.ObtenerAsync();
         var actual = SalidaActiva(datos, id);
         var baja = new SalidaCatalogo { Id = actual.Id, RutaId = actual.RutaId, Dias = actual.Dias, Codigos = actual.Codigos, Nota = actual.Nota, Activo = false };
-        await escritura.ActualizarSalidaAsync(baja, datos.Horas.Where(h => h.SalidaId == id).Select(h => new HoraSalida { SalidaId = id, Orden = h.Orden, Hora = h.Hora, Estimada = h.Estimada }).ToList());
+        await escritura.ActualizarSalidaAsync(baja, datos.Horas.Where(h => h.SalidaId == id).Select(h => new HoraSalida { SalidaId = id, Orden = h.Orden, Hora = h.Hora, Estimada = h.Estimada }).ToList(),
+            Auditoria(actor, fechaUtc, "eliminar", "salida", id, "Salida eliminada"));
     }
+
+    private static AuditoriaCatalogo Auditoria(string actor, DateTime fechaUtc, string accion, string recurso, string objetivo, string detalle) =>
+        new(actor, fechaUtc, accion, recurso, objetivo, detalle);
+
+    private static string Dia(DateOnly fecha) => fecha.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     private static BloqueHorario ValidarBloque(DatosCatalogo datos, BloqueHorario bloque, BloqueEscrituraDto dto)
     {

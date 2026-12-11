@@ -16,7 +16,7 @@ internal static class CalendarAdministrationChecks
     {
         var datos = Catalog.Data(Catalog.Build(json));
         var repo = new MemoryAdministracionRepository(datos);
-        var controller = new CatalogoAdministracionController(new CatalogoAdministracionService(new MemoryCatalogoRepository(datos), repo));
+        var controller = AuditControllers.Create(new CatalogoAdministracionService(new MemoryCatalogoRepository(datos), repo), TimeProvider.System);
         var lectura = new CatalogoService(new MemoryCatalogoRepository(datos));
         var feriadosIniciales = datos.Feriados.Count;
 
