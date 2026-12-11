@@ -13,6 +13,7 @@ public sealed class SeleccionTramoCompraDto
 
 public sealed class IniciarIntentoCompraRequestDto
 {
+    public Guid? ClaveCreacion { get; set; }
     public List<SeleccionTramoCompraDto> Tramos { get; set; } = [];
 }
 

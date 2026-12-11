@@ -49,7 +49,8 @@
         }
         @if (_creacionAmbigua)
         {
-            <p role="alert">No se pudo confirmar si se creó el intento. No lo vuelvas a crear automáticamente. Volvé a itinerarios: si el intento existe, se retomará al volver a esta pantalla.</p>
+            <button type="button" class="btn btn-primary" disabled="@(Ocupado || !Sesion.Estado.Autenticada)" @onclick="ReintentarCreacionAsync">Reintentar el mismo intento</button>
+            <p role="alert">No se pudo confirmar si se creó el intento. Reintentá solo con esta acción o volvé a itinerarios: si el intento existe, se retomará al volver a esta pantalla.</p>
         }
         @if (_intento is not null)
         {
@@ -164,6 +165,7 @@
     private CompraConfirmadaResponseDto? _compra;
     private string? _mensaje;
     private bool _creacionAmbigua;
+    private CreacionIntentoPendiente? _creacionPendiente;
     private readonly Dictionary<int, AsientosServicioDto> _disponibilidadPorTramo = [];
     private readonly Dictionary<int, int> _asientosElegidos = [];
     private readonly HashSet<int> _asientosConfirmados = [];
@@ -240,7 +242,6 @@
                 return;
             }
         }
-        _estado = EstadoCompra.CreandoIntento;
         var seleccion = Itinerario.Tramos.OrderBy(t => t.Orden).Select(t => new SeleccionTramoCompraDto
         {
             Orden = t.Orden,
@@ -248,10 +249,28 @@
             NumeroAsiento = t.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica
                 && _asientosElegidos.TryGetValue(t.Orden, out var numero) ? numero : null
         }).ToArray();
-        var resultado = await Cliente.CrearIntentoAsync(seleccion);
+        _creacionPendiente = new CreacionIntentoPendiente(Guid.NewGuid(), seleccion);
+        await EnviarCreacionAsync();
+    }
+
+    private async Task ReintentarCreacionAsync()
+    {
+        if (Ocupado || !_creacionAmbigua || _creacionPendiente is null || !Sesion.Estado.Autenticada)
+            return;
+        await EnviarCreacionAsync();
+    }
+
+    private async Task EnviarCreacionAsync()
+    {
+        if (Ocupado || _creacionPendiente is null || !Sesion.Estado.Autenticada)
+            return;
+        _estado = EstadoCompra.CreandoIntento;
+        var resultado = await Cliente.CrearIntentoAsync(_creacionPendiente.Tramos, _creacionPendiente.ClaveCreacion);
         if (resultado.Tipo == TipoResultadoCompra.Exito && resultado.Datos is not null)
         {
             _intento = resultado.Datos;
+            _creacionAmbigua = false;
+            _creacionPendiente = null;
             _estado = EstadoCompra.Inicial;
             await CargarCotizacionAsync();
         }
@@ -264,6 +283,8 @@
         else
         {
             _estado = EstadoCompra.Error;
+            _creacionAmbigua = false;
+            _creacionPendiente = null;
             _mensaje = resultado.EstadoHttp == 409
                 ? "El intento venció o la selección ya no está disponible. El hold original no se extiende."
                 : resultado.Mensaje;
@@ -325,6 +346,8 @@
 
     private Task CambiarAsiento(int orden, int? numero)
     {
+        if (_creacionAmbigua || Ocupado)
+            return Task.CompletedTask;
         if (!_disponibilidadPorTramo.TryGetValue(orden, out var disponibilidad))
             return Task.CompletedTask;
         if (numero is int elegido && !disponibilidad.Asientos.Any(asiento => asiento.Numero == elegido && asiento.Disponible))

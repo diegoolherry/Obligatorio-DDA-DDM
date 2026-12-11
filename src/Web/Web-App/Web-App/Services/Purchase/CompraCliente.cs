@@ -19,10 +19,10 @@ public sealed class CompraCliente
     }
 
     public async Task<ResultadoCompra<IniciarIntentoCompraResponseDto>> CrearIntentoAsync(
-        IReadOnlyList<SeleccionTramoCompraDto> tramos)
+        IReadOnlyList<SeleccionTramoCompraDto> tramos, Guid? claveCreacion = null)
     {
         var resultado = await EnviarAsync<IniciarIntentoCompraResponseDto>(HttpMethod.Post, "/api/intentos-compra",
-            new IniciarIntentoCompraRequestDto { Tramos = tramos.ToList() }, ambigua: true);
+            new IniciarIntentoCompraRequestDto { ClaveCreacion = claveCreacion, Tramos = tramos.ToList() }, ambigua: true);
         if (resultado.Tipo != TipoResultadoCompra.Exito || resultado.Datos is not { } intento) return resultado;
 
         return EsIntentoValido(intento)
