@@ -1542,8 +1542,8 @@
       "description": "Pedido de Diego (2026-12-08): datos de demostración para el año 2027, útiles para probar los abonos con vigencia en el año siguiente. Decisiones de Diego del 2026-12-08: cubrir de enero a diciembre de 2027 y aplicarlos también en la base desplegada en Railway (datos ficticios).",
       "priority": "alta",
       "status": "pending",
-      "assignee": "Diego",
-      "reviewer": "Enzo",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
       "createdAt": "2026-12-08T23:23:24-03:00",
       "startedAt": null,
       "completedAt": null,
@@ -1874,6 +1874,31 @@
         "Borrar un tramo, servicio o tarifa registra un evento de auditoria con actor autenticado y fecha UTC en la misma escritura.",
         "Crear, modificar o borrar feriados, excepciones y salidas desde CatalogoAdministracionController registra su evento en la misma escritura; las operaciones sin cambios no crean eventos.",
         "Un actor inexistente responde 401 sin escribir datos ni auditoria, y hay pruebas contra el repositorio real del exito y del rollback."
+      ]
+    },
+    {
+      "id": "MVP-007-11",
+      "parentId": "MVP-007",
+      "name": "Restaurar la compilacion de tests/PurchaseHolds",
+      "description": "Actualizar el fake GenerationMemory de tests/PurchaseHolds a la firma vigente de IGeneracionServiciosRepository.GuardarAsync (cambiada por MVP-007-09), sin cambiar codigo de produccion.",
+      "priority": "media",
+      "area": [
+        "API"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-11T14:00:04-03:00",
+      "startedAt": "2026-12-11T14:00:04-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "evidence": "(1) Rama fix/mvp-007-11-purchaseholds-fake; PR pendiente. Inicio autorizado por Diego con dependencia MVP-007-09 (#166) mergeada en main y pendiente de cierre.\n(2) Pruebas pendientes.\n(3) Revisión cruzada de Enzo pendiente.",
+      "dependencies": [
+        "MVP-007-09"
+      ],
+      "acceptanceCriteria": [
+        "tests/PurchaseHolds compila contra main sin errores y su suite pasa completa.",
+        "El fake GenerationMemory implementa la firma vigente de GuardarAsync conservando el comportamiento que las pruebas existentes esperan; no cambia codigo de produccion."
       ]
     }
   ]
