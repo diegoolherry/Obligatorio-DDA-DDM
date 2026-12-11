@@ -43,4 +43,4 @@ export type TicketsFilter = 'vigentes' | 'anteriores';
 export type TicketsViewState =
   | { status: 'loading' }
   | { status: 'error'; message: string }
-  | { status: 'ready'; data: ListaTicketsPasajeroDto };
+  | { status: 'ready'; data: ListaTicketsPasajeroDto; cachedAt?: string };

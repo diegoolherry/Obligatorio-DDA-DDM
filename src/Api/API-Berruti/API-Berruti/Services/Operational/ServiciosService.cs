@@ -7,15 +7,15 @@ namespace API_Berruti.Services.Operational;
 public class ServiciosService(IServiciosRepository repository) : IServiciosService
 {
     public async Task<IReadOnlyList<ServicioDto>> ListarAsync(DateOnly? dia = null) => (await repository.ListarAsync(dia)).Select(ToDto).ToArray();
-    public async Task<ServicioDto> CrearAsync(ServicioDto dto)
+    public async Task<ServicioDto> CrearAsync(ServicioDto dto, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         await ValidarAsync(dto);
         var servicio = DesdeDto(dto);
         await repository.AgregarAsync(servicio);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "crear", servicio.Id, "Servicio creado");
         return ToDto(servicio);
     }
-    public async Task<ServicioDto> ActualizarAsync(string id, ServicioDto dto)
+    public async Task<ServicioDto> ActualizarAsync(string id, ServicioDto dto, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var servicio = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
         await ValidarAsync(dto);
@@ -24,14 +24,14 @@ public class ServiciosService(IServiciosRepository repository) : IServiciosServi
         servicio.Llegada = dto.Llegada;
         servicio.Capacidad = dto.Capacidad;
         servicio.PoliticaAsiento = dto.PoliticaAsiento;
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "actualizar", servicio.Id, "Servicio actualizado");
         return ToDto(servicio);
     }
-    public async Task EliminarAsync(string id)
+    public async Task EliminarAsync(string id, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var servicio = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
         await repository.EliminarAsync(servicio);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "eliminar", servicio.Id, "Servicio eliminado");
     }
     private async Task ValidarAsync(ServicioDto dto)
     {

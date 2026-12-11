@@ -20,6 +20,7 @@ internal static class OperationalExecutableChecks
     {
         await CheckAuthorizationAsync(check);
         await CheckServiceScheduleAsync(check);
+        await CheckCatalogAuditAsync(check);
         CheckDemoScenario(check);
         CheckDepartureStopSequence(check);
         CheckDecimalRangeValidation(check);
@@ -41,14 +42,14 @@ internal static class OperationalExecutableChecks
         {
             var repository = new MemoryServiciosRepository();
             var rejected = false;
-            try { await new ServiciosService(repository).CrearAsync(Dto(llegada)); }
+            try { await new ServiciosService(repository).CrearAsync(Dto(llegada), "admin-publico", DateTime.UtcNow); }
             catch (ArgumentException) { rejected = true; }
             check(rejected && repository.Services.Count == 0 && repository.SaveCount == 0,
                 $"service with arrival {name} departure is rejected without writes");
         }
 
         var overnight = new MemoryServiciosRepository();
-        var created = await new ServiciosService(overnight).CrearAsync(Dto(salida.AddMinutes(105)));
+        var created = await new ServiciosService(overnight).CrearAsync(Dto(salida.AddMinutes(105)), "admin-publico", DateTime.UtcNow);
         check(overnight.Services.Count == 1 && overnight.SaveCount == 1 &&
             overnight.Services[0].Salida == salida && overnight.Services[0].Llegada == new DateTime(2031, 5, 13, 1, 15, 0) &&
             created.Salida == salida && created.Llegada == salida.AddMinutes(105),
@@ -57,10 +58,99 @@ internal static class OperationalExecutableChecks
         var existing = new MemoryServiciosRepository();
         existing.Services.Add(new Servicio { Id = "servicio-1", TramoId = "tramo-test", Salida = salida, Llegada = salida.AddHours(1), Capacidad = 30 });
         var updateRejected = false;
-        try { await new ServiciosService(existing).ActualizarAsync("servicio-1", Dto(salida)); }
+        try { await new ServiciosService(existing).ActualizarAsync("servicio-1", Dto(salida), "admin-publico", DateTime.UtcNow); }
         catch (ArgumentException) { updateRejected = true; }
         check(updateRejected && existing.Services[0].Llegada == salida.AddHours(1) && existing.SaveCount == 0,
             "invalid schedule update leaves the stored service unchanged");
+    }
+
+    private static async Task CheckCatalogAuditAsync(Action<bool, string> check)
+    {
+        var fechaUtc = new DateTime(2031, 5, 12, 10, 30, 0, DateTimeKind.Utc);
+        const string actor = "admin-publico";
+        var paradas = new RecordingParadasRepository();
+        var paradasService = new ParadasService(paradas);
+        var paradaCreada = await paradasService.CrearAsync(new ParadaDto { Nombre = "Ombúes", Latitud = -33m, Longitud = -58m }, actor, fechaUtc);
+        check(paradas.Auditorias.Count == 1 && paradas.Auditorias[0] ==
+            new CatalogAudit(actor, fechaUtc, "crear", paradaCreada.Id ?? string.Empty, "Parada creada") && paradas.SaveCount == 1,
+            "stop create records authenticated actor, UTC time, public target, and action in one save");
+
+        paradas.Stops.Add(new Parada { Id = "parada-existente", Nombre = "Antes" });
+        await paradasService.ActualizarAsync("parada-existente", new ParadaDto { Nombre = "Después", Latitud = -33m, Longitud = -58m }, actor, fechaUtc);
+        check(paradas.Auditorias.Count == 2 && paradas.Auditorias[1] ==
+            new CatalogAudit(actor, fechaUtc, "actualizar", "parada-existente", "Parada actualizada") && paradas.SaveCount == 2,
+            "stop update records action and target with the catalog write");
+
+        var savesBeforeInvalid = paradas.SaveCount;
+        var stopRejected = false;
+        try { await paradasService.ActualizarAsync("parada-existente", new ParadaDto { Nombre = " " }, actor, fechaUtc); }
+        catch (ArgumentException) { stopRejected = true; }
+        await paradasService.EliminarAsync("parada-existente");
+        check(stopRejected && paradas.SaveCount == savesBeforeInvalid + 1 && paradas.Auditorias.Count == 2,
+            "invalid stop update has no write and delete remains unaudited");
+
+        var tramos = new RecordingTramosRepository();
+        var tramosService = new TramosService(tramos);
+        var tramoCreado = await tramosService.CrearAsync(new TramoDto { OrigenId = "origen", DestinoId = "destino" }, actor, fechaUtc);
+        check(tramos.Auditorias.Single() == new CatalogAudit(actor, fechaUtc, "crear", tramoCreado.Id ?? string.Empty, "Tramo creado") && tramos.SaveCount == 1,
+            "tramo create records actor and public target with its catalog write");
+        tramos.Tramos.Add(new Tramo { Id = "tramo-existente", OrigenId = "origen", DestinoId = "destino" });
+        await tramosService.ActualizarAsync("tramo-existente", new TramoDto { OrigenId = "origen", DestinoId = "destino" }, actor, fechaUtc);
+        check(tramos.Auditorias.Count == 2 && tramos.Auditorias[1] == new CatalogAudit(actor, fechaUtc, "actualizar", "tramo-existente", "Tramo actualizado") &&
+            tramos.SaveCount == 2, "tramo update is audited with its catalog write");
+        await tramosService.EliminarAsync("tramo-existente", actor, fechaUtc);
+        check(tramos.Tramos.All(t => t.Id != "tramo-existente") && tramos.Auditorias.Count == 3 && tramos.Auditorias[2] ==
+            new CatalogAudit(actor, fechaUtc, "eliminar", "tramo-existente", "Tramo eliminado") && tramos.SaveCount == 3,
+            "tramo delete records actor, UTC time, public target and action in the same save");
+        var tramosAntesDeNoExistente = tramos.SaveCount;
+        var tramoNoExistente = false;
+        try { await tramosService.EliminarAsync("tramo-no-existe", actor, fechaUtc); } catch (KeyNotFoundException) { tramoNoExistente = true; }
+        check(tramoNoExistente && tramos.SaveCount == tramosAntesDeNoExistente && tramos.Auditorias.Count == 3,
+            "deleting a missing tramo throws KeyNotFound without a write or an audit row");
+
+        var servicios = new MemoryServiciosRepository();
+        var servicio = await new ServiciosService(servicios).CrearAsync(new ServicioDto
+        {
+            TramoId = "tramo", Salida = fechaUtc, Llegada = fechaUtc.AddHours(1), Capacidad = 20,
+            PoliticaAsiento = PoliticaAsiento.SinAsiento
+        }, actor, fechaUtc);
+        check(servicios.Auditorias.Single() == new CatalogAudit(actor, fechaUtc, "crear", servicio.Id ?? string.Empty, "Servicio creado") && servicios.SaveCount == 1,
+            "service create records actor and public target with its catalog write");
+        var servicioExistente = new Servicio { Id = "servicio-existente", TramoId = "tramo", Salida = fechaUtc, Llegada = fechaUtc.AddHours(1), Capacidad = 20 };
+        servicios.Services.Add(servicioExistente);
+        await new ServiciosService(servicios).ActualizarAsync(servicioExistente.Id, new ServicioDto
+        {
+            TramoId = "tramo", Salida = fechaUtc, Llegada = fechaUtc.AddHours(2), Capacidad = 20,
+            PoliticaAsiento = PoliticaAsiento.SinAsiento
+        }, actor, fechaUtc);
+        check(servicios.Auditorias.Count == 2 && servicios.Auditorias[1] ==
+            new CatalogAudit(actor, fechaUtc, "actualizar", servicioExistente.Id, "Servicio actualizado") && servicios.SaveCount == 2,
+            "service update records its public target and action");
+        await new ServiciosService(servicios).EliminarAsync(servicioExistente.Id, actor, fechaUtc);
+        check(servicios.Services.All(item => item.Id != servicioExistente.Id) && servicios.Auditorias.Count == 3 && servicios.Auditorias[2] ==
+            new CatalogAudit(actor, fechaUtc, "eliminar", "servicio-existente", "Servicio eliminado") && servicios.SaveCount == 3,
+            "service delete records actor, UTC time, public target and action in the same save");
+
+        var tarifas = new RecordingTarifasRepository();
+        var tarifa = await new TarifasService(tarifas).CrearAsync(new TarifaDto
+        {
+            TramoId = "tramo", Importe = 120, VigenteDesde = fechaUtc.Date, VigenteHasta = fechaUtc.Date.AddDays(1)
+        }, actor, fechaUtc);
+        check(tarifas.Auditorias.Single() == new CatalogAudit(actor, fechaUtc, "crear", tarifa.Id ?? string.Empty, "Tarifa creada") && tarifas.SaveCount == 1,
+            "tariff create records actor and public target with its catalog write");
+        tarifas.Items.Add(new Tarifa { Id = "tarifa-existente", TramoId = "tramo", Importe = 100, VigenteDesde = fechaUtc.Date, VigenteHasta = fechaUtc.Date.AddDays(1) });
+        await new TarifasService(tarifas).ActualizarAsync("tarifa-existente", new TarifaDto
+        {
+            TramoId = "tramo", Importe = 150, VigenteDesde = fechaUtc.Date, VigenteHasta = fechaUtc.Date.AddDays(2)
+        }, actor, fechaUtc);
+        check(tarifas.Auditorias.Count == 2 && tarifas.Auditorias[1] ==
+            new CatalogAudit(actor, fechaUtc, "actualizar", "tarifa-existente", "Tarifa actualizada") && tarifas.SaveCount == 2,
+            "tariff update records its public target and action");
+        await new TarifasService(tarifas).EliminarAsync("tarifa-existente", actor, fechaUtc);
+        check(tarifas.Items.All(item => item.Id != "tarifa-existente") && tarifas.Auditorias.Count == 3 && tarifas.Auditorias[2] ==
+            new CatalogAudit(actor, fechaUtc, "eliminar", "tarifa-existente", "Tarifa eliminada") && tarifas.SaveCount == 3,
+            "tariff delete records actor, UTC time, public target and action in the same save");
+
     }
 
     private static void CheckDepartureStopSequence(Action<bool, string> check)
@@ -240,7 +330,11 @@ internal static class OperationalExecutableChecks
             {
                 actionReached++;
                 var proxy = (CountingServiceProxy)DispatchProxy.Create(endpointCase.ServiceType, typeof(CountingServiceProxy));
-                var controller = Activator.CreateInstance(endpointCase.ControllerType, proxy)!;
+                var constructor = endpointCase.ControllerType.GetConstructors().Single();
+                var arguments = constructor.GetParameters().Length == 2
+                    ? new object[] { proxy, TimeProvider.System }
+                    : new object[] { proxy };
+                var controller = Activator.CreateInstance(endpointCase.ControllerType, arguments)!;
                 var actionResult = await endpointCase.Invoke(controller);
                 serviceCalls += proxy.Calls;
                 var result = actionResult.GetType().GetProperty("Result")?.GetValue(actionResult);
@@ -248,12 +342,65 @@ internal static class OperationalExecutableChecks
                 check(statusCode == StatusCodes.Status200OK && actionReached == 1 && serviceCalls == 1,
                     $"{endpointCase.Name} authorized principal reaches actual controller action and service");
             }
+
+            var deleteMethod = endpointCase.ControllerType.GetMethod("Eliminar");
+            if (endpointCase.Name != "Paradas" && deleteMethod is not null)
+            {
+                var deleteClock = new FixedTimeProvider(new DateTimeOffset(2031, 5, 12, 10, 30, 0, TimeSpan.Zero));
+                var deleter = (CountingServiceProxy)DispatchProxy.Create(endpointCase.ServiceType, typeof(CountingServiceProxy));
+                var deleteController = (ControllerBase)Activator.CreateInstance(endpointCase.ControllerType, deleter, deleteClock)!;
+                deleteController.ControllerContext = new ControllerContext
+                {
+                    HttpContext = new DefaultHttpContext { User = CreatePrincipal("Administrador", includeNameIdentifier: false) }
+                };
+                var deleteDenied = await (Task<IActionResult>)deleteMethod.Invoke(deleteController, ["id-1"])!;
+                check((deleteDenied as IStatusCodeActionResult)?.StatusCode == StatusCodes.Status401Unauthorized && deleter.Calls == 0,
+                    $"{endpointCase.Name} delete rejects a missing actor before calling its service");
+                deleteController.ControllerContext.HttpContext.User = CreatePrincipal("Administrador");
+                var deleteAccepted = await (Task<IActionResult>)deleteMethod.Invoke(deleteController, ["id-1"])!;
+                var deleteArguments = deleter.LastArguments;
+                check(deleteAccepted is NoContentResult && deleter.Calls == 1 && deleteArguments is { Length: 3 } &&
+                    Equals(deleteArguments[0], "id-1") && Equals(deleteArguments[1], "operational-test-user") &&
+                    Equals(deleteArguments[2], deleteClock.GetUtcNow().UtcDateTime),
+                    $"{endpointCase.Name} delete forwards id, authenticated actor and server UTC time");
+            }
+
+            var createMethod = endpointCase.ControllerType.GetMethod("Crear");
+            if (createMethod is null) continue;
+            var requestType = createMethod.GetParameters().Single().ParameterType;
+            var fixedNow = new DateTimeOffset(2031, 5, 12, 10, 30, 0, TimeSpan.Zero);
+            var clock = new FixedTimeProvider(fixedNow);
+            var writer = (CountingServiceProxy)DispatchProxy.Create(endpointCase.ServiceType, typeof(CountingServiceProxy));
+            var controllerConstructor = endpointCase.ControllerType.GetConstructors().Single();
+            var writerArguments = controllerConstructor.GetParameters().Length == 2
+                ? new object[] { writer, clock }
+                : new object[] { writer };
+            var writeController = (ControllerBase)Activator.CreateInstance(endpointCase.ControllerType, writerArguments)!;
+            writeController.ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext { User = CreatePrincipal("Administrador", includeNameIdentifier: false) }
+            };
+            var deniedTask = (Task)createMethod.Invoke(writeController, [Activator.CreateInstance(requestType)!])!;
+            await deniedTask;
+            var deniedAction = deniedTask.GetType().GetProperty("Result")!.GetValue(deniedTask)!;
+            var deniedResult = deniedAction.GetType().GetProperty("Result")!.GetValue(deniedAction);
+            check((deniedResult as IStatusCodeActionResult)?.StatusCode == StatusCodes.Status401Unauthorized && writer.Calls == 0,
+                $"{endpointCase.Name} write rejects a missing actor before calling its service");
+
+            writeController.ControllerContext.HttpContext.User = CreatePrincipal("Administrador");
+            var acceptedTask = (Task)createMethod.Invoke(writeController, [Activator.CreateInstance(requestType)!])!;
+            await acceptedTask;
+            var forwarded = writer.LastArguments;
+            check(writer.Calls == 1 && forwarded is { Length: 3 } &&
+                Equals(forwarded[1], "operational-test-user") && Equals(forwarded[2], fixedNow.UtcDateTime),
+                $"{endpointCase.Name} write forwards authenticated actor and server UTC time");
         }
     }
 
-    private static ClaimsPrincipal CreatePrincipal(string role) => new(new ClaimsIdentity(
-        [new Claim(ClaimTypes.NameIdentifier, "operational-test-user"), new Claim(ClaimTypes.Role, role)],
-        "operational-test"));
+    private static ClaimsPrincipal CreatePrincipal(string role, bool includeNameIdentifier = true) => new(new ClaimsIdentity(
+        includeNameIdentifier
+            ? [new Claim(ClaimTypes.NameIdentifier, "operational-test-user"), new Claim(ClaimTypes.Role, role)]
+            : [new Claim(ClaimTypes.Role, role)], "operational-test"));
 
     private sealed record ControllerEndpoint(string Name, Type ControllerType, Type ServiceType,
         Func<object, Task<object>> Invoke);
@@ -263,10 +410,12 @@ internal static class OperationalExecutableChecks
 public class CountingServiceProxy : DispatchProxy
 {
     public int Calls { get; private set; }
+    public object?[]? LastArguments { get; private set; }
 
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         Calls++;
+        LastArguments = args;
         var returnType = targetMethod?.ReturnType ?? throw new InvalidOperationException("Controller service method was not resolved.");
         if (returnType == typeof(Task)) return Task.CompletedTask;
         if (!returnType.IsGenericType || returnType.GetGenericTypeDefinition() != typeof(Task<>))
@@ -282,9 +431,15 @@ public class CountingServiceProxy : DispatchProxy
     }
 }
 
+internal sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
+{
+    public override DateTimeOffset GetUtcNow() => now;
+}
+
 internal sealed class MemoryServiciosRepository : IServiciosRepository
 {
     public List<Servicio> Services { get; } = [];
+    public List<CatalogAudit> Auditorias { get; } = [];
     public int SaveCount { get; private set; }
     public int ListCalls { get; private set; }
 
@@ -297,6 +452,69 @@ internal sealed class MemoryServiciosRepository : IServiciosRepository
     public Task<Servicio?> BuscarAsync(string id) => Task.FromResult(Services.FirstOrDefault(s => s.Id == id));
     public Task<bool> ExisteTramoAsync(string tramoId) => Task.FromResult(true);
     public Task AgregarAsync(Servicio servicio) { Services.Add(servicio); return Task.CompletedTask; }
-    public Task GuardarAsync() { SaveCount++; return Task.CompletedTask; }
+    public Task GuardarConAuditoriaAsync(string actor, DateTime fechaUtc, string accion, string objetivo, string detalle)
+    {
+        Auditorias.Add(new CatalogAudit(actor, fechaUtc, accion, objetivo, detalle));
+        SaveCount++;
+        return Task.CompletedTask;
+    }
     public Task EliminarAsync(Servicio servicio) { Services.Remove(servicio); return Task.CompletedTask; }
+}
+
+internal sealed class RecordingTramosRepository : ITramosRepository
+{
+    public List<Tramo> Tramos { get; } = [];
+    public List<CatalogAudit> Auditorias { get; } = [];
+    public int SaveCount { get; private set; }
+    public Task<List<Tramo>> ListarAsync() => Task.FromResult(Tramos);
+    public Task<Tramo?> BuscarAsync(string id) => Task.FromResult(Tramos.FirstOrDefault(tramo => tramo.Id == id));
+    public Task<bool> ExisteParadaAsync(string id) => Task.FromResult(true);
+    public Task<Parada?> BuscarParadaAsync(string id) => Task.FromResult<Parada?>(null);
+    public Task AgregarAsync(Tramo tramo) { Tramos.Add(tramo); return Task.CompletedTask; }
+    public Task GuardarConAuditoriaAsync(string actor, DateTime fechaUtc, string accion, string objetivo, string detalle)
+    {
+        Auditorias.Add(new CatalogAudit(actor, fechaUtc, accion, objetivo, detalle));
+        SaveCount++;
+        return Task.CompletedTask;
+    }
+    public Task EliminarAsync(Tramo tramo) { Tramos.Remove(tramo); return Task.CompletedTask; }
+}
+
+internal sealed class RecordingTarifasRepository : ITarifasRepository
+{
+    public List<Tarifa> Items { get; } = [];
+    public List<CatalogAudit> Auditorias { get; } = [];
+    public int SaveCount { get; private set; }
+    public Task<List<Tarifa>> ListarAsync() => Task.FromResult(Items);
+    public Task<Tarifa?> BuscarAsync(string id) => Task.FromResult(Items.FirstOrDefault(tarifa => tarifa.Id == id));
+    public Task<bool> ExisteTramoAsync(string tramoId) => Task.FromResult(true);
+    public Task AgregarAsync(Tarifa tarifa) { Items.Add(tarifa); return Task.CompletedTask; }
+    public Task GuardarConAuditoriaAsync(string actor, DateTime fechaUtc, string accion, string objetivo, string detalle)
+    {
+        Auditorias.Add(new CatalogAudit(actor, fechaUtc, accion, objetivo, detalle));
+        SaveCount++;
+        return Task.CompletedTask;
+    }
+    public Task EliminarAsync(Tarifa tarifa) { Items.Remove(tarifa); return Task.CompletedTask; }
+}
+
+internal sealed record CatalogAudit(string Actor, DateTime FechaUtc, string Accion, string Objetivo, string Detalle);
+
+internal sealed class RecordingParadasRepository : IParadasRepository
+{
+    public List<Parada> Stops { get; } = [];
+    public List<CatalogAudit> Auditorias { get; } = [];
+    public int SaveCount { get; private set; }
+
+    public Task<List<Parada>> ListarAsync() => Task.FromResult(Stops);
+    public Task<Parada?> BuscarAsync(string id) => Task.FromResult(Stops.FirstOrDefault(parada => parada.Id == id));
+    public Task AgregarAsync(Parada parada) { Stops.Add(parada); return Task.CompletedTask; }
+    public Task GuardarAsync() { SaveCount++; return Task.CompletedTask; }
+    public Task GuardarConAuditoriaAsync(string actor, DateTime fechaUtc, string accion, string objetivo, string detalle)
+    {
+        Auditorias.Add(new CatalogAudit(actor, fechaUtc, accion, objetivo, detalle));
+        SaveCount++;
+        return Task.CompletedTask;
+    }
+    public Task EliminarAsync(Parada parada) { Stops.Remove(parada); return Task.CompletedTask; }
 }

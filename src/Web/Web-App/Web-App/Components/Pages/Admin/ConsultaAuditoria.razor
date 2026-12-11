@@ -1,0 +1,124 @@
+@page "/admin/auditoria"
+@using Web_App.Models.Administration
+@using Web_App.Services.Administration
+@using Web_App.Services.Authentication
+@inject ISesionCliente Sesion
+@inject AuditoriaAdministrativaCliente Cliente
+
+<PageTitle>Auditoría administrativa · Berrutti</PageTitle>
+<div class="page-header">
+    <h1>Auditoría administrativa</h1>
+    <p>Se muestran solo los eventos ya registrados. No se reconstruyen acciones anteriores al inicio de la auditoría.</p>
+</div>
+
+@if (!Sesion.Estado.Autenticada)
+{
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
+        Ingresá con la cuenta de administrador para continuar.
+        <br /><a class="btn btn-primary" href="/ingreso">Ir al ingreso</a>
+    </Alerta>
+}
+else if (!_autorizado)
+{
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Acceso no confirmado">
+        @_mensajeAcceso
+        <br /><button type="button" class="btn btn-secondary" @onclick="ComprobarAccesoAsync" disabled="@_cargando">Comprobar acceso</button>
+    </Alerta>
+}
+else if (_cargando)
+{
+    <Alerta>Cargando la auditoría…</Alerta>
+}
+else if (_error is not null)
+{
+    <Alerta Tipo="TipoAviso.Error" Titulo="No se pudo cargar la auditoría">
+        @_error
+        <br /><button type="button" class="btn btn-secondary" @onclick="CargarAsync">Reintentar</button>
+    </Alerta>
+}
+else if (_eventos is { Count: 0 })
+{
+    <Alerta Titulo="Sin eventos">No hay eventos administrativos registrados para mostrar.</Alerta>
+}
+else if (_eventos is not null)
+{
+    <div class="card">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Fecha UTC</th>
+                    <th>Actor (identidad pública)</th>
+                    <th>Acción</th>
+                    <th>Recurso</th>
+                    <th>Identidad pública objetivo</th>
+                    <th>Detalle seguro</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var evento in _eventos)
+                {
+                    <tr>
+                        <td>@evento.FechaUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'")</td>
+                        <td>@evento.ActorIdentificadorPublico</td>
+                        <td>@EtiquetasAuditoria.Evento(evento.Accion, evento.Recurso)</td>
+                        <td>@EtiquetasAuditoria.Recurso(evento.Recurso)</td>
+                        <td>@evento.IdentificadorPublicoObjetivo</td>
+                        <td>@evento.DetalleSeguro</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<AuditoriaConsultaDto>? _eventos;
+    private string _mensajeAcceso = "Verificando permisos…";
+    private string? _error;
+    private bool _autorizado;
+    private bool _cargando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Sesion.Estado.Autenticada)
+        {
+            _mensajeAcceso = "Ingresá con una sesión activa.";
+            return;
+        }
+
+        await ComprobarAccesoAsync();
+    }
+
+    private async Task ComprobarAccesoAsync()
+    {
+        _cargando = true;
+        try
+        {
+            var acceso = await Sesion.ProbarAdministradorAsync();
+            _autorizado = acceso.Exito;
+            _mensajeAcceso = acceso.Mensaje;
+        }
+        finally
+        {
+            _cargando = false;
+        }
+
+        if (_autorizado) await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        _error = null;
+        try
+        {
+            var respuesta = await Cliente.ListarAsync();
+            _eventos = respuesta.Datos;
+            _error = respuesta.Error;
+        }
+        finally
+        {
+            _cargando = false;
+        }
+    }
+}

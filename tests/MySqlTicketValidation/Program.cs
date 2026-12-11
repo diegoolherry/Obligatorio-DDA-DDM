@@ -131,8 +131,10 @@ static async Task RunAsync()
     var consumido = await Escanear(aprobada.Qr1, servicioA);
     Verificar(consumido.Resultado == ResultadoValidacion.Valido && consumido.UsadoUtc is not null && (await LeerUsoAsync(conexion, aprobada.Qr1)).UsadoUtc is not null,
         "ticket whose payment is Aprobado is valid and consumed (real SQL)");
-    Verificar(await ContarFilasDeCompraAsync(conexion, devuelta.Qr1) == (2, 1, 1, 1),
-        "refunded purchase keeps its two tickets, compra_servicio rows, compra and pago (nothing is deleted)");
+    // SembrarCompraAsync crea una compra con dos compra_servicio (un tramo por servicio), cada uno con su ticket.
+    var filasDevuelta = await ContarFilasDeCompraAsync(conexion, devuelta.Qr1);
+    Verificar(filasDevuelta == (2, 2, 1, 1),
+        $"refunded purchase keeps its two tickets, two compra_servicio rows, compra and pago (nothing is deleted); counted {filasDevuelta}");
     var pasajeroLista = await Servicio(Crear(conexion)).ListarDelPasajeroAsync(pasajeroPublico);
     Verificar(pasajeroLista.Anteriores.Any(t => t.QrOpaco == devuelta.Qr1 && t.Estado == EstadoTicket.Anulado)
         && !pasajeroLista.Vigentes.Any(t => t.QrOpaco == devuelta.Qr1),

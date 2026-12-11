@@ -3,6 +3,7 @@ using API_Berruti.Controllers.Catalogo;
 using API_Berruti.DTOs.Catalogo;
 using API_Berruti.Models.Catalogo;
 using API_Berruti.Models.Operational;
+using API_Berruti.Repositories.Administration;
 using API_Berruti.Repositories.Catalogo;
 using API_Berruti.Services.Catalogo;
 using Microsoft.AspNetCore.Authorization;
@@ -110,7 +111,7 @@ internal static class CatalogAdministrationChecks
     {
         var datos = Catalog.Data(Catalog.Build(json));
         var repo = new MemoryAdministracionRepository(datos);
-        return (datos, repo, new CatalogoAdministracionController(new CatalogoAdministracionService(new MemoryCatalogoRepository(datos), repo)));
+        return (datos, repo, AuditControllers.Create(new CatalogoAdministracionService(new MemoryCatalogoRepository(datos), repo), TimeProvider.System));
     }
 
     // A rejected request returns the expected status and message and leaves the stored catalog unchanged.
@@ -138,6 +139,10 @@ internal sealed class MemoryAdministracionRepository(DatosCatalogo datos) : ICat
 {
     public Dictionary<string, int> Servicios { get; } = [];
     public int Saves { get; private set; }
+    // MVP-007-10: auditoría guardada junto con cada cambio de feriados, excepciones y salidas.
+    public List<AuditoriaCatalogo> Auditorias { get; } = [];
+    // Simula un actor que ya no existe: como el repositorio real, falla antes de cambiar nada.
+    public bool ActorInexistente { get; set; }
 
     public Task<Dictionary<string, int>> ContarServiciosPorSalidaAsync() => Task.FromResult(new Dictionary<string, int>(Servicios));
     public Task AgregarBloqueAsync(BloqueHorario bloque) { Saves++; datos.Bloques.Add(bloque); return Task.CompletedTask; }
@@ -150,22 +155,31 @@ internal sealed class MemoryAdministracionRepository(DatosCatalogo datos) : ICat
         if (paradas is not null) { datos.ParadasRuta.RemoveAll(p => p.RutaId == ruta.Id); datos.ParadasRuta.AddRange(paradas); }
         return Task.CompletedTask;
     }
-    public Task AgregarSalidaAsync(SalidaCatalogo salida, IReadOnlyList<HoraSalida> horas) { Saves++; datos.Salidas.Add(salida); datos.Horas.AddRange(horas); return Task.CompletedTask; }
-    public Task ActualizarSalidaAsync(SalidaCatalogo salida, IReadOnlyList<HoraSalida> horas)
+    public Task AgregarSalidaAsync(SalidaCatalogo salida, IReadOnlyList<HoraSalida> horas, AuditoriaCatalogo auditoria) =>
+        Escribir(auditoria, () => { datos.Salidas.Add(salida); datos.Horas.AddRange(horas); });
+    public Task ActualizarSalidaAsync(SalidaCatalogo salida, IReadOnlyList<HoraSalida> horas, AuditoriaCatalogo auditoria) =>
+        Escribir(auditoria, () =>
+        {
+            Replace(datos.Salidas, s => s.Id == salida.Id, salida);
+            datos.Horas.RemoveAll(h => h.SalidaId == salida.Id);
+            datos.Horas.AddRange(horas);
+        });
+
+    public Task AgregarFeriadoAsync(Feriado feriado, AuditoriaCatalogo auditoria) => Escribir(auditoria, () => datos.Feriados.Add(feriado));
+    public Task ActualizarFeriadoAsync(Feriado feriado, AuditoriaCatalogo auditoria) => Escribir(auditoria, () => Replace(datos.Feriados, f => f.Fecha == feriado.Fecha, feriado));
+    public Task EliminarFeriadoAsync(DateTime fecha, AuditoriaCatalogo auditoria) => Escribir(auditoria, () => datos.Feriados.RemoveAll(f => f.Fecha == fecha));
+    public Task AgregarExcepcionAsync(ExcepcionCalendario excepcion, AuditoriaCatalogo auditoria) => Escribir(auditoria, () => datos.Excepciones.Add(excepcion));
+    public Task ActualizarExcepcionAsync(ExcepcionCalendario excepcion, AuditoriaCatalogo auditoria) => Escribir(auditoria, () => Replace(datos.Excepciones, e => e.Id == excepcion.Id, excepcion));
+    public Task EliminarExcepcionAsync(string id, AuditoriaCatalogo auditoria) => Escribir(auditoria, () => datos.Excepciones.RemoveAll(e => e.Id == id));
+
+    private Task Escribir(AuditoriaCatalogo auditoria, Action cambio)
     {
+        if (ActorInexistente) throw new ActorAdministrativoInexistenteException();
         Saves++;
-        Replace(datos.Salidas, s => s.Id == salida.Id, salida);
-        datos.Horas.RemoveAll(h => h.SalidaId == salida.Id);
-        datos.Horas.AddRange(horas);
+        cambio();
+        Auditorias.Add(auditoria);
         return Task.CompletedTask;
     }
-
-    public Task AgregarFeriadoAsync(Feriado feriado) { Saves++; datos.Feriados.Add(feriado); return Task.CompletedTask; }
-    public Task ActualizarFeriadoAsync(Feriado feriado) { Saves++; Replace(datos.Feriados, f => f.Fecha == feriado.Fecha, feriado); return Task.CompletedTask; }
-    public Task EliminarFeriadoAsync(DateTime fecha) { Saves++; datos.Feriados.RemoveAll(f => f.Fecha == fecha); return Task.CompletedTask; }
-    public Task AgregarExcepcionAsync(ExcepcionCalendario excepcion) { Saves++; datos.Excepciones.Add(excepcion); return Task.CompletedTask; }
-    public Task ActualizarExcepcionAsync(ExcepcionCalendario excepcion) { Saves++; Replace(datos.Excepciones, e => e.Id == excepcion.Id, excepcion); return Task.CompletedTask; }
-    public Task EliminarExcepcionAsync(string id) { Saves++; datos.Excepciones.RemoveAll(e => e.Id == id); return Task.CompletedTask; }
 
     private static void Replace<T>(List<T> lista, Predicate<T> criterio, T nuevo) => lista[lista.FindIndex(criterio)] = nuevo;
 }

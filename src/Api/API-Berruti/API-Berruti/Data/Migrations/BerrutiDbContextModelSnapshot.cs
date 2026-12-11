@@ -19,6 +19,61 @@ namespace API_Berruti.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.11")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("API_Berruti.Models.Administration.AuditoriaAdministrativa", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("auditoria_id");
+
+                    b.Property<string>("Accion")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("accion");
+
+                    b.Property<string>("ActorUsuarioId")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("actor_usuario_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("DetalleSeguro")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("detalle_seguro");
+
+                    b.Property<DateTime>("FechaUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("fecha_utc");
+
+                    b.Property<string>("IdentificadorPublicoObjetivo")
+                        .IsRequired()
+                        .HasMaxLength(43)
+                        .HasColumnType("varchar(43)")
+                        .HasColumnName("identificador_publico_objetivo")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("Recurso")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("recurso");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorUsuarioId");
+
+                    b.HasIndex("FechaUtc")
+                        .HasDatabaseName("ix_auditoria_administrativa_fecha");
+
+                    b.ToTable("auditoria_administrativa", (string)null);
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Assistant.MensajeAsistente", b =>
                 {
                     b.Property<long>("Id")
@@ -1573,6 +1628,16 @@ namespace API_Berruti.Data.Migrations
                             CantidadAsientos = 46,
                             Nombre = "Vehículo académico de 46 asientos"
                         });
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Administration.AuditoriaAdministrativa", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Authentication.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_auditoria_administrativa_actor");
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Authentication.UsuarioRol", b =>

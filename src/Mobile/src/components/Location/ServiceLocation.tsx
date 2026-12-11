@@ -5,7 +5,7 @@ import type { IAuthenticationService } from '../../services/Authentication/IAuth
 import type { ILocationService } from '../../services/Location/ILocationService';
 import { formatAge, formatUruguayDateTime, localHour, serviceMapView } from '../../services/Location/locationFormat';
 import { useServicePages } from '../../hooks/useServicePages';
-import { Action, MoreServices, Notice, ServiceChooser, parts } from './LocationParts';
+import { Action, ListWithDetail, MoreServices, Notice, ServiceChooser, ServiceDetailScreen, parts } from './LocationParts';
 import { ServiceMap } from './ServiceMap';
 
 type DetailState =
@@ -22,6 +22,7 @@ export function ServiceLocation({ session, service }: {
   const isPassenger = session.getRol() === 'pasajero';
   const allowed = authenticated && isPassenger;
   const [selectedId, setSelectedId] = useState<string | undefined>();
+  const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState<DetailState>({ status: 'idle' });
   const mounted = useRef(true);
   const detailCounter = useRef(0);
@@ -52,6 +53,7 @@ export function ServiceLocation({ session, service }: {
   function select(serviceId: string) {
     setSelectedId(serviceId);
     loadDetail(serviceId);
+    setDetailOpen(true);
   }
 
   if (!authenticated || !isPassenger) {
@@ -66,7 +68,7 @@ export function ServiceLocation({ session, service }: {
     );
   }
 
-  return (
+  const list = (
     <ServiceChooser
       services={services.status === 'ready' ? services.pages.services : []}
       selectedId={selectedId}
@@ -97,38 +99,42 @@ export function ServiceLocation({ session, service }: {
                 <Action label="Actualizar lista" secondary onPress={reload} />
               </>
             )}
+            {services.status === 'ready' && <Text className={parts.muted}>Tocá un servicio para ver dónde está.</Text>}
           </View>
         </View>
       )}
       footer={(
         <View className={parts.footer}>
           <MoreServices more={more} onRetry={loadMore} />
-          {services.status === 'ready' && !selectedId && <Text className={parts.muted}>Elegí un servicio para ver dónde está.</Text>}
-
-          {selectedId && (
-            <View className={parts.section}>
-              {detail.status === 'loading' && (
-                <View className={parts.row} accessibilityLiveRegion="polite">
-                  <ActivityIndicator accessibilityLabel="Consultando ubicación" color="#141414" />
-                  <Text className={parts.text}>Consultando ubicación…</Text>
-                </View>
-              )}
-              {detail.status === 'error' && (
-                <>
-                  <Notice kind="error">{detail.message}</Notice>
-                  <Action label="Reintentar" secondary onPress={() => loadDetail(selectedId)} />
-                </>
-              )}
-              {detail.status === 'ready' && <Detail data={detail.data} />}
-              {detail.status !== 'loading' && detail.status !== 'idle' && (
-                <Action label="Actualizar ubicación" secondary onPress={() => loadDetail(selectedId)} />
-              )}
-            </View>
-          )}
         </View>
       )}
     />
   );
+
+  const detailScreen = detailOpen && selectedId ? (
+    <ServiceDetailScreen onBack={() => setDetailOpen(false)}>
+      <View className={parts.section}>
+        {detail.status === 'loading' && (
+          <View className={parts.row} accessibilityLiveRegion="polite">
+            <ActivityIndicator accessibilityLabel="Consultando ubicación" color="#141414" />
+            <Text className={parts.text}>Consultando ubicación…</Text>
+          </View>
+        )}
+        {detail.status === 'error' && (
+          <>
+            <Notice kind="error">{detail.message}</Notice>
+            <Action label="Reintentar" secondary onPress={() => loadDetail(selectedId)} />
+          </>
+        )}
+        {detail.status === 'ready' && <Detail data={detail.data} />}
+        {detail.status !== 'loading' && detail.status !== 'idle' && (
+          <Action label="Actualizar ubicación" secondary onPress={() => loadDetail(selectedId)} />
+        )}
+      </View>
+    </ServiceDetailScreen>
+  ) : null;
+
+  return <ListWithDetail list={list} detail={detailScreen} />;
 }
 
 function Detail({ data }: { data: ConsultaUbicacionResponse }) {

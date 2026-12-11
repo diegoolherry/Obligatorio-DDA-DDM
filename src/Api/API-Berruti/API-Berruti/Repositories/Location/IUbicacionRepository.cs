@@ -14,6 +14,10 @@ public interface IUbicacionRepository
     Task<DateTime?> BuscarProximaSalidaAsync(DateTime desde, string? usuarioId);
     Task<bool> EstaAsignadoAsync(string usuarioId, string servicioId);
     Task<PosicionRecibida?> BuscarUltimaPosicionAsync(string servicioId);
+    // FIN-029: servicios con salida <= ahoraLocal <= llegada, ordenados por salida e Id, con su ruta y sin posición (la completa el servicio).
+    Task<List<ViajeEnCursoDto>> ListarServiciosEnCursoAsync(DateTime ahoraLocal);
+    // Posiciones de esos servicios recibidas desde desdeUtc (inclusive), en una sola consulta.
+    Task<List<PosicionRecibida>> ListarPosicionesDesdeAsync(IReadOnlyCollection<string> servicioIds, DateTime desdeUtc);
     Task AgregarPosicionAsync(PosicionRecibida posicion);
     Task GuardarAsync();
 }

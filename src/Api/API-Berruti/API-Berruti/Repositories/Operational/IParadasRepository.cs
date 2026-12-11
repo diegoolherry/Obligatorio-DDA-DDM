@@ -8,5 +8,6 @@ public interface IParadasRepository
     Task<Parada?> BuscarAsync(string id);
     Task AgregarAsync(Parada parada);
     Task GuardarAsync();
+    Task GuardarConAuditoriaAsync(string actorIdentificadorPublico, DateTime fechaUtc, string accion, string objetivo, string detalle);
     Task EliminarAsync(Parada parada);
 }

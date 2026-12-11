@@ -81,9 +81,9 @@ internal static class DepartureGenerationChecks
         var finSvc = new GeneracionServiciosService(new MemoryCatalogoRepository(datos), fin);
         var ultimoDia = await finSvc.GenerarAsync(Rango(new DateOnly(2026, 12, 31), new DateOnly(2026, 12, 31)));
         check(ultimoDia.SalidasCreadas > 0 && fin.Salidas.All(s => s.Fecha == new DateOnly(2026, 12, 31)), "31/12/2026 can be generated");
-        var pasado = await new GeneracionServiciosController(finSvc).Generar(Rango(new DateOnly(2026, 12, 31), new DateOnly(2027, 1, 1)));
+        var pasado = await GenerationAuditTest.Controller(finSvc).Generar(Rango(new DateOnly(2026, 12, 31), new DateOnly(2027, 1, 1)));
         check(pasado.Result is BadRequestObjectResult { Value: "La fecha hasta no puede superar el 31/12/2026, último año con calendario cargado." }, "a range ending after the loaded calendar is rejected (400)");
-        var ancho = await new GeneracionServiciosController(finSvc).Generar(Rango(new DateOnly(2025, 12, 31), new DateOnly(2027, 1, 1)));
+        var ancho = await GenerationAuditTest.Controller(finSvc).Generar(Rango(new DateOnly(2025, 12, 31), new DateOnly(2027, 1, 1)));
         check(ancho.Result is BadRequestObjectResult { Value: "El rango no puede superar 366 días." } && fin.Saves == 1, "a range wider than a year is rejected without saving");
 
         // Idempotencia: solapar rangos solo agrega las salidas que faltan.
@@ -126,7 +126,7 @@ internal static class DepartureGenerationChecks
             && contador.Salidas.Select(s => int.Parse(s.Id[3..])).Order().SequenceEqual(Enumerable.Range(2, lote.SalidasCreadas)),
             "SA- ids are contiguous from the counter, reserved in one update for the whole batch");
         var agotado = new MemoryGeneracionRepository { UltimoSalida = 49999 };
-        var agotadoResp = await new GeneracionServiciosController(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), agotado)).Generar(Rango(Lunes, Lunes));
+        var agotadoResp = await GenerationAuditTest.Controller(new GeneracionServiciosService(new MemoryCatalogoRepository(datos), agotado)).Generar(Rango(Lunes, Lunes));
         check(agotadoResp.Result is ConflictObjectResult && agotado.Salidas.Count == 0 && agotado.UltimoSalida == 49999 && agotado.Servicios.Count == 0,
             "an exhausted SA- counter returns 409 and saves nothing");
 
@@ -135,7 +135,7 @@ internal static class DepartureGenerationChecks
         sinVehiculo.Rutas.Single(r => r.Clave == "NP-COL").VehiculoId = null;
         var sinRepo = new MemoryGeneracionRepository();
         var sinSvc = new GeneracionServiciosService(new MemoryCatalogoRepository(Catalog.Data(sinVehiculo)), sinRepo);
-        var sinResp = await new GeneracionServiciosController(sinSvc).Generar(Rango(Lunes, Lunes));
+        var sinResp = await GenerationAuditTest.Controller(sinSvc).Generar(Rango(Lunes, Lunes));
         check(sinResp.Result is ConflictObjectResult { Value: string texto } && texto.Contains("NP-COL") && texto.Contains("no tiene vehículo")
             && sinRepo.Saves == 0 && sinRepo.Salidas.Count == 0 && sinRepo.Servicios.Count == 0 && sinRepo.Tramos.Count == 0 && sinRepo.UltimoSalida == 0,
             "a route without a vehicle is rejected explicitly and nothing is saved");

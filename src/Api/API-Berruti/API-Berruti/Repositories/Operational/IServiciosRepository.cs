@@ -8,6 +8,6 @@ public interface IServiciosRepository
     Task<Servicio?> BuscarAsync(string id);
     Task<bool> ExisteTramoAsync(string tramoId);
     Task AgregarAsync(Servicio servicio);
-    Task GuardarAsync();
+    Task GuardarConAuditoriaAsync(string actorIdentificadorPublico, DateTime fechaUtc, string accion, string objetivo, string detalle);
     Task EliminarAsync(Servicio servicio);
 }

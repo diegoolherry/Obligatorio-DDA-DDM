@@ -7,8 +7,8 @@ import { useServicePages } from '../../hooks/useServicePages';
 import { useForegroundLocationPermission } from '../../hooks/useForegroundLocationPermission';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { ILocationService } from '../../services/Location/ILocationService';
-import { formatUruguayDateTime } from '../../services/Location/locationFormat';
-import { Action, MoreServices, Notice, ServiceChooser, parts } from './LocationParts';
+import { formatUruguayDateTime, localHour } from '../../services/Location/locationFormat';
+import { Action, ListWithDetail, MoreServices, Notice, ServiceChooser, ServiceDetailScreen, parts } from './LocationParts';
 
 const defaultPeriodSeconds = 30;
 
@@ -35,6 +35,7 @@ export function LocationSharing({ session, service }: {
   const allowed = authenticated && isCollector;
   const permission = useForegroundLocationPermission();
   const [selectedId, setSelectedId] = useState<string | undefined>();
+  const [detailOpen, setDetailOpen] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [last, setLast] = useState<Publication | undefined>();
@@ -129,6 +130,11 @@ export function LocationSharing({ session, service }: {
     }
   }, [sharing, permission.state]);
 
+  function openService(serviceId: string) {
+    setSelectedId(serviceId);
+    setDetailOpen(true);
+  }
+
   async function start() {
     if (!selectedId || sharing) return;
     // Re-check right before the action: the user may have changed it in Ajustes.
@@ -179,12 +185,12 @@ export function LocationSharing({ session, service }: {
   const selected = services.status === 'ready' ? services.pages.services.find(item => item.id === selectedId) : undefined;
   const lastTime = last ? formatUruguayDateTime(last.response.recibidaUtc) : undefined;
 
-  return (
+  const list = (
     <ServiceChooser
       services={services.status === 'ready' ? services.pages.services : []}
       selectedId={selectedId}
       disabled={sharing}
-      onSelect={setSelectedId}
+      onSelect={openService}
       onEndReached={loadMore}
       header={(
         <View className={parts.header}>
@@ -211,81 +217,105 @@ export function LocationSharing({ session, service }: {
                 <Action label="Actualizar" secondary onPress={reload} />
               </>
             )}
+            {services.status === 'ready' && <Text className={parts.muted}>Tocá un servicio para ver los pasos y compartir.</Text>}
           </View>
+          {sharing && selected && (
+            <View className={parts.section}>
+              <Notice kind="info">{`Compartiendo la ubicación de ${selected.origen} → ${selected.destino}.`}</Notice>
+              <Action label="Ver envío" secondary onPress={() => setDetailOpen(true)} />
+            </View>
+          )}
         </View>
       )}
       footer={(
         <View className={parts.footer}>
           <MoreServices more={more} onRetry={loadMore} />
-
-          <View className={parts.section}>
-            <Text className={parts.subtitle} accessibilityRole="header">2. Permiso de ubicación</Text>
-            {permission.state === 'checking' && (
-              <View className={parts.row} accessibilityLiveRegion="polite">
-                <ActivityIndicator accessibilityLabel="Comprobando permiso" color="#141414" />
-                <Text className={parts.text}>Comprobando el permiso de ubicación…</Text>
-              </View>
-            )}
-            {permission.state === 'askable' && (
-              <>
-                {permission.denied && (
-                  <Notice kind="warning">Permiso denegado: sin la ubicación no se puede compartir la posición. Podés volver a intentarlo cuando quieras.</Notice>
-                )}
-                <Text className={parts.text}>
-                  Para compartir la posición necesitamos tu ubicación solo mientras la app está abierta. No se usa en segundo plano y podés detener el envío cuando quieras.
-                </Text>
-                <Action label="Permitir ubicación" onPress={() => { void permission.request(); }} />
-              </>
-            )}
-            {permission.state === 'blocked' && (
-              <>
-                <Notice kind="warning">El permiso de ubicación está denegado y el sistema no volverá a preguntar. Habilitalo en Ajustes y volvé a la app.</Notice>
-                <Action label="Abrir Ajustes" onPress={permission.openSettings} />
-              </>
-            )}
-            {permission.state === 'granted' && <Text className={parts.text}>Permiso concedido (ubicación mientras se usa la app).</Text>}
-          </View>
-
-          <View className={parts.section}>
-            <Text className={parts.subtitle} accessibilityRole="header">3. Envío</Text>
-            {!sharing ? (
-              <Action label="Compartir" disabled={!selected || permission.state !== 'granted'} onPress={() => { void start(); }} />
-            ) : (
-              <Action label="Detener" onPress={stop} />
-            )}
-            {!selected && permission.state === 'granted' && <Text className={parts.muted}>Elegí un servicio para poder compartir.</Text>}
-            {sharing && (
-              <View className={parts.row} accessibilityLiveRegion="polite">
-                <ActivityIndicator accessibilityLabel="Compartiendo" color="#141414" />
-                <Text className={parts.text}>
-                  {publishing ? 'Enviando posición…'
-                    : `Compartiendo para ${selected ? `${selected.origen} → ${selected.destino}` : 'el servicio'}. Se envía como máximo cada ${periodSeconds.current} s.`}
-                </Text>
-              </View>
-            )}
-            {notice && <Notice kind="info">{notice}</Notice>}
-            {problem && (
-              <>
-                <Notice kind="error">{problem.message}</Notice>
-                {sharing && !stopsSharing.includes(problem.failure) && (
-                  <Action label="Reintentar envío" secondary disabled={publishing} onPress={retry} />
-                )}
-              </>
-            )}
-            {last && (
-              <View className={parts.section} accessibilityLiveRegion="polite">
-                <Text className={parts.subtitle}>Última publicación aceptada</Text>
-                <Text className={parts.text}>Hora de recepción: {lastTime ?? 'no disponible'} (hora de Uruguay)</Text>
-                <Text className={parts.text}>
-                  Precisión de la lectura: {last.accuracy === null ? 'no informada' : `±${Math.round(last.accuracy)} m`}
-                </Text>
-                <Text className={parts.text}>{periodicityText(last)}</Text>
-              </View>
-            )}
-            {!last && !problem && sharing && <Text className={parts.muted}>Esperando la primera lectura de ubicación…</Text>}
-          </View>
         </View>
       )}
     />
   );
+
+  const detailScreen = detailOpen && selectedId ? (
+    <ServiceDetailScreen onBack={() => setDetailOpen(false)}>
+      <View className={parts.section}>
+        <Text className={parts.title} accessibilityRole="header">
+          {selected ? `${selected.origen} → ${selected.destino}` : 'Servicio elegido'}
+        </Text>
+        {selected && (
+          <Text className={parts.text}>
+            Programado: sale {localHour(selected.salida)} · llega {localHour(selected.llegada)} (hora de Uruguay)
+          </Text>
+        )}
+      </View>
+
+      <View className={parts.section}>
+        <Text className={parts.subtitle} accessibilityRole="header">2. Permiso de ubicación</Text>
+        {permission.state === 'checking' && (
+          <View className={parts.row} accessibilityLiveRegion="polite">
+            <ActivityIndicator accessibilityLabel="Comprobando permiso" color="#141414" />
+            <Text className={parts.text}>Comprobando el permiso de ubicación…</Text>
+          </View>
+        )}
+        {permission.state === 'askable' && (
+          <>
+            {permission.denied && (
+              <Notice kind="warning">Permiso denegado: sin la ubicación no se puede compartir la posición. Podés volver a intentarlo cuando quieras.</Notice>
+            )}
+            <Text className={parts.text}>
+              Para compartir la posición necesitamos tu ubicación solo mientras la app está abierta. No se usa en segundo plano y podés detener el envío cuando quieras.
+            </Text>
+            <Action label="Permitir ubicación" onPress={() => { void permission.request(); }} />
+          </>
+        )}
+        {permission.state === 'blocked' && (
+          <>
+            <Notice kind="warning">El permiso de ubicación está denegado y el sistema no volverá a preguntar. Habilitalo en Ajustes y volvé a la app.</Notice>
+            <Action label="Abrir Ajustes" onPress={permission.openSettings} />
+          </>
+        )}
+        {permission.state === 'granted' && <Text className={parts.text}>Permiso concedido (ubicación mientras se usa la app).</Text>}
+      </View>
+
+      <View className={parts.section}>
+        <Text className={parts.subtitle} accessibilityRole="header">3. Envío</Text>
+        {!sharing ? (
+          <Action label="Compartir" disabled={!selected || permission.state !== 'granted'} onPress={() => { void start(); }} />
+        ) : (
+          <Action label="Detener" onPress={stop} />
+        )}
+        {!selected && permission.state === 'granted' && <Text className={parts.muted}>Elegí un servicio para poder compartir.</Text>}
+        {sharing && (
+          <View className={parts.row} accessibilityLiveRegion="polite">
+            <ActivityIndicator accessibilityLabel="Compartiendo" color="#141414" />
+            <Text className={parts.text}>
+              {publishing ? 'Enviando posición…'
+                : `Compartiendo para ${selected ? `${selected.origen} → ${selected.destino}` : 'el servicio'}. Se envía como máximo cada ${periodSeconds.current} s.`}
+            </Text>
+          </View>
+        )}
+        {notice && <Notice kind="info">{notice}</Notice>}
+        {problem && (
+          <>
+            <Notice kind="error">{problem.message}</Notice>
+            {sharing && !stopsSharing.includes(problem.failure) && (
+              <Action label="Reintentar envío" secondary disabled={publishing} onPress={retry} />
+            )}
+          </>
+        )}
+        {last && (
+          <View className={parts.section} accessibilityLiveRegion="polite">
+            <Text className={parts.subtitle}>Última publicación aceptada</Text>
+            <Text className={parts.text}>Hora de recepción: {lastTime ?? 'no disponible'} (hora de Uruguay)</Text>
+            <Text className={parts.text}>
+              Precisión de la lectura: {last.accuracy === null ? 'no informada' : `±${Math.round(last.accuracy)} m`}
+            </Text>
+            <Text className={parts.text}>{periodicityText(last)}</Text>
+          </View>
+        )}
+        {!last && !problem && sharing && <Text className={parts.muted}>Esperando la primera lectura de ubicación…</Text>}
+      </View>
+    </ServiceDetailScreen>
+  ) : null;
+
+  return <ListWithDetail list={list} detail={detailScreen} />;
 }

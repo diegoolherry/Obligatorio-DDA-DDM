@@ -59,3 +59,14 @@ export function serviceMapView(data: Pick<ConsultaUbicacionResponse, 'ultimaPosi
   if (!Number.isFinite(latitud) || !Number.isFinite(longitud) || Math.abs(latitud) > 90 || Math.abs(longitud) > 180) return null;
   return { center: { latitude: latitud, longitude: longitud }, showMarker: !data.desactualizada };
 }
+
+/**
+ * Whether the map can be mounted. The Android Maps SDK crashes the app when the build has no Google Maps key,
+ * so only Android builds outside Expo Go (which brings its own key) without a key hide it.
+ * `executionEnvironment` is expo-constants' `Constants.executionEnvironment` («storeClient» is Expo Go).
+ */
+export function mapAvailable(platform: string, executionEnvironment: string | undefined, apiKey: string | undefined): boolean {
+  if (platform !== 'android') return true;
+  if (executionEnvironment === 'storeClient') return true;
+  return (apiKey ?? '').trim().length > 0;
+}

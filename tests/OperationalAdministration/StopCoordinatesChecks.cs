@@ -12,7 +12,17 @@ internal static class StopCoordinatesChecks
     {
         // Alta válida: persiste y devuelve las coordenadas.
         var repo = new RepositorioParadas();
-        var controller = new ParadasController(new ParadasService(repo));
+        var controller = new ParadasController(new ParadasService(repo), TimeProvider.System)
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext
+            {
+                HttpContext = new Microsoft.AspNetCore.Http.DefaultHttpContext
+                {
+                    User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity(
+                        [new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.NameIdentifier, "admin-publico")], "test"))
+                }
+            }
+        };
         var alta = await controller.Crear(new ParadaDto { Nombre = "Carmelo", Latitud = -33.994m, Longitud = -58.278m });
         var creada = (alta.Result as CreatedAtActionResult)?.Value as ParadaDto;
         check(creada is { Latitud: -33.994m, Longitud: -58.278m }, "FIN-021 POST parada devuelve latitud y longitud");
@@ -76,6 +86,7 @@ internal static class StopCoordinatesChecks
         public Task<Parada?> BuscarAsync(string id) => Task.FromResult(Paradas.FirstOrDefault(p => p.Id == id));
         public Task AgregarAsync(Parada parada) { Paradas.Add(parada); return Task.CompletedTask; }
         public Task GuardarAsync() { Guardados++; return Task.CompletedTask; }
+        public Task GuardarConAuditoriaAsync(string actor, DateTime fechaUtc, string accion, string objetivo, string detalle) { Guardados++; return Task.CompletedTask; }
         public Task EliminarAsync(Parada parada) { Paradas.Remove(parada); return Task.CompletedTask; }
     }
 }
