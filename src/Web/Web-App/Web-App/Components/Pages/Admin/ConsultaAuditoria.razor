@@ -60,8 +60,8 @@ else if (_eventos is not null)
                     <tr>
                         <td>@evento.FechaUtc.ToString("yyyy-MM-dd HH:mm:ss 'UTC'")</td>
                         <td>@evento.ActorIdentificadorPublico</td>
-                        <td>@NombreAccion(evento.Accion)</td>
-                        <td>@evento.Recurso</td>
+                        <td>@EtiquetasAuditoria.Evento(evento.Accion, evento.Recurso)</td>
+                        <td>@EtiquetasAuditoria.Recurso(evento.Recurso)</td>
                         <td>@evento.IdentificadorPublicoObjetivo</td>
                         <td>@evento.DetalleSeguro</td>
                     </tr>
@@ -121,14 +121,4 @@ else if (_eventos is not null)
             _cargando = false;
         }
     }
-
-    private static string NombreAccion(string accion) => accion switch
-    {
-        "asignar_rol" => "Asignar rol",
-        "asignar_abonos" => "Asignar abonos",
-        "renovar_abonos" => "Renovar abonos",
-        "suspender_abonos" => "Suspender abonos",
-        "reactivar_abonos" => "Reactivar abonos",
-        _ => accion
-    };
 }

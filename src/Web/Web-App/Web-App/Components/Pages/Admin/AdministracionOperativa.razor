@@ -2,6 +2,7 @@
 @using System.ComponentModel.DataAnnotations
 @using System.Globalization
 @using Web_App.Models.Operational
+@using Web_App.Services.Administration
 @using Web_App.Services.Authentication
 @using Web_App.Services.Operational
 @inject ISesionCliente Sesion
@@ -477,7 +478,7 @@ else
         try
         {
             var error = await Cliente.EliminarAsync(pending.Tipo, pending.Id);
-            await RecargarAsync(); Informar(error, $"{pending.Nombre} eliminado.");
+            await RecargarAsync(); Informar(error, EtiquetasAdministracion.MensajeEliminado(pending.Nombre));
             _eliminacionPendiente = null;
         }
         finally { Ocupado = false; }
