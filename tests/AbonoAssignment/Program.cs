@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Reflection;
+using System.Security.Claims;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using API_Berruti.Controllers.Operational;
@@ -15,6 +16,8 @@ using API_Berruti.Services.Operational;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -63,7 +66,7 @@ const string Ombues = "parada-ombues", Radial = "parada-radial", Colonia = "para
 const string T1 = "tramo-ombues-radial", T2 = "tramo-radial-colonia", T3 = "tramo-ombues-colonia-directo";
 const string R1 = "tramo-radial-ombues", R2 = "tramo-colonia-radial", R3 = "tramo-colonia-ombues-directo";
 const string CorreoPasajero1 = "pasajero1@example.test", CorreoPasajero2 = "pasajero2@example.test", CorreoCobrador = "cobrador@example.test";
-const string Publico1 = "pasajero-publico-1", Publico2 = "pasajero-publico-2", PublicoCobrador = "cobrador-publico-1";
+const string Publico1 = "pasajero-publico-1", Publico2 = "pasajero-publico-2", PublicoCobrador = "cobrador-publico-1", PublicoAdmin = "admin-publico-1";
 
 FakeAbonosRepository NuevoRepo()
 {
@@ -72,8 +75,49 @@ FakeAbonosRepository NuevoRepo()
     repo.Usuarios.Add(new("US-1", Publico1, CorreoPasajero1, "Pasajero"));
     repo.Usuarios.Add(new("US-2", Publico2, CorreoPasajero2, "Pasajero"));
     repo.Usuarios.Add(new("US-3", PublicoCobrador, CorreoCobrador, "Cobrador"));
+    repo.Usuarios.Add(new("US-4", PublicoAdmin, "admin@example.test", "Administrador"));
     return repo;
 }
+
+await Caso("U4 controller actor required", async () =>
+{
+    var falso = new ServicioAbonosControllerFalso();
+    var controller = new AbonosAdministracionController(falso)
+    {
+        ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
+    };
+    var respuesta = await controller.Suspender("asignacion-demo");
+    Verificar(respuesta.Result is UnauthorizedResult && falso.Llamadas == 0,
+        "U4: la mutación administrativa sin ClaimTypes.NameIdentifier devuelve 401 antes del service");
+    controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity(
+        [new Claim(ClaimTypes.NameIdentifier, PublicoAdmin)], "U4Tests"));
+    _ = await controller.Suspender("asignacion-demo");
+    Verificar(falso.Actor == PublicoAdmin && falso.Llamadas == 1,
+        "U4: el actor reenviado al service proviene de ClaimTypes.NameIdentifier");
+});
+
+await Caso("U4 successful operations are audited", async () =>
+{
+    var repo = NuevoRepo();
+    var service = NuevoServicio(repo, new RelojPrueba(ahora));
+    var asignada = await service.AsignarAsync(Pedido(), PublicoAdmin);
+    Verificar(repo.Auditorias.Count == 1 && repo.Auditorias[0].Accion == "asignar_abonos"
+        && repo.Auditorias[0].ActorPublico == PublicoAdmin && repo.Auditorias[0].ObjetivoPublico == Publico1
+        && repo.Auditorias[0].FechaUtc == ahora && repo.Auditorias[0].FechaUtc.Kind == DateTimeKind.Utc,
+        "U4: asignar registra actor autenticado, pasajero público, acción y fecha UTC");
+
+    var renovada = await service.RenovarAsync(asignada.Id, Renov(12), PublicoAdmin);
+    await service.SuspenderAsync(renovada.Id, PublicoAdmin);
+    await service.SuspenderAsync(renovada.Id, PublicoAdmin);
+    await service.ReactivarAsync(renovada.Id, PublicoAdmin);
+    await service.ReactivarAsync(renovada.Id, PublicoAdmin);
+    Verificar(repo.Auditorias.Select(a => a.Accion).SequenceEqual(
+        ["asignar_abonos", "renovar_abonos", "suspender_abonos", "reactivar_abonos"]),
+        "U4: renovar, suspender y reactivar registran eventos, pero repetir el estado no duplica auditoría");
+    Verificar(repo.Auditorias.All(a => a.ActorPublico == PublicoAdmin && a.ObjetivoPublico == Publico1
+        && !a.Detalle.Contains("qr", StringComparison.OrdinalIgnoreCase)),
+        "U4: todos los eventos atribuyen el actor, usan objetivo público y omiten QR");
+});
 
 AbonosService NuevoServicio(FakeAbonosRepository repo, RelojPrueba reloj, FakeBusquedaItinerarios? busqueda = null) =>
     new(repo, new ItinerariosService(busqueda ?? NuevaBusqueda()), reloj, parametros);
@@ -1000,6 +1044,28 @@ sealed class FakeBusquedaItinerarios((string Id, string Nombre)[] paradas, (stri
 }
 
 sealed record UsuarioFake(string Id, string IdentificadorPublico, string Correo, string Rol);
+sealed record AuditoriaFake(string ActorPublico, DateTime FechaUtc, string Accion, string ObjetivoPublico, string Detalle);
+
+sealed class ServicioAbonosControllerFalso : IAbonosService
+{
+    public int Llamadas { get; private set; }
+    public string? Actor { get; private set; }
+
+    private Task<AsignacionAbonosDto> Mutacion(string actor)
+    {
+        Llamadas++;
+        Actor = actor;
+        return Task.FromResult(new AsignacionAbonosDto());
+    }
+
+    public Task<AsignacionAbonosDto> AsignarAsync(AsignarAbonosRequestDto solicitud, string actorIdentificadorPublico, CancellationToken cancellationToken = default) => Mutacion(actorIdentificadorPublico);
+    public Task<AsignacionAbonosDto> RenovarAsync(string asignacionId, RenovarAbonosRequestDto solicitud, string actorIdentificadorPublico, CancellationToken cancellationToken = default) => Mutacion(actorIdentificadorPublico);
+    public Task<AsignacionAbonosDto> SuspenderAsync(string asignacionId, string actorIdentificadorPublico, CancellationToken cancellationToken = default) => Mutacion(actorIdentificadorPublico);
+    public Task<AsignacionAbonosDto> ReactivarAsync(string asignacionId, string actorIdentificadorPublico, CancellationToken cancellationToken = default) => Mutacion(actorIdentificadorPublico);
+    public Task<IReadOnlyList<OpcionItinerarioAbonoDto>> ListarOpcionesAsync(string? origenId, string? destinoId, string? mes, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<IReadOnlyList<AsignacionAbonosDto>> ListarDePasajeroAsync(string? correoPasajero, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<ListaAbonosPasajeroDto> ListarPropiosAsync(string identificadorPublico, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+}
 
 // Emula el esquema: la clave única (pasajero, itinerario, mes, generación), el reemplazo condicional y la atomicidad
 // de «conjunto + abonos». Devuelve copias, como lo haría una lectura a la base.
@@ -1012,6 +1078,7 @@ sealed class FakeAbonosRepository : IAbonosRepository
     public Dictionary<string, string> Paradas { get; } = [];
     public List<AsignacionAbonos> Asignaciones { get; } = [];
     public List<Abono> Abonos { get; } = [];
+    public List<AuditoriaFake> Auditorias { get; } = [];
     public int Escrituras { get; private set; }
     public int Llamadas { get; private set; }
     public bool ExigirLlegadaSimultanea { get; set; }
@@ -1019,7 +1086,7 @@ sealed class FakeAbonosRepository : IAbonosRepository
 
     public string Estado()
     {
-        lock (_gate) return JsonSerializer.Serialize(new { Asignaciones, Abonos });
+        lock (_gate) return JsonSerializer.Serialize(new { Asignaciones, Abonos, Auditorias });
     }
 
     private static AsignacionAbonos Copia(AsignacionAbonos a) => new()
@@ -1038,7 +1105,7 @@ sealed class FakeAbonosRepository : IAbonosRepository
     private PasajeroAbonos? Pasajero(Func<UsuarioFake, bool> filtro)
     {
         var usuario = Usuarios.FirstOrDefault(u => u.Rol == "Pasajero" && filtro(u));
-        return usuario is null ? null : new PasajeroAbonos(usuario.Id, usuario.Correo);
+        return usuario is null ? null : new PasajeroAbonos(usuario.Id, usuario.IdentificadorPublico, usuario.Correo);
     }
 
     public Task<PasajeroAbonos?> BuscarPasajeroPorCorreoAsync(string correo, CancellationToken cancellationToken = default)
@@ -1078,6 +1145,7 @@ sealed class FakeAbonosRepository : IAbonosRepository
             Llamadas++;
             var a = Asignaciones.FirstOrDefault(x => x.Id == asignacionId);
             return Task.FromResult(a is null ? null : new AsignacionAbonosRegistro(Copia(a), Usuarios.Single(u => u.Id == a.PasajeroId).Correo,
+                Usuarios.Single(u => u.Id == a.PasajeroId).IdentificadorPublico,
                 Abonos.Where(x => x.AsignacionId == a.Id).OrderBy(x => x.Orden).Select(Copia).ToList()));
         }
     }
@@ -1088,7 +1156,8 @@ sealed class FakeAbonosRepository : IAbonosRepository
         {
             Llamadas++;
             IReadOnlyList<AsignacionAbonosRegistro> lista = Asignaciones.Where(a => a.PasajeroId == pasajero.Id && a.ReemplazadaUtc is null)
-                .Select(a => new AsignacionAbonosRegistro(Copia(a), pasajero.Correo, Abonos.Where(x => x.AsignacionId == a.Id).OrderBy(x => x.Orden).Select(Copia).ToList())).ToList();
+                .Select(a => new AsignacionAbonosRegistro(Copia(a), pasajero.Correo, pasajero.IdentificadorPublico,
+                    Abonos.Where(x => x.AsignacionId == a.Id).OrderBy(x => x.Orden).Select(Copia).ToList())).ToList();
             return Task.FromResult(lista);
         }
     }
@@ -1104,7 +1173,8 @@ sealed class FakeAbonosRepository : IAbonosRepository
         await _ambos.Task;
     }
 
-    public async Task<bool> CrearAsync(AsignacionAbonos asignacion, IReadOnlyList<Abono> abonos, CancellationToken cancellationToken = default)
+    public async Task<bool> CrearAsync(AsignacionAbonos asignacion, IReadOnlyList<Abono> abonos, string actorIdentificadorPublico,
+        string objetivoIdentificadorPublico, DateTime fechaUtc, CancellationToken cancellationToken = default)
     {
         await Llegar();
         lock (_gate)
@@ -1112,12 +1182,15 @@ sealed class FakeAbonosRepository : IAbonosRepository
             if (ExisteVigente(asignacion)) return false;
             Asignaciones.Add(Copia(asignacion));
             Abonos.AddRange(abonos.Select(Copia));
+            Auditorias.Add(new AuditoriaFake(actorIdentificadorPublico, fechaUtc, "asignar_abonos", objetivoIdentificadorPublico,
+                $"generacion={asignacion.Generacion};abonos={abonos.Count};unidades={abonos.FirstOrDefault()?.Iniciales ?? 0}"));
             Escrituras++;
             return true;
         }
     }
 
-    public async Task<ResultadoReemplazo> ReemplazarAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos, DateTime ahoraUtc, CancellationToken cancellationToken = default)
+    public async Task<ResultadoReemplazo> ReemplazarAsync(string asignacionId, AsignacionAbonos nueva, IReadOnlyList<Abono> abonos,
+        DateTime ahoraUtc, string actorIdentificadorPublico, string objetivoIdentificadorPublico, CancellationToken cancellationToken = default)
     {
         await Llegar();
         if (FalloAlReemplazar is not null) throw FalloAlReemplazar;
@@ -1131,6 +1204,8 @@ sealed class FakeAbonosRepository : IAbonosRepository
             actual.Vigente = null;
             Asignaciones.Add(Copia(nueva));
             Abonos.AddRange(abonos.Select(Copia));
+            Auditorias.Add(new AuditoriaFake(actorIdentificadorPublico, ahoraUtc, "renovar_abonos", objetivoIdentificadorPublico,
+                $"generacion={nueva.Generacion};abonos={abonos.Count};unidades={abonos.FirstOrDefault()?.Iniciales ?? 0}"));
             Escrituras++;
             return ResultadoReemplazo.Reemplazado;
         }
@@ -1142,7 +1217,8 @@ sealed class FakeAbonosRepository : IAbonosRepository
     public Exception? FalloAlReemplazar { get; set; }
     public Exception? FalloAlSuspender { get; set; }
 
-    public Task<bool> EstablecerSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken = default)
+    public Task<bool> EstablecerSuspensionAsync(string asignacionId, bool suspendida, string actorIdentificadorPublico,
+        string objetivoIdentificadorPublico, DateTime fechaUtc, CancellationToken cancellationToken = default)
     {
         AntesDeSuspender?.Invoke();
         if (FalloAlSuspender is not null) throw FalloAlSuspender;
@@ -1150,7 +1226,11 @@ sealed class FakeAbonosRepository : IAbonosRepository
         {
             var a = Asignaciones.FirstOrDefault(x => x.Id == asignacionId && x.ReemplazadaUtc is null);
             if (a is null) return Task.FromResult(false);
+            if (a.Suspendida == suspendida) return Task.FromResult(true);
             a.Suspendida = suspendida;
+            Auditorias.Add(new AuditoriaFake(actorIdentificadorPublico, fechaUtc,
+                suspendida ? "suspender_abonos" : "reactivar_abonos", objetivoIdentificadorPublico,
+                suspendida ? "estado=suspendido" : "estado=activo"));
             Escrituras++;
             return Task.FromResult(true);
         }
@@ -1168,4 +1248,21 @@ sealed class EscenarioBusqueda(API_Berruti.Data.EscenarioOperativo escenario) : 
         Task.FromResult(escenario.Tarifas.Where(t => t.VigenteDesde <= dia && t.VigenteHasta >= dia).ToList());
     public Task<List<Tarifa>> ListarTarifasDelPeriodoAsync(DateTime desde, DateTime hasta) =>
         Task.FromResult(escenario.Tarifas.Where(t => t.VigenteDesde <= hasta && t.VigenteHasta >= desde).ToList());
+}
+
+static class AbonosServiceTestExtensions
+{
+    private const string ActorPublico = "admin-publico-1";
+
+    public static Task<AsignacionAbonosDto> AsignarAsync(this AbonosService service, AsignarAbonosRequestDto solicitud, CancellationToken cancellationToken = default) =>
+        service.AsignarAsync(solicitud, ActorPublico, cancellationToken);
+
+    public static Task<AsignacionAbonosDto> RenovarAsync(this AbonosService service, string asignacionId, RenovarAbonosRequestDto solicitud, CancellationToken cancellationToken = default) =>
+        service.RenovarAsync(asignacionId, solicitud, ActorPublico, cancellationToken);
+
+    public static Task<AsignacionAbonosDto> SuspenderAsync(this AbonosService service, string asignacionId, CancellationToken cancellationToken = default) =>
+        service.SuspenderAsync(asignacionId, ActorPublico, cancellationToken);
+
+    public static Task<AsignacionAbonosDto> ReactivarAsync(this AbonosService service, string asignacionId, CancellationToken cancellationToken = default) =>
+        service.ReactivarAsync(asignacionId, ActorPublico, cancellationToken);
 }

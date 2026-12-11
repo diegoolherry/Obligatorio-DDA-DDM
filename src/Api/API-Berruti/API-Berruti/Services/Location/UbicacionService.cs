@@ -137,6 +137,30 @@ public class UbicacionService(IUbicacionRepository repository, ParametrosUbicaci
         return respuesta;
     }
 
+    public async Task<List<ViajeEnCursoDto>> ListarViajesEnCursoAsync()
+    {
+        var ahora = PoliticaSesion.AhoraUtc(reloj);
+        var ahoraLocal = TimeZoneInfo.ConvertTimeFromUtc(ahora, parametros.ZonaHoraria);
+        var servicios = await repository.ListarServiciosEnCursoAsync(ahoraLocal);
+        if (servicios.Count == 0) return servicios;
+
+        // Solo cuentan las posiciones dentro del umbral: una más vieja estaría desactualizada, como en ConsultarAsync.
+        var desde = ahora.AddSeconds(-parametros.UmbralDesactualizacionSegundos);
+        var posiciones = await repository.ListarPosicionesDesdeAsync(servicios.Select(s => s.ServicioId).ToList(), desde);
+        var ultimas = posiciones.GroupBy(p => p.ServicioId).ToDictionary(g => g.Key, g => g.MaxBy(p => p.RecibidaUtc)!);
+
+        var viajes = new List<ViajeEnCursoDto>();
+        foreach (var servicio in servicios)
+        {
+            if (!ultimas.TryGetValue(servicio.ServicioId, out var ultima)) continue;
+            servicio.Latitud = ultima.Latitud;
+            servicio.Longitud = ultima.Longitud;
+            servicio.AntiguedadSegundos = Math.Max(0, (ahora - ultima.RecibidaUtc).TotalSeconds);
+            viajes.Add(servicio);
+        }
+        return viajes;
+    }
+
     private async Task<string> BuscarCobradorAsync(string identificadorPublico) =>
         await repository.BuscarUsuarioIdPorPublicoAsync(identificadorPublico)
         ?? throw new UnauthorizedAccessException("La identidad no corresponde a un usuario activo.");

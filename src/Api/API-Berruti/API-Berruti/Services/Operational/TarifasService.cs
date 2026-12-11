@@ -8,15 +8,15 @@ public class TarifasService(ITarifasRepository repository) : ITarifasService
 {
     private const decimal MaximoImporte = 9999999999999999.99m;
     public async Task<IReadOnlyList<TarifaDto>> ListarAsync() => (await repository.ListarAsync()).Select(ToDto).ToArray();
-    public async Task<TarifaDto> CrearAsync(TarifaDto dto)
+    public async Task<TarifaDto> CrearAsync(TarifaDto dto, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         await ValidarAsync(dto);
         var tarifa = DesdeDto(dto);
         await repository.AgregarAsync(tarifa);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "crear", tarifa.Id, "Tarifa creada");
         return ToDto(tarifa);
     }
-    public async Task<TarifaDto> ActualizarAsync(string id, TarifaDto dto)
+    public async Task<TarifaDto> ActualizarAsync(string id, TarifaDto dto, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var tarifa = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
         await ValidarAsync(dto);
@@ -26,14 +26,14 @@ public class TarifasService(ITarifasRepository repository) : ITarifasService
         tarifa.VigenteHasta = dto.VigenteHasta.Date;
         // FIN-017 L15: el administrador confirmó el valor al editarlo, deja de ser una estimación.
         tarifa.Estimada = false;
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "actualizar", tarifa.Id, "Tarifa actualizada");
         return ToDto(tarifa);
     }
-    public async Task EliminarAsync(string id)
+    public async Task EliminarAsync(string id, string actorIdentificadorPublico, DateTime fechaUtc)
     {
         var tarifa = await repository.BuscarAsync(id) ?? throw new KeyNotFoundException();
         await repository.EliminarAsync(tarifa);
-        await repository.GuardarAsync();
+        await repository.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "eliminar", tarifa.Id, "Tarifa eliminada");
     }
     private async Task ValidarAsync(TarifaDto dto)
     {

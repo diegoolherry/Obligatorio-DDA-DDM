@@ -50,6 +50,32 @@ public class UbicacionRepository(BerrutiDbContext contexto) : IUbicacionReposito
         contexto.PosicionesRecibidas.AsNoTracking().Where(p => p.ServicioId == servicioId)
             .OrderByDescending(p => p.RecibidaUtc).FirstOrDefaultAsync();
 
+    public Task<List<ViajeEnCursoDto>> ListarServiciosEnCursoAsync(DateTime ahoraLocal) =>
+        (from s in contexto.Servicios.AsNoTracking()
+         where s.Salida <= ahoraLocal && s.Llegada >= ahoraLocal
+         join t in contexto.Tramos on s.TramoId equals t.Id
+         join o in contexto.Paradas on t.OrigenId equals o.Id
+         join d in contexto.Paradas on t.DestinoId equals d.Id
+         // Los servicios cargados a mano no tienen salida del catálogo: se identifican por origen y destino.
+         join sc in contexto.SalidasCatalogo on s.SalidaCatalogoId equals sc.Id into salidas
+         from sc in salidas.DefaultIfEmpty()
+         join r in contexto.Rutas on sc.RutaId equals r.Id into rutas
+         from r in rutas.DefaultIfEmpty()
+         orderby s.Salida, s.Id
+         select new ViajeEnCursoDto
+         {
+             ServicioId = s.Id,
+             Ruta = r != null ? r.Nombre : o.Nombre + " → " + d.Nombre,
+             Origen = o.Nombre,
+             Destino = d.Nombre,
+             Salida = s.Salida,
+             Llegada = s.Llegada
+         }).ToListAsync();
+
+    public Task<List<PosicionRecibida>> ListarPosicionesDesdeAsync(IReadOnlyCollection<string> servicioIds, DateTime desdeUtc) =>
+        contexto.PosicionesRecibidas.AsNoTracking()
+            .Where(p => servicioIds.Contains(p.ServicioId) && p.RecibidaUtc >= desdeUtc).ToListAsync();
+
     public async Task AgregarPosicionAsync(PosicionRecibida posicion) => await contexto.PosicionesRecibidas.AddAsync(posicion);
 
     public Task GuardarAsync() => contexto.SaveChangesAsync();

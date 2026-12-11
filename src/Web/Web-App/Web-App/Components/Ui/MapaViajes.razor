@@ -1,0 +1,28 @@
+@using OpenLayers.Blazor
+
+@* Mapa del inicio con un marcador por viaje en curso (OpenLayers.Blazor; MapaPosicion sigue en LeafletForBlazor).
+   Las coordenadas van como (longitud, latitud). La etiqueta se dibuja en canvas, sin HTML. *@
+<div class="mapa-viajes" role="region" aria-label="@Descripcion">
+    <OpenStreetMap Style="height:320px;width:100%" Center="_centro" Zoom="9">
+        <Features>
+            @foreach (var m in Marcadores)
+            {
+                <Point @key="m.ServicioId" Coordinate="@ViajesMapa.Coordenada(m)" Radius="12"
+                       Fill="#C41E24" Stroke="#FFFFFF" StrokeThickness="3"
+                       Text="@m.Etiqueta" TextColor="#FFFFFF" Font="bold 13px sans-serif" />
+            }
+        </Features>
+    </OpenStreetMap>
+</div>
+
+@code {
+    // Departamento de Colonia (longitud, latitud).
+    private readonly Coordinate _centro = new(-57.6, -34.2);
+
+    /// <summary>Marcadores a mostrar.</summary>
+    [Parameter] public IReadOnlyList<ViajesMapa.Marcador> Marcadores { get; set; } = [];
+
+    private string Descripcion => Marcadores.Count == 1
+        ? "Mapa con 1 viaje en curso."
+        : $"Mapa con {Marcadores.Count} viajes en curso.";
+}

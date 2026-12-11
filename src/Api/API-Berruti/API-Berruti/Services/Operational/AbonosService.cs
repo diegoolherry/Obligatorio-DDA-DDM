@@ -59,8 +59,9 @@ public sealed class AbonosService : IAbonosService
             .ToList();
     }
 
-    public async Task<AsignacionAbonosDto> AsignarAsync(AsignarAbonosRequestDto solicitud, CancellationToken cancellationToken = default)
+    public async Task<AsignacionAbonosDto> AsignarAsync(AsignarAbonosRequestDto solicitud, string actorIdentificadorPublico, CancellationToken cancellationToken = default)
     {
+        ExigirActorAdministrativo(actorIdentificadorPublico);
         if (solicitud is null) throw new ArgumentException("La solicitud es obligatoria.");
         var correo = ExigirCorreo(solicitud.CorreoPasajero);
         var mes = ExigirMesVigenteOFuturo(solicitud.Mes);
@@ -80,14 +81,16 @@ public sealed class AbonosService : IAbonosService
         if (await _repositorio.BuscarVigenteAsync(pasajero.Id, FabricaAbonos.Clave(pares), mes, cancellationToken) is not null)
             throw new AbonoConflictoException(MensajeItinerarioDuplicado);
 
-        var (asignacion, abonos) = FabricaAbonos.Construir(pasajero.Id, pares, mes, solicitud.Unidades, 1, _reloj.GetUtcNow().UtcDateTime);
-        if (!await _repositorio.CrearAsync(asignacion, abonos, cancellationToken))
+        var ahoraUtc = _reloj.GetUtcNow().UtcDateTime;
+        var (asignacion, abonos) = FabricaAbonos.Construir(pasajero.Id, pares, mes, solicitud.Unidades, 1, ahoraUtc);
+        if (!await _repositorio.CrearAsync(asignacion, abonos, actorIdentificadorPublico, pasajero.IdentificadorPublico, ahoraUtc, cancellationToken))
             throw new AbonoConflictoException(MensajeItinerarioDuplicado);
-        return await MapearAdministracionAsync(new AsignacionAbonosRegistro(asignacion, pasajero.Correo, abonos), cancellationToken);
+        return await MapearAdministracionAsync(new AsignacionAbonosRegistro(asignacion, pasajero.Correo, pasajero.IdentificadorPublico, abonos), cancellationToken);
     }
 
-    public async Task<AsignacionAbonosDto> RenovarAsync(string asignacionId, RenovarAbonosRequestDto solicitud, CancellationToken cancellationToken = default)
+    public async Task<AsignacionAbonosDto> RenovarAsync(string asignacionId, RenovarAbonosRequestDto solicitud, string actorIdentificadorPublico, CancellationToken cancellationToken = default)
     {
+        ExigirActorAdministrativo(actorIdentificadorPublico);
         if (solicitud is null) throw new ArgumentException("La solicitud es obligatoria.");
         var mes = ExigirMesVigenteOFuturo(solicitud.Mes);
         ExigirUnidades(solicitud.Unidades);
@@ -111,20 +114,22 @@ public sealed class AbonosService : IAbonosService
         var ahoraUtc = _reloj.GetUtcNow().UtcDateTime;
         var (nueva, abonos) = FabricaAbonos.Construir(actual.Asignacion.PasajeroId, pares, mes, solicitud.Unidades, actual.Asignacion.Generacion + 1, ahoraUtc);
         ResultadoReemplazo resultado;
-        try { resultado = await _repositorio.ReemplazarAsync(actual.Asignacion.Id, nueva, abonos, ahoraUtc, cancellationToken); }
+        try { resultado = await _repositorio.ReemplazarAsync(actual.Asignacion.Id, nueva, abonos, ahoraUtc,
+            actorIdentificadorPublico, actual.IdentificadorPublicoPasajero, cancellationToken); }
         catch (AbonosEscrituraConcurrenteException) { throw new AbonoConflictoException(MensajeEscrituraConcurrente); }
         if (resultado == ResultadoReemplazo.YaReemplazado)
             throw new AbonoConflictoException("Esos abonos ya fueron reemplazados o suspendidos por otra operación. Volvé a consultarlos.");
         if (resultado == ResultadoReemplazo.ItinerarioDuplicado)
             throw new AbonoConflictoException(MensajeItinerarioDuplicado);
-        return await MapearAdministracionAsync(new AsignacionAbonosRegistro(nueva, actual.CorreoPasajero, abonos), cancellationToken);
+        return await MapearAdministracionAsync(new AsignacionAbonosRegistro(nueva, actual.CorreoPasajero,
+            actual.IdentificadorPublicoPasajero, abonos), cancellationToken);
     }
 
-    public Task<AsignacionAbonosDto> SuspenderAsync(string asignacionId, CancellationToken cancellationToken = default) =>
-        CambiarSuspensionAsync(asignacionId, true, cancellationToken);
+    public Task<AsignacionAbonosDto> SuspenderAsync(string asignacionId, string actorIdentificadorPublico, CancellationToken cancellationToken = default) =>
+        CambiarSuspensionAsync(asignacionId, true, actorIdentificadorPublico, cancellationToken);
 
-    public Task<AsignacionAbonosDto> ReactivarAsync(string asignacionId, CancellationToken cancellationToken = default) =>
-        CambiarSuspensionAsync(asignacionId, false, cancellationToken);
+    public Task<AsignacionAbonosDto> ReactivarAsync(string asignacionId, string actorIdentificadorPublico, CancellationToken cancellationToken = default) =>
+        CambiarSuspensionAsync(asignacionId, false, actorIdentificadorPublico, cancellationToken);
 
     public async Task<IReadOnlyList<AsignacionAbonosDto>> ListarDePasajeroAsync(string? correoPasajero, CancellationToken cancellationToken = default)
     {
@@ -150,14 +155,16 @@ public sealed class AbonosService : IAbonosService
         return new ListaAbonosPasajeroDto { Conjuntos = registros.Select(r => MapearPasajero(r, nombres, hoy)).ToList() };
     }
 
-    private async Task<AsignacionAbonosDto> CambiarSuspensionAsync(string asignacionId, bool suspendida, CancellationToken cancellationToken)
+    private async Task<AsignacionAbonosDto> CambiarSuspensionAsync(string asignacionId, bool suspendida, string actorIdentificadorPublico, CancellationToken cancellationToken)
     {
+        ExigirActorAdministrativo(actorIdentificadorPublico);
         var actual = await BuscarVigenteORechazarAsync(asignacionId, cancellationToken);
         if (actual.Asignacion.Suspendida != suspendida)
         {
             // Sin filas afectadas: una renovación reemplazó el conjunto entre la lectura y la escritura.
             bool escrita;
-            try { escrita = await _repositorio.EstablecerSuspensionAsync(actual.Asignacion.Id, suspendida, cancellationToken); }
+            try { escrita = await _repositorio.EstablecerSuspensionAsync(actual.Asignacion.Id, suspendida,
+                actorIdentificadorPublico, actual.IdentificadorPublicoPasajero, _reloj.GetUtcNow().UtcDateTime, cancellationToken); }
             catch (AbonosEscrituraConcurrenteException) { throw new AbonoConflictoException(MensajeEscrituraConcurrente); }
             if (!escrita)
                 throw new AbonoConflictoException("Ese conjunto de abonos fue reemplazado por una renovación y ya no está vigente.");
@@ -181,6 +188,12 @@ public sealed class AbonosService : IAbonosService
     {
         if (string.IsNullOrWhiteSpace(correo)) throw new ArgumentException("El correo del pasajero es obligatorio.");
         return correo;
+    }
+
+    private static void ExigirActorAdministrativo(string? actorIdentificadorPublico)
+    {
+        if (string.IsNullOrWhiteSpace(actorIdentificadorPublico))
+            throw new UnauthorizedAccessException("La identidad administrativa es obligatoria.");
     }
 
     // «yyyy-MM»; el mes en curso o uno futuro en hora de Uruguay (L6). Devuelve el primer día del mes.
