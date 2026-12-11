@@ -1927,6 +1927,31 @@
         "La consulta de auditoría muestra para cada evento una etiqueta legible en español con el mismo estilo para abonos, roles, catálogo y calendario, sin valores crudos como crear, eliminar o asignacion_abonos; acciones desconocidas se muestran de forma segura sin romper la página.",
         "No cambia la API, los datos auditados ni los contratos."
       ]
+    },
+    {
+      "id": "FIN-030",
+      "name": "Selección de asiento en Mobile",
+      "description": "Permitir en la app Mobile elegir asiento por salida e intervalo al comprar, con el mismo contrato de API de FIN-003 que usa la Web (FIN-004), sin cambiar la política de hold y pago.",
+      "priority": "media",
+      "area": [
+        "Mobile"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-11T14:50:33-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-003"
+      ],
+      "acceptanceCriteria": [
+        "El plano en Mobile corresponde al vehículo y muestra disponibilidad del intervalo; en transbordos cada tramo se elige de forma independiente sin asumir el mismo asiento, y los servicios sin elección conservan la asignación automática.",
+        "La pantalla comunica carga, vacío, error, sin conexión, conflicto de asiento, cambio de configuración y pago pendiente/rechazado/no verificado sin depender solo del color, con objetivos táctiles accesibles, y no presenta la selección como reserva ni venta.",
+        "Pruebas de cliente cubren la construcción de la solicitud con asientos elegidos, el conflicto 409 con reintento y los estados de error; un recorrido manual en dispositivo acredita la compra con asiento elegido."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-11 (decisión de alcance informada por Diego, con acuerdo de Enzo): amplía la selección de asiento a Mobile. Planificada, no iniciada."
     }
   ]
 }
