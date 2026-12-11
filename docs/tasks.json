@@ -392,7 +392,7 @@
         "Pruebas end-to-end cubren relevo adyacente, superposición rechazada, competencia concurrente, cambio de vehículo, reintento idempotente y pagos TEST incluidos casos tardíos según la política previamente aprobada.",
         "La evidencia de revisión cruzada y comandos/resultados acredita tickets solo tras confirmación autoritativa; selección del cliente no se presenta como venta ni implementación sin pruebas."
       ],
-      "evidence": "Planificado, no iniciado. Enzo/Diego son responsables propuestos, sin aprobación humana. Depende de política hold/pago resuelta en FIN-003 y fundamentos MVP terminados; no amplía selección de asiento a móvil ni pagos a producción."
+      "evidence": "(1) PR pendiente de publicación; disponibilidad local en acac0a4/04b1823; requisitos FIN-003 y MVP-008 done en main.\n(2) dotnet run --no-restore --project tests/WebPurchase/WebPurchase.csproj: 233/233; dotnet build --no-restore Web-App.csproj: PASS, NU1900; JSON y git diff --check PASS.\n(3) Revisor: Enzo; revisión cruzada, recorrido manual, E2E y pagos TEST pendientes; FIN-004 conserva pending."
     },
     {
       "id": "MVP-001-01",
