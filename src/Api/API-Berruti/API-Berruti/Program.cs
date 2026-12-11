@@ -92,6 +92,8 @@ builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
 
 var app = builder.Build();
 
+if (SeedDemostracion2027.SeSolicito(args))
+    return await SeedDemostracion2027.EjecutarAsync(app.Services, app.Environment, args);
 if (args.Contains(ReinicioLocal.Argumento))
     return await ReinicioLocal.EjecutarAsync(app.Services, builder.Configuration, app.Environment);
 if (args.Contains(InicializacionDespliegue.Argumento))

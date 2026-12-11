@@ -33,6 +33,7 @@ try
     SeedStopCoordinatesChecks.Run(json, Check);
     await CalendarAdministrationChecks.RunAsync(json, Check);
     await CatalogAuditChecks.RunAsync(json, Check);
+    await Demo2027Checks.RunAsync(json, Check);
 }
 catch (Exception e)
 {

@@ -94,8 +94,12 @@ sealed class Checks
         // --- Meses (hora de Uruguay) ---
         var reloj = new Reloj(new DateTimeOffset(2026, 12, 1, 2, 30, 0, TimeSpan.Zero)); // 30/11 23:30 en Uruguay
         Equal("2026-11", MesesAbono.Disponibles(reloj)[0], "el mes en curso sigue siendo noviembre antes de la medianoche de Uruguay");
-        Equal(12, MesesAbono.Disponibles(reloj).Count, "doce meses");
-        Equal("2027-10", MesesAbono.Disponibles(reloj)[11], "ultimo mes");
+        Equal(13, MesesAbono.Disponibles(reloj).Count, "trece meses");
+        Equal("2027-11", MesesAbono.Disponibles(reloj)[12], "ultimo mes");
+        Equal("2027-12", MesesAbono.Disponibles(new Reloj(new DateTimeOffset(2026, 12, 1, 3, 0, 0, TimeSpan.Zero)))[12], "diciembre de 2027 disponible desde diciembre de 2026 en Uruguay");
+        var meses2027 = MesesAbono.Disponibles(new Reloj(new DateTimeOffset(2026, 12, 1, 3, 0, 0, TimeSpan.Zero)));
+        True(Enumerable.Range(1, 12).All(i => meses2027[i] == new DateOnly(2027, i, 1).ToString("yyyy-MM")), "los doce meses de 2027 aparecen desde diciembre de 2026");
+        Equal("2028-01", MesesAbono.Disponibles(new Reloj(new DateTimeOffset(2027, 12, 1, 3, 0, 0, TimeSpan.Zero)))[1], "el selector de trece meses cruza el cambio de año");
         True(MesesAbono.EsActualOFuturo("2026-11", reloj) && !MesesAbono.EsActualOFuturo("2026-10", reloj) && !MesesAbono.EsActualOFuturo("2026-13", reloj) && !MesesAbono.EsActualOFuturo(null, reloj), "mes actual o futuro");
         Equal((new DateOnly(2028, 2, 1), new DateOnly(2028, 2, 29)), MesesAbono.Vigencia("2028-02"), "vigencia de febrero bisiesto");
         Equal("Diciembre 2026", MesesAbono.Etiqueta("2026-12"), "etiqueta");
