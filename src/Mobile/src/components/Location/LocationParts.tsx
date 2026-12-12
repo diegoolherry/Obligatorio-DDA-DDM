@@ -68,19 +68,6 @@ export function ServiceChooser({ services, selectedId, disabled = false, onSelec
   );
 }
 
-/** The same options in a plain group, for screens that already scroll (the ticket validation chooser). */
-export function ServiceOptions({ services, selectedId, onSelect }: {
-  services: ServicioUbicacionDto[]; selectedId: string | undefined; onSelect: (id: string) => void;
-}) {
-  return (
-    <View className={parts.section} accessibilityRole="radiogroup">
-      {services.map(item => (
-        <ServiceOption key={item.id} item={item} selected={item.id === selectedId} disabled={false} role="radio" onSelect={onSelect} />
-      ))}
-    </View>
-  );
-}
-
 /**
  * List → detail inside one tab. The list is never hidden with display none nor resized (a collapsed
  * list can lose its scroll offset on Android): it keeps its layout and the detail is drawn on top in an
@@ -101,12 +88,21 @@ export function ListWithDetail({ list, detail }: { list: ReactElement; detail: R
   );
 }
 
-/** The detail screen of a service: «Volver a la lista» first, then the content without the list above it. */
-export function ServiceDetailScreen({ onBack, children }: { onBack: () => void; children: ReactNode }) {
+/**
+ * The detail screen of a service. By default «Volver a la lista» comes first, then the content. A screen whose
+ * main action must be visible without scrolling passes `backPosition="last"` (and its own `backLabel`): the
+ * content, with the action on top, comes first and the way back to the list closes the screen. Without `onBack`
+ * there is no way back (the screen is busy).
+ */
+export function ServiceDetailScreen({ onBack, children, backLabel = 'Volver a la lista', backPosition = 'first' }: {
+  onBack?: () => void; children: ReactNode; backLabel?: string; backPosition?: 'first' | 'last';
+}) {
+  const back = onBack ? <Action label={backLabel} secondary onPress={onBack} /> : null;
   return (
     <ScrollView className="flex-1" contentContainerClassName={parts.container}>
-      <Action label="Volver a la lista" secondary onPress={onBack} />
+      {backPosition === 'first' && back}
       {children}
+      {backPosition === 'last' && back}
     </ScrollView>
   );
 }
