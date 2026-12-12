@@ -1,16 +1,21 @@
 ﻿import { Linking, Text, View } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
-import { canFinishPurchase } from '../../services/Purchase/PurchaseService';
+import { buildSeatSelection, canFinishPurchase } from '../../services/Purchase/PurchaseService';
 import type { PurchaseFinalization, PurchaseService } from '../../services/Purchase/PurchaseService';
+import { newIdValidacion as newCreationKey } from '../../services/TicketValidation/TicketValidationFlow';
 import type {
   CompraConfirmadaResponseDto, CotizarCompraResponseDto, IniciarIntentoCompraResponseDto, IntentoPendienteResponseDto, PagoResponseDto,
+  SeleccionTramoCompraDto,
 } from '../../contracts/purchase';
 import type { ItinerarioDto } from '../../contracts/itinerary';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
+import { SeatPicker } from './SeatPicker';
+import type { SeatPlanLoad } from './SeatPicker';
 
-type FlowState = 'idle' | 'creatingAttempt' | 'loadingQuote' | 'consent' | 'startingPayment' | 'pending'
+// seatConflict (FIN-030): the API rejected the chosen seats (409); the plan is reloaded and every leg confirmed again.
+type FlowState = 'idle' | 'seatConflict' | 'creatingAttempt' | 'loadingQuote' | 'consent' | 'startingPayment' | 'pending'
   | 'unknown' | 'syncing' | 'rejected' | 'refundPending' | 'refunded' | 'confirmed' | 'expired'
   | 'uncertainCreate' | 'error';
 
@@ -45,6 +50,20 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   const [payment, setPayment] = useState<PagoResponseDto | undefined>(pending?.pago ?? undefined);
   const [purchase, setPurchase] = useState<CompraConfirmadaResponseDto>();
   const [message, setMessage] = useState('');
+  // FIN-030: only legs with automatic assignment take a seat; each leg is chosen independently (transfers too).
+  const seatLegs = [...itinerary.tramos].filter(leg => leg.politicaAsiento === 'asignacionAutomatica').sort((a, b) => a.orden - b.orden);
+  const [seatPlans, setSeatPlans] = useState<Record<number, SeatPlanLoad>>({});
+  const [chosenSeats, setChosenSeats] = useState<Record<number, number | undefined>>({});
+  const [confirmedLegs, setConfirmedLegs] = useState<Record<number, boolean>>({});
+  // Request kept only while its create is ambiguous: retrying it with the same key never creates a second hold.
+  const [creation, setCreation] = useState<{ key: string; tramos: SeleccionTramoCompraDto[] }>();
+  const mustConfirmSeats = state === 'seatConflict';
+  const choosingSeats = !pending && !attempt && seatLegs.length > 0 && (state === 'idle' || state === 'seatConflict' || state === 'error');
+  const seatsBlocked = seatLegs.some(leg => {
+    const load = seatPlans[leg.orden];
+    // Like the Web, any failed plan blocks the start until it is retried: the seat cannot be validated without it.
+    return !load || load.state !== 'ready' || (mustConfirmSeats && !confirmedLegs[leg.orden]);
+  });
   const busy = state === 'creatingAttempt' || state === 'loadingQuote' || state === 'startingPayment' || state === 'syncing';
   const holdUntil = attempt?.holdVenceEn ?? quote?.holdVenceEn;
   const expired = holdUntil !== undefined && new Date(holdUntil).getTime() <= Date.now();
@@ -62,15 +81,78 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  useEffect(() => {
+    // A new purchase loads the seat plan of each leg that takes a seat; a recovered attempt already holds its seats.
+    if (!pending && seatLegs.length > 0) void loadSeats();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Returns whether every requested plan loaded; read-only, it never reserves a seat.
+  async function loadSeats(legs = seatLegs): Promise<boolean> {
+    setSeatPlans(current => {
+      const next = { ...current };
+      for (const leg of legs) next[leg.orden] = { state: 'loading' };
+      return next;
+    });
+    const results = await Promise.all(legs.map(async leg => ({ orden: leg.orden, result: await service.getSeatAvailability(leg.servicioId) })));
+    setSeatPlans(current => {
+      const next = { ...current };
+      for (const { orden, result } of results) {
+        next[orden] = result.ok ? { state: 'ready', plan: result.data }
+          : { state: 'error', message: result.message, noPlan: result.status === 409 || result.status === 404, offline: result.kind === 'unknown' };
+      }
+      return next;
+    });
+    return results.every(({ result }) => result.ok);
+  }
+
+  function chooseSeat(orden: number, seat: number | undefined) {
+    setChosenSeats(current => ({ ...current, [orden]: seat }));
+    setConfirmedLegs(current => ({ ...current, [orden]: true }));
+  }
+
+  // Render-time `busy` can be stale for two quick taps; the ref closes that gap so only one create is in flight.
+  const creating = useRef(false);
+
   async function createAttempt() {
-    if (busy || attempt || state === 'uncertainCreate') return;
+    if (creating.current || busy || attempt || state === 'uncertainCreate' || (seatLegs.length > 0 && seatsBlocked)) return;
     if (!authentication.getState().authenticated) { setState('error'); setMessage('Ingrese con tu cuenta de pasajero antes de iniciar la compra.'); return; }
+    const request = { key: newCreationKey(), tramos: buildSeatSelection(itinerary.tramos, chosenSeats) };
+    setCreation(request);
+    await submitCreation(request);
+  }
+
+  // Only after an ambiguous create: repeats the identical request with the same key (the API returns the stored attempt).
+  async function retryCreation() {
+    if (creating.current || !creation || state !== 'uncertainCreate') return;
+    if (!authentication.getState().authenticated) { setMessage('Ingrese con tu cuenta de pasajero antes de reintentar.'); return; }
+    await submitCreation(creation, true);
+  }
+
+  async function submitCreation(request: { key: string; tramos: SeleccionTramoCompraDto[] }, retry = false) {
+    creating.current = true;
     setMessage(''); setState('creatingAttempt');
-    const tramos = [...itinerary.tramos].sort((a, b) => a.orden - b.orden).map(({ orden, servicioId }) => ({ orden, servicioId }));
-    const result = await service.createAttempt(tramos);
+    let result: Awaited<ReturnType<PurchaseService['createAttempt']>>;
+    try { result = await service.createAttempt(request.tramos, request.key); }
+    catch { result = { ok: false, kind: 'ambiguous', message: 'No se pudo confirmar la creación del intento. No vuelva a crearlo automáticamente.' }; }
+    finally { creating.current = false; }
     if (!result.ok) {
-      setState(result.kind === 'ambiguous' ? 'uncertainCreate' : 'error'); setMessage(result.message); return;
+      if (result.kind === 'ambiguous') { setState('uncertainCreate'); setMessage(result.message); return; }
+      // A retry that fails for another reason does not prove the first create failed: keep the same request and key.
+      if (retry && result.kind === 'error') { setState('uncertainCreate'); setMessage(`${result.message} El intento original sigue sin confirmar.`); return; }
+      setCreation(undefined);
+      if (result.kind === 'conflict' && seatLegs.length === 0) {
+        // No leg takes a chosen seat: nothing to pick again, so it is an ordinary error (as before FIN-030).
+        setState('error'); setMessage('El itinerario ya no está disponible. Volvé a los resultados y elegí otro viaje.'); return;
+      }
+      if (result.kind === 'conflict') {
+        setChosenSeats({}); setConfirmedLegs({}); setState('seatConflict'); setMessage(result.message);
+        if (!(await loadSeats())) setMessage(`${result.message} La disponibilidad no se pudo actualizar.`);
+        return;
+      }
+      setState('error'); setMessage(result.message); return;
     }
+    setCreation(undefined);
     setAttempt(result.data);
     setState('idle');
     await loadQuote(result.data.intentoId);
@@ -147,7 +229,24 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       <Text className="text-lg font-bold text-ink-900">Compra TEST</Text>
       <Text className="text-sm text-ink-700">Pago de prueba. No ingreses datos de tarjeta en esta aplicación.</Text>
       {attempt && <Text className="text-sm text-ink-700">Intento {attempt.intentoId}. Hold original hasta {deadline(attempt.holdVenceEn)}; consultar no lo extiende.</Text>}
-      {((state === 'idle' && !pending) || (state === 'error' && !attempt)) && <Button label="Iniciar compra" disabled={busy} onPress={() => void createAttempt()} />}
+      {choosingSeats && (
+        <View className="gap-2">
+          <Text className="text-base font-semibold text-ink-900">Asientos (opcional)</Text>
+          {state === 'seatConflict' && <Banner kind="warning" title="La disponibilidad cambió">{message}</Banner>}
+          {seatLegs.map(leg => (
+            <SeatPicker
+              key={`${leg.orden}-${leg.servicioId}`}
+              title={`Tramo ${leg.orden}: ${leg.origen.nombre} a ${leg.destino.nombre}`}
+              load={seatPlans[leg.orden] ?? { state: 'loading' }} chosen={chosenSeats[leg.orden]}
+              mustConfirm={mustConfirmSeats} confirmed={confirmedLegs[leg.orden] === true} disabled={busy}
+              onChoose={seat => chooseSeat(leg.orden, seat)} onRetry={() => void loadSeats([leg])}
+            />
+          ))}
+        </View>
+      )}
+      {((state === 'idle' && !pending) || (state === 'error' && !attempt) || state === 'seatConflict') && (
+        <Button label={state === 'seatConflict' ? 'Reintentar compra con esta selección' : 'Iniciar compra'} disabled={busy || (seatLegs.length > 0 && seatsBlocked)} onPress={() => void createAttempt()} />
+      )}
       {state === 'creatingAttempt' && <Button label="Creando intento…" loading onPress={() => {}} />}
       {state === 'loadingQuote' && <Text accessibilityLiveRegion="polite" className="text-base text-ink-900">Consultando el precio vigente…</Text>}
       {currentQuote && (state === 'consent' || state === 'rejected' || state === 'expired') && (
@@ -155,7 +254,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           <Text className="text-base font-semibold text-ink-900">Cotización vigente</Text>
           {currentQuote.tramos.slice().sort((a, b) => a.orden - b.orden).map(leg => (
             <Text key={`${leg.orden}-${leg.servicioId}`} className="text-base text-ink-900">
-              Tramo {leg.orden}: {leg.origen.nombre} a {leg.destino.nombre} · {money(leg.importe)}{leg.precioEstimado ? ' (Precio estimado)' : ''} · sale {hour(leg.salida)}{leg.salidaEstimada ? ' (Hora estimada)' : ''} · llega {hour(leg.llegada)}{leg.llegadaEstimada ? ' (Hora estimada)' : ''} · {leg.politicaAsiento === 'sinAsiento' ? 'sin asiento' : 'asiento automático'}
+              Tramo {leg.orden}: {leg.origen.nombre} a {leg.destino.nombre} · {money(leg.importe)}{leg.precioEstimado ? ' (Precio estimado)' : ''} · sale {hour(leg.salida)}{leg.salidaEstimada ? ' (Hora estimada)' : ''} · llega {hour(leg.llegada)}{leg.llegadaEstimada ? ' (Hora estimada)' : ''} · {leg.politicaAsiento === 'sinAsiento' ? 'sin asiento' : chosenSeats[leg.orden] !== undefined ? `asiento ${chosenSeats[leg.orden]} elegido` : pending ? 'con asiento' : 'asiento automático'}
             </Text>
           ))}
           <Text className="text-lg font-bold text-ink-900">Total: {money(currentQuote.precioTotal)}{currentQuote.precioEstimado ? ' (Precio estimado)' : ''}</Text>
@@ -189,7 +288,13 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       )}
       {(state === 'uncertainCreate' || state === 'error') && <Banner kind="error">{message || 'No se pudo completar la operación.'}</Banner>}
       {state === 'uncertainCreate' && <Banner kind="warning">No vuelva a crear otro intento automáticamente.</Banner>}
-      {message && state !== 'error' && state !== 'uncertainCreate' && <Text accessibilityLiveRegion="polite" className="text-sm text-error-700">{message}</Text>}
+      {state === 'uncertainCreate' && creation && (
+        <View className="gap-1">
+          <Text className="text-sm text-ink-700">Reintentar repite la misma solicitud: si el intento ya se creó, la API lo devuelve sin retener otro asiento.</Text>
+          <Button label="Reintentar la misma solicitud" onPress={() => void retryCreation()} />
+        </View>
+      )}
+      {message && state !== 'error' && state !== 'uncertainCreate' && state !== 'seatConflict' && <Text accessibilityLiveRegion="polite" className="text-sm text-error-700">{message}</Text>}
       {state === 'error' && attempt && <Button label="Reintentar consulta de precio" disabled={busy} onPress={() => void loadQuote()} />}
       {(state === 'uncertainCreate' || (state === 'error' && !attempt)) && onDiscard && (
         <Button label="Volver a los resultados" variant="secondary" onPress={onDiscard} />
