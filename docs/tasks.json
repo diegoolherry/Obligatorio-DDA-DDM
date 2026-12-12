@@ -2070,7 +2070,7 @@
         "Al cerrarlo, mientras siga sin conexión queda un indicador mínimo «Sin conexión» con texto, no solo color; al volver la conexión desaparece y un corte nuevo vuelve a mostrar el aviso completo.",
         "Pruebas de cliente cubren la secuencia sin conexión → cerrado → indicador → reconexión → nuevo corte; un recorrido manual en dispositivo acredita el comportamiento."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-034 en iPhone: el cartel debería poder cerrarse con una cruz y no ocupar todo el ancho. Diego eligió que, al cerrarlo, quede un indicador mínimo. Planificada, no iniciada."
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-034 en iPhone: el cartel debería poder cerrarse con una cruz y no ocupar todo el ancho. Diego eligió que, al cerrarlo, quede un indicador mínimo. En curso desde 2026-12-12 en la rama feature/fin-035-aviso-offline."
     }
   ]
 }
