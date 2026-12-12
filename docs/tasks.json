@@ -2047,7 +2047,7 @@
         "Se conservan el flujo de validación, sus estados (carga, error, sin conexión, permiso de cámara, resultado) y el idValidacion por escaneo; no cambia el contrato de la API.",
         "Pruebas de cliente existentes de TicketValidation siguen pasando; un recorrido manual en dispositivo con un cobrador acredita la validación."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12: con muchos servicios hay que bajar mucho para tocar «Validar». Diego eligió copiar el patrón de «Ubicación del servicio». Planificada, no iniciada."
+      "evidence": "Creada a pedido de Diego el 2026-12-12: con muchos servicios hay que bajar mucho para tocar «Validar». Diego eligió copiar el patrón de «Ubicación del servicio». En curso desde 2026-12-12 en la rama feature/fin-034-validar-detalle."
     }
   ]
 }
