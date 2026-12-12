@@ -2057,11 +2057,11 @@
       "area": [
         "Mobile"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-12T12:40:42-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-12T12:40:55-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [],
