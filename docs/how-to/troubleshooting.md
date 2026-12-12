@@ -50,3 +50,14 @@ El panel del asistente (FIN-022) muestra ese mensaje cuando la API responde `502
 - **Tiempo de espera:** los modelos gratuitos pueden tardar; la API corta a los `OpenRouter:TimeoutSegundos` (40 por defecto) y responde `502`, antes de que venzan los 45 s que espera el chat de la Web. Si subís ese valor por encima de 45, la Web muestra «no disponible» aunque la API siga esperando. `openrouter/free` elige modelos al azar que suelen razonar y tardar más: por eso el valor por defecto es un modelo gratuito fijo y rápido (`nvidia/nemotron-3.5-lightning:free`), con alternativas gratuitas si ese modelo responde 429.
 
 «Tu sesión venció, ingresá de nuevo» indica un `401`: volvé a ingresar. Sin sesión, el panel solo pide ingresar.
+
+## API: «Ombúes» se ve como «OmbÃºes» al consultar desde PowerShell
+
+No es un problema de la base ni de la API (FIN-031). La API responde `Content-Type: application/json; charset=utf-8` y los bytes de «Ombúes» son UTF-8 correctos (`4f6d62c3ba6573`). La corrupción aparece cuando Windows PowerShell 5.1 recibe la salida de `curl.exe` por una tubería: decodifica esos bytes con la página de códigos de la consola (por ejemplo, Windows-1252 o IBM850), no como UTF-8. El resultado es «OmbÃºes» o «Omb├║es», según la página de códigos.
+
+Para comprobar el dato real:
+
+- Usá `Invoke-RestMethod <url>/api/paradas`, que respeta el `charset` de la respuesta, o guardá la salida con `curl.exe -o archivo.json` y abrila como UTF-8.
+- Verificá los bytes en lugar del texto de la consola, por ejemplo con Node: `Buffer.from(nombre).toString('hex')`.
+
+Verificado en Railway el 2026-12-12. `GET /api/paradas` devolvió las 11 paradas con «Ombúes» correcto. Además, una parada de prueba creada y editada con «Ñandú», «Ómnibus» y «é» se leyó con los mismos bytes y después se eliminó.
