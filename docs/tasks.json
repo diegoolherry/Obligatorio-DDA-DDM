@@ -2010,11 +2010,11 @@
       "area": [
         "Mobile"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-12T12:12:05-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-12T12:13:43-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [],
@@ -2024,7 +2024,7 @@
         "La dependencia se instala con npx expo install (versión compatible con el SDK y Expo Go) y la aprobación del equipo queda registrada en el PR.",
         "Pruebas de cliente cubren la conversión de fecha a yyyy-MM-dd sin corrimiento de zona horaria; un recorrido manual en iOS y Android acredita la búsqueda."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-030 en iPhone: escribir la fecha como texto y al revés (AAAA-MM-DD) es incómodo. Diego eligió el calendario nativo. Planificada, no iniciada."
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-030 en iPhone: escribir la fecha como texto y al revés (AAAA-MM-DD) es incómodo. Diego eligió el calendario nativo. En curso desde 2026-12-12 en la rama feature/fin-033-fecha-nativa."
     },
     {
       "id": "FIN-034",
