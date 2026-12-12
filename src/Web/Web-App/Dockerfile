@@ -1,10 +1,10 @@
 # Build context: src/Web/Web-App (the Web service Root Directory).
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-COPY Web-App/Web-App.csproj Web-App/
-RUN dotnet restore Web-App/Web-App.csproj
+# Restore with the sources present: the SDK adds the package that provides _framework/blazor.web.js
+# only when it sees .razor files, so a csproj-only restore publishes an app without it.
 COPY Web-App/ Web-App/
-RUN dotnet publish Web-App/Web-App.csproj -c Release -o /app/publish --no-restore /p:UseAppHost=false
+RUN dotnet publish Web-App/Web-App.csproj -c Release -o /app/publish /p:UseAppHost=false
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 WORKDIR /app
