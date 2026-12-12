@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+**/.vs/
+**/*.user
+**/appsettings.Development.json
+**/*-local-config*.txt
+**/*.http
+**/.env*
+**/secrets.json
+**/*.pfx
+**/*.pem
+**/Properties/launchSettings.json
