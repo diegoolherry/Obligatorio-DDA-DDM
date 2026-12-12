@@ -173,7 +173,7 @@ test('purchase flow: any failed plan blocks the start, a 409 without seat legs i
 
 test('seat picker states use words and symbols, accessible targets, and never present the choice as a reservation', () => {
   for (const text of ['Cargando asientos del tramo', 'No hay asientos para elegir', 'Reintentar asientos del tramo',
-    'No se puede iniciar la compra de este itinerario', 'no reserva ni compra el asiento', '✓ Elegido', '× Ocupado', 'Libre',
+    'No se puede iniciar la compra de este itinerario', 'no reserva ni compra el asiento', "chosen: ' ✓'", "taken: ' ×'", "'Elegido'", "'Ocupado'", 'Libre',
     'Falta confirmar este tramo', 'Dejar que el servidor asigne el asiento']) assert.ok(pickerSource.includes(text), text);
   assert.match(pickerSource, /accessibilityState=\{\{ selected: kind === 'chosen'/);
   assert.match(pickerSource, /accessibilityLabel=\{`Asiento \$\{seat\.numero\}, \$\{seat\.disponible \? 'disponible' : 'ocupado'\}/);

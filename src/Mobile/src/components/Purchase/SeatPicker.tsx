@@ -11,9 +11,9 @@ export type SeatPlanLoad =
 
 // Complete literal class strings per seat state: NativeWind cannot see names built at runtime.
 const seatBox = {
-  free: 'min-h-12 min-w-12 flex-1 items-center justify-center rounded-md border-2 border-primary-600 bg-surface-0 px-2 py-2 active:bg-primary-50',
-  chosen: 'min-h-12 min-w-12 flex-1 items-center justify-center rounded-md border-2 border-primary-700 bg-primary-700 px-2 py-2',
-  taken: 'min-h-12 min-w-12 flex-1 items-center justify-center rounded-md border-2 border-border-200 bg-surface-100 px-2 py-2',
+  free: 'min-h-12 min-w-12 flex-1 items-center justify-center rounded-md border-2 border-primary-600 bg-surface-0 px-1 py-2 active:bg-primary-50',
+  chosen: 'min-h-12 min-w-12 flex-1 items-center justify-center rounded-md border-2 border-primary-700 bg-primary-700 px-1 py-2',
+  taken: 'min-h-12 min-w-12 flex-1 items-center justify-center rounded-md border-2 border-border-200 bg-surface-100 px-1 py-2',
 };
 const seatText = {
   free: 'text-base font-semibold text-primary-700',
@@ -21,7 +21,14 @@ const seatText = {
   taken: 'text-base text-ink-500',
 };
 // The word (and symbol) carries the state, so color is never the only signal.
-const seatWord = { free: 'Libre', chosen: '✓ Elegido', taken: '× Ocupado' };
+// The symbol sits next to the number and the word goes below in a smaller size, so «Ocupado» fits a 4-column row on a phone.
+const seatSymbol = { free: '', chosen: ' ✓', taken: ' ×' };
+const seatWord = { free: 'Libre', chosen: 'Elegido', taken: 'Ocupado' };
+const seatWordText = {
+  free: 'text-sm text-primary-700',
+  chosen: 'text-sm text-surface-0',
+  taken: 'text-sm text-ink-500',
+};
 
 const rowsOf = (seats: AsientoDisponibilidadDto[], size: number): AsientoDisponibilidadDto[][] => {
   const rows: AsientoDisponibilidadDto[][] = [];
@@ -62,8 +69,8 @@ export function SeatPicker({ title, load, chosen, mustConfirm, confirmed, disabl
                 accessibilityState={{ selected: kind === 'chosen', disabled: disabled || !seat.disponible }}
                 disabled={disabled || !seat.disponible} onPress={() => onChoose(seat.numero)} className={seatBox[kind]}
               >
-                <Text className={seatText[kind]}>{seat.numero}</Text>
-                <Text className={seatText[kind]}>{seatWord[kind]}</Text>
+                <Text className={seatText[kind]}>{seat.numero}{seatSymbol[kind]}</Text>
+                <Text numberOfLines={1} className={seatWordText[kind]}>{seatWord[kind]}</Text>
               </Pressable>
             );
           })}
