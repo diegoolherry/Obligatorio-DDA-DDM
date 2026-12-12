@@ -13,6 +13,7 @@ import {
   canRetryFailure, describeUnconfirmed, describeValidation,
 } from '../../services/TicketValidation/ticketValidationFormat';
 import type { ChosenService } from '../../services/TicketValidation/ticketValidationFormat';
+import { describeServiceDay } from '../../utils/serviceDay';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { ListWithDetail, MoreServices, ServiceChooser, ServiceDetailScreen, parts } from '../Location/LocationParts';
@@ -97,6 +98,8 @@ export function TicketValidationScreen({ session, service, locations, active }: 
     );
   }
 
+  const firstService = services.status === 'ready' ? services.pages.services[0] : undefined;
+  const listDay = firstService === undefined ? undefined : describeServiceDay(firstService.salida, new Date());
   const chosenService = services.status === 'ready' && state.servicioId !== undefined
     ? services.pages.services.find(item => item.id === state.servicioId) : undefined;
   const chosen: ChosenService = chosenService ?? { origen: 'Tramo', destino: 'elegido', salida: '' };
@@ -134,6 +137,9 @@ export function TicketValidationScreen({ session, service, locations, active }: 
           )}
           {services.status === 'empty' && (
             <Banner kind="info" actionLabel="Actualizar" onAction={reload}>No tenés servicios asignados, así que no hay tramos para validar.</Banner>
+          )}
+          {services.status === 'ready' && listDay !== undefined && (
+            <Text accessibilityLabel={listDay.accessibilityLabel} className="text-base font-semibold text-ink-900">{listDay.text}</Text>
           )}
           {services.status === 'ready' && <Text className="text-base text-ink-500">Tocá un servicio para escanear y validar.</Text>}
         </View>
