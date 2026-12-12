@@ -1952,7 +1952,7 @@
         "La pantalla comunica carga, vacío, error, sin conexión, conflicto de asiento, cambio de configuración y pago pendiente/rechazado/no verificado sin depender solo del color, con objetivos táctiles accesibles, y no presenta la selección como reserva ni venta.",
         "Pruebas de cliente cubren la construcción de la solicitud con asientos elegidos, el conflicto 409 con reintento y los estados de error; un recorrido manual en dispositivo acredita la compra con asiento elegido."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-11 (decisión de alcance informada por Diego, con acuerdo de Enzo): amplía la selección de asiento a Mobile. Planificada, no iniciada."
+      "evidence": "Creada a pedido de Diego el 2026-12-11 (decisión de alcance informada por Diego, con acuerdo de Enzo): amplía la selección de asiento a Mobile. En curso desde 2026-12-12 en la rama feature/fin-030-asiento-mobile."
     },
     {
       "id": "FIN-031",
