@@ -12,10 +12,11 @@ Backlog authority: `docs/tasks.json` FIN-027 (Diego; reviewer Enzo). Its origina
 
 ## Tasks
 
-- T1 (S1, S2, S4): change `ConfiguracionProxy`, tests and guide; inline; independent verify (Risk item 2). Commit: pending.
-- T2 (S3): configure Railway service via CLI; deploy only after merge. Commit: n/a.
+- T1 (S1, S2, S4): change `ConfiguracionProxy`, tests and guide; inline; independent verify (Risk item 2). Commit: b176593 + test follow-up.
+- T2 (S3): configure Railway service via CLI; deploy only after merge. Commit: n/a. Staged 2026-12-12 (no deploy); domain pending until staged changes are committed.
 
 ## Log
 
 - L1 (Diego, 2026-12-12): "vamos a ver el deploy de blazor, enzo ya hizo una parte, la cual fue un PR q ya esta mergeado a main." Then "ahi cree un servicio en railway". Asked policy and who configures: "si igual a la api. vos".
 - L2: Railway service `2249cc6e-f924-4ab1-8359-502abc270468` exists only as a STAGED change (source repo `main`, nothing else) in project `berruti-fin024`, environment `production`.
+- L3: T1 evidence: RED CS1503 (old signature); GREEN WebAuthentication 285/285, WebPurchase 279/279, Release build 0 errors. gentle-ai-verify PASS S1, S2, S4; low finding (non-Production cases only on /ingreso) fixed by covering /_blazor and /_blazor/negotiate. Docker image and real Railway proxy unverified.

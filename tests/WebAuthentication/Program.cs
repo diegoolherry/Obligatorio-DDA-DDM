@@ -843,12 +843,13 @@ var forwardedClient = await ProxyHop("Production", "10.0.0.7", "https");
 Check(forwardedClient.Context.Connection.RemoteIpAddress?.ToString() == "198.51.100.42", "production takes the client IP from X-Forwarded-For like the API");
 foreach (string environment in new[] { "Development", "Staging" })
 {
-    foreach (string peer in new[] { "10.0.0.7", "127.0.0.1", "::1" })
-    {
-        var ignored = await ProxyHop(environment, peer, "https");
-        Check(ignored.Calls == 0 && ignored.Context.Response.StatusCode == 400
-            && ignored.Context.Connection.RemoteIpAddress?.ToString() == peer, $"{environment} ignores forwarded headers from {peer}");
-    }
+    foreach (string path in new[] { "/ingreso", "/_blazor", "/_blazor/negotiate" })
+        foreach (string peer in new[] { "10.0.0.7", "127.0.0.1", "::1" })
+        {
+            var ignored = await ProxyHop(environment, peer, "https", path);
+            Check(ignored.Calls == 0 && ignored.Context.Response.StatusCode == 400
+                && ignored.Context.Connection.RemoteIpAddress?.ToString() == peer, $"{environment} ignores forwarded headers on {path} from {peer}");
+        }
     Check((await ProxyHop(environment, "10.0.0.7", null, scheme: "https")).Calls == 1, $"{environment} direct HTTPS unchanged");
 }
 foreach (string environment in new[] { "Production", "Development" })
