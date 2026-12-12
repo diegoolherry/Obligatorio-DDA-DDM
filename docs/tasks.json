@@ -1521,7 +1521,7 @@
       "startedAt": "2026-12-12T11:03:09-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "PR pendiente; preparación local en feature/fin-027-web-railway, commit pendiente.\nWebAuthentication 284/284, WebPurchase 279/279; build Web Release OK (NU1900). Docker no disponible.\nRevisión cruzada: Enzo pendiente; despliegue y confianza del proxy pendientes de Diego.",
+      "evidence": "PR pendiente; preparación local en feature/fin-027-web-railway, commit d43f680.\nWebAuthentication 284/284, WebPurchase 279/279; build Web Release OK (NU1900). Docker no disponible.\nRevisión cruzada: Enzo pendiente; despliegue y confianza del proxy pendientes de Diego.",
       "area": [
         "Web",
         "Docs"
