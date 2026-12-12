@@ -797,18 +797,16 @@ Check(navAnon.Success && navAnon.Groups["anon"].Value.Contains("href=\"ingreso\"
     && System.Text.RegularExpressions.Regex.Matches(WebSource("Components/Layout/NavMenu.razor"), "href=\"registro\"").Count == 1,
     "menu shows 'Crear cuenta' only in the unauthenticated branch (source check)");
 Check(source.Contains("AddScoped<RegistroCliente>()") && source.Contains("AddScoped<RegistroPendiente>()"), "registration services are scoped per circuit (source check)");
-// FIN-027: production proxy/health composition; no listener, API or database.
-IConfiguration ProxyConfig(params (string Key, string? Value)[] entries) => new ConfigurationBuilder()
-    .AddInMemoryCollection(entries.ToDictionary(entry => entry.Key, entry => entry.Value)).Build();
-async Task<(DefaultHttpContext Context, int Calls, string Body)> ProxyHop(IConfiguration config,
+// FIN-027: proxy/health composition like the API (Production trusts Railway's edge); no listener, API or database.
+async Task<(DefaultHttpContext Context, int Calls, string Body)> ProxyHop(string environment,
     string? peer, string? proto, string path = "/ingreso", string scheme = "http", string method = "GET")
 {
     using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
     var pipeline = new ApplicationBuilder(services);
-    pipeline.UsarProxyYSalud(config);
+    pipeline.UsarProxyYSalud(new ProxyTestEnvironment { EnvironmentName = environment });
     pipeline.UseMiddleware<LimiteIngresoHttps>();
     pipeline.Use(next => new HttpsRedirectionMiddleware(next,
-        Options.Create(new HttpsRedirectionOptions { HttpsPort = 443 }), config,
+        Options.Create(new HttpsRedirectionOptions { HttpsPort = 443 }), new ConfigurationBuilder().Build(),
         NullLoggerFactory.Instance, new ServerAddressesFeature()).Invoke);
     int reached = 0;
     pipeline.Run(ctx => { reached++; ctx.Response.StatusCode = 202; return Task.CompletedTask; });
@@ -826,52 +824,42 @@ async Task<(DefaultHttpContext Context, int Calls, string Body)> ProxyHop(IConfi
     await pipeline.Build()(context);
     return (context, reached, Encoding.UTF8.GetString(body.ToArray()));
 }
-var trustedProxy = ProxyConfig(("Proxy:KnownProxies:0", "192.0.2.10"));
 foreach (string path in new[] { "/ingreso", "/_blazor", "/_blazor/negotiate" })
 {
-    foreach (var (peer, proto, accepted) in new (string?, string?, bool)[]
+    foreach (var (peer, proto, accepted) in new (string, string?, bool)[]
     {
-        ("192.0.2.10", "https", true), ("192.0.2.11", "https", false),
-        ("::1", "https", false), (null, "https", false),
-        ("192.0.2.10", "http", false), ("192.0.2.10", null, false),
-        ("192.0.2.10", "https, http", false), ("192.0.2.10", "http, https", true)
+        ("10.0.0.7", "https", true), ("192.0.2.11", "https", true), ("::1", "https", true),
+        ("10.0.0.7", "http", false), ("10.0.0.7", null, false),
+        ("10.0.0.7", "https, http", false), ("10.0.0.7", "http, https", true)
     })
     {
-        var observed = await ProxyHop(trustedProxy, peer, proto, path);
+        var observed = await ProxyHop("Production", peer, proto, path);
         Check(observed.Context.Response.StatusCode == (accepted ? 202 : 400)
-            && observed.Calls == (accepted ? 1 : 0), $"proxy boundary {path} peer={peer} proto={proto}");
-        Check(observed.Context.Request.Host.Host == "web.example.invalid"
-            && observed.Context.Connection.RemoteIpAddress?.ToString() == peer, "forwarded host and client IP ignored");
+            && observed.Calls == (accepted ? 1 : 0), $"production proxy {path} peer={peer} proto={proto}");
+        Check(observed.Context.Request.Host.Host == "web.example.invalid", "forwarded host ignored");
     }
 }
-foreach (string peer in new[] { "192.0.2.10", "127.0.0.1", "::1" })
-    Check((await ProxyHop(ProxyConfig(), peer, "https")).Calls == 0, "unconfigured forwarding disabled including loopback");
-Check((await ProxyHop(ProxyConfig(), "192.0.2.11", "http", scheme: "https")).Calls == 1, "direct HTTPS unchanged");
-var trustedNetwork = ProxyConfig(("Proxy:KnownNetworks:0", "192.0.2.0/28"));
-Check((await ProxyHop(trustedNetwork, "192.0.2.10", "https")).Calls == 1, "configured CIDR accepts its peer");
-Check((await ProxyHop(trustedNetwork, "192.0.2.20", "https")).Calls == 0, "configured CIDR excludes other peers");
-foreach (var (key, value) in new[]
+var forwardedClient = await ProxyHop("Production", "10.0.0.7", "https");
+Check(forwardedClient.Context.Connection.RemoteIpAddress?.ToString() == "198.51.100.42", "production takes the client IP from X-Forwarded-For like the API");
+foreach (string environment in new[] { "Development", "Staging" })
 {
-    ("Proxy:KnownProxies:0", "invalid"), ("Proxy:KnownProxies:0", ""),
-    ("Proxy:KnownProxies:0", "0.0.0.0"), ("Proxy:KnownProxies:0", "::"),
-    ("Proxy:KnownNetworks:0", "invalid/24"), ("Proxy:KnownNetworks:0", "0.0.0.0/0"),
-    ("Proxy:KnownNetworks:0", "::/0"), ("Proxy:KnownProxies", "192.0.2.10"),
-    ("ASPNETCORE_FORWARDEDHEADERS_ENABLED", "true"), ("FORWARDEDHEADERS_ENABLED", "true")
-})
-{
-    bool rejected = false;
-    try { await ProxyHop(ProxyConfig((key, value)), "192.0.2.10", "https"); }
-    catch (InvalidOperationException exception) { rejected = exception.Message.Contains("Proxy"); }
-    Check(rejected, $"invalid proxy configuration fails clearly: {key}={value}");
+    foreach (string peer in new[] { "10.0.0.7", "127.0.0.1", "::1" })
+    {
+        var ignored = await ProxyHop(environment, peer, "https");
+        Check(ignored.Calls == 0 && ignored.Context.Response.StatusCode == 400
+            && ignored.Context.Connection.RemoteIpAddress?.ToString() == peer, $"{environment} ignores forwarded headers from {peer}");
+    }
+    Check((await ProxyHop(environment, "10.0.0.7", null, scheme: "https")).Calls == 1, $"{environment} direct HTTPS unchanged");
 }
-foreach (string method in new[] { "GET", "HEAD" })
-{
-    var health = await ProxyHop(ProxyConfig(), "192.0.2.11", null, "/health", method: method);
-    Check(health.Context.Response.StatusCode == 200 && health.Calls == 0
-        && !health.Context.Response.Headers.ContainsKey("Location")
-        && health.Body == (method == "HEAD" ? "" : "Healthy"), "public HTTP health terminates without external dependencies");
-}
-int proxyIndex = source.IndexOf("app.UsarProxyYSalud(builder.Configuration);", StringComparison.Ordinal);
+foreach (string environment in new[] { "Production", "Development" })
+    foreach (string method in new[] { "GET", "HEAD" })
+    {
+        var health = await ProxyHop(environment, "10.0.0.7", null, "/health", method: method);
+        Check(health.Context.Response.StatusCode == 200 && health.Calls == 0
+            && !health.Context.Response.Headers.ContainsKey("Location")
+            && health.Body == (method == "HEAD" ? "" : "Healthy"), $"public HTTP health in {environment} terminates without external dependencies");
+    }
+int proxyIndex = source.IndexOf("app.UsarProxyYSalud(app.Environment);", StringComparison.Ordinal);
 Check(proxyIndex >= 0 && proxyIndex < source.IndexOf("app.UseHsts();", StringComparison.Ordinal)
     && proxyIndex < guardIndex && redirectIndex < source.IndexOf("app.UseAntiforgery();", StringComparison.Ordinal),
     "production proxy and health before HSTS, guard, redirect and antiforgery (source check)");
@@ -899,4 +887,12 @@ class FakeHandler : HttpMessageHandler
         LastBody = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         return await Reply(request);
     }
+}
+
+class ProxyTestEnvironment : Microsoft.Extensions.Hosting.IHostEnvironment
+{
+    public string EnvironmentName { get; set; } = "Production";
+    public string ApplicationName { get; set; } = "Web-App";
+    public string ContentRootPath { get; set; } = "";
+    public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
 }
