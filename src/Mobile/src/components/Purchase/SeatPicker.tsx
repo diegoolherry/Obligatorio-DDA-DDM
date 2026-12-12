@@ -3,7 +3,7 @@ import type { AsientoDisponibilidadDto, AsientosServicioDto } from '../../contra
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 
-/** Seat plan of one leg as the purchase flow loaded it. noPlan: the service has no seat plan (API 409); offline: no answer. */
+/** Seat plan of one leg as the purchase flow loaded it. noPlan: final, the service has no seat plan (API 409) or no longer exists (404); offline: no answer. */
 export type SeatPlanLoad =
   | { state: 'loading' }
   | { state: 'ready'; plan: AsientosServicioDto }

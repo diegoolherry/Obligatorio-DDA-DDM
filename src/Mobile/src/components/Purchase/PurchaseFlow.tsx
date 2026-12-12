@@ -99,7 +99,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       const next = { ...current };
       for (const { orden, result } of results) {
         next[orden] = result.ok ? { state: 'ready', plan: result.data }
-          : { state: 'error', message: result.message, noPlan: result.status === 409, offline: result.kind === 'unknown' };
+          : { state: 'error', message: result.message, noPlan: result.status === 409 || result.status === 404, offline: result.kind === 'unknown' };
       }
       return next;
     });
@@ -132,8 +132,10 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   async function submitCreation(request: { key: string; tramos: SeleccionTramoCompraDto[] }, retry = false) {
     creating.current = true;
     setMessage(''); setState('creatingAttempt');
-    const result = await service.createAttempt(request.tramos, request.key);
-    creating.current = false;
+    let result: Awaited<ReturnType<PurchaseService['createAttempt']>>;
+    try { result = await service.createAttempt(request.tramos, request.key); }
+    catch { result = { ok: false, kind: 'ambiguous', message: 'No se pudo confirmar la creación del intento. No vuelva a crearlo automáticamente.' }; }
+    finally { creating.current = false; }
     if (!result.ok) {
       if (result.kind === 'ambiguous') { setState('uncertainCreate'); setMessage(result.message); return; }
       // A retry that fails for another reason does not prove the first create failed: keep the same request and key.

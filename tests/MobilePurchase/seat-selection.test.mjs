@@ -163,6 +163,8 @@ test('purchase flow: seats per leg, conflict reloads the plan and asks to confir
 test('purchase flow: any failed plan blocks the start, a 409 without seat legs is a visible error, and a failed retry keeps the key', () => {
   assert.match(flowSource, /return !load \|\| load\.state !== 'ready' \|\| \(mustConfirmSeats && !confirmedLegs\[leg\.orden\]\)/);
   assert.match(flowSource, /offline: result\.kind === 'unknown'/);
+  assert.match(flowSource, /noPlan: result\.status === 409 \|\| result\.status === 404/);
+  assert.match(flowSource, /finally \{ creating\.current = false; \}/);
   assert.match(flowSource, /if \(result\.kind === 'conflict' && seatLegs\.length === 0\) \{[\s\S]*?setState\('error'\); setMessage\('El itinerario ya no está disponible/);
   assert.match(flowSource, /if \(retry && result\.kind === 'error'\) \{ setState\('uncertainCreate'\)/);
   assert.match(flowSource, /await submitCreation\(creation, true\)/);
