@@ -31,8 +31,8 @@ export function hasMore(pages: ServicePages): boolean {
 export const maxServicePageSize = 50;
 
 /**
- * Reads every page of the day (for a screen that is not a FlatList, such as the ticket
- * validation chooser) and stops at the total, at an empty page or at the first failure.
+ * Reads every page of the day (for a screen that is not a FlatList; no screen uses it since FIN-034 moved
+ * the ticket validation chooser to the paged list) and stops at the total, at an empty page or at the first failure.
  */
 export async function loadAllPages(
   loadPage: (page: number, size: number) => Promise<LocationResult<PaginaServiciosUbicacionDto>>,

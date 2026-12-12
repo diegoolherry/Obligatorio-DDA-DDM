@@ -148,9 +148,9 @@ export function TicketValidationScreen({ session, service, locations, active }: 
 
   const detail = showDetail ? (
     <ServiceDetailScreen onBack={canChangeService ? changeService : undefined} backLabel="Cambiar servicio" backPosition="last">
-      <View className="rounded-xl border border-border-200 bg-surface-0 p-3" accessible
+      <View className="rounded-xl border border-border-200 bg-surface-0 p-3" accessible accessibilityRole="header"
         accessibilityLabel={`Tramo: ${chosen.origen} a ${chosen.destino}`}>
-        <Text accessibilityRole="header" className="text-lg font-bold text-ink-900">{chosen.origen} a {chosen.destino}</Text>
+        <Text className="text-lg font-bold text-ink-900">{chosen.origen} a {chosen.destino}</Text>
         <Text className="text-base text-ink-500">Solo se aceptan tickets y abonos de este tramo.</Text>
       </View>
 
