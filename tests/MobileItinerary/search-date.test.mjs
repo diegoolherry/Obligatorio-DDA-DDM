@@ -31,3 +31,18 @@ test('formatDisplayDate shows DD/MM/AAAA from yyyy-MM-dd', () => {
   assert.equal(formatDisplayDate('2026-12-13'), '13/12/2026');
   assert.equal(formatDisplayDate('2027-01-05'), '05/01/2027');
 });
+
+test('the date field is an accessible 48 dp button; only a confirmed pick changes the date and a search hides the calendar', async () => {
+  const { readFile: read } = await import('node:fs/promises');
+  const screen = await read(new URL('../../src/Mobile/src/components/Itinerary/ItinerarySearch.tsx', import.meta.url), 'utf8');
+  const field = screen.match(/function DateField\([\s\S]*?\r?\n\}/);
+  assert.ok(field, 'ItinerarySearch must keep the DateField component');
+  assert.match(field[0], /if \(event\.type === 'set' && selected\) onChange\(dateToApiDate\(selected\)\)/);
+  assert.match(field[0], /accessibilityRole="button"/);
+  assert.match(field[0], /accessibilityLabel=\{`\$\{text\}\./);
+  assert.match(field[0], /className="min-h-12 /);
+  assert.match(field[0], /const visible = open && !disabled;/);
+  assert.match(field[0], /onPress=\{\(\) => setOpen\(current => !current\)\}/);
+  assert.match(field[0], /\{visible && Platform\.OS === 'ios' && <Button label="Listo"/);
+  assert.match(screen, /fecha: date/);
+});

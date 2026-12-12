@@ -261,21 +261,25 @@ function DateField({ value, onChange, disabled }: { value: string; onChange: (va
     if (event.type === 'set' && selected) onChange(dateToApiDate(selected));
   }
   const text = `Fecha: ${formatDisplayDate(value)}`;
+  // iOS shows the calendar inline and tapping the already selected day fires no change: the field toggles it and
+  // «Listo» closes it. A search in progress hides it so the date cannot change mid-search.
+  const visible = open && !disabled;
   return (
     <View className="gap-1">
       <Pressable
-        accessibilityRole="button" accessibilityLabel={`${text}. Tocá para cambiar la fecha`}
-        accessibilityState={{ disabled }} disabled={disabled} onPress={() => setOpen(true)}
+        accessibilityRole="button" accessibilityLabel={`${text}. ${visible ? 'Tocá para cerrar el calendario' : 'Tocá para cambiar la fecha'}`}
+        accessibilityState={{ disabled, expanded: visible }} disabled={disabled} onPress={() => setOpen(current => !current)}
         className="min-h-12 justify-center rounded-md border-2 border-ink-300 bg-surface-0 px-4 active:bg-surface-100"
       >
         <Text className="text-base text-ink-900">{text}</Text>
       </Pressable>
-      {open && (
+      {visible && (
         <DateTimePicker
           value={apiDateToDate(value)} mode="date" display={Platform.OS === 'ios' ? 'inline' : 'default'}
           onChange={handleChange}
         />
       )}
+      {visible && Platform.OS === 'ios' && <Button label="Listo" variant="secondary" onPress={() => setOpen(false)} />}
     </View>
   );
 }
