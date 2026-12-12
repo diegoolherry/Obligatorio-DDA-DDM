@@ -3,8 +3,13 @@
 export type EstadoPago = 'pendiente' | 'desconocido' | 'aprobado' | 'rechazado' | 'devolucionPendiente' | 'devuelto';
 export type PoliticaAsiento = 'sinAsiento' | 'asignacionAutomatica';
 
-export interface SeleccionTramoCompraDto { orden: number; servicioId: string; }
-export interface IniciarIntentoCompraRequestDto { tramos: SeleccionTramoCompraDto[]; }
+/** numeroAsiento is optional (FIN-003): without it the API assigns the first free seat of that leg. */
+export interface SeleccionTramoCompraDto { orden: number; servicioId: string; numeroAsiento?: number; }
+/** claveCreacion makes the create idempotent: repeating it with the same selection returns the stored attempt. */
+export interface IniciarIntentoCompraRequestDto { claveCreacion?: string; tramos: SeleccionTramoCompraDto[]; }
+/** Seat availability for the service interval; read-only, it never reserves a seat. */
+export interface AsientoDisponibilidadDto { numero: number; disponible: boolean; }
+export interface AsientosServicioDto { servicioId: string; salidaId: string; asientos: AsientoDisponibilidadDto[]; }
 export interface IniciarIntentoCompraResponseDto {
   intentoId: string;
   itinerario: ItinerarioDto;
@@ -56,8 +61,9 @@ export interface IntentoPendienteResponseDto {
 }
 export interface SincronizarPagoResponseDto { pago: PagoResponseDto; compra: CompraConfirmadaResponseDto | null; }
 
+// conflict: the chosen seat (or the vehicle configuration) changed; the UI refreshes the plan before retrying.
 export type PurchaseResult<T> = { ok: true; data: T; status: number } | {
-  ok: false; kind: 'error' | 'ambiguous' | 'unknown'; message: string; status?: number;
+  ok: false; kind: 'error' | 'ambiguous' | 'unknown' | 'conflict'; message: string; status?: number;
 };
 export type PurchaseStartResult =
   | { kind: 'started'; payment: PagoResponseDto; status: number }

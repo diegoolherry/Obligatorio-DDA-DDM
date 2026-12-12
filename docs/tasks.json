@@ -1514,14 +1514,14 @@
       "name": "Desplegar la Web Blazor",
       "description": "Pedido de Diego (2026-12-08), después de la evaluación provisional del profesor (89/100), que pidió verificar la integración de todos los módulos. FIN-024 desplegó solo la API y la base MySQL en Railway; falta publicar la Web Blazor en el mismo proyecto, apuntando a la API desplegada.",
       "priority": "alta",
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-08T23:23:24-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-12T11:03:09-03:00",
       "completedAt": null,
       "completedBy": null,
-      "evidence": "",
+      "evidence": "PR pendiente; preparación local en feature/fin-027-web-railway, commit d43f680; main da49108 integrado.\nWebAuthentication 284/284, WebPurchase 279/279; build Web Release OK (NU1900). Docker no disponible.\nRevisión cruzada: Enzo pendiente; despliegue y confianza del proxy pendientes de Diego.",
       "area": [
         "Web",
         "Docs"
@@ -1937,11 +1937,11 @@
       "area": [
         "Mobile"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-11T14:50:33-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-12T11:05:55-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -1952,7 +1952,7 @@
         "La pantalla comunica carga, vacío, error, sin conexión, conflicto de asiento, cambio de configuración y pago pendiente/rechazado/no verificado sin depender solo del color, con objetivos táctiles accesibles, y no presenta la selección como reserva ni venta.",
         "Pruebas de cliente cubren la construcción de la solicitud con asientos elegidos, el conflicto 409 con reintento y los estados de error; un recorrido manual en dispositivo acredita la compra con asiento elegido."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-11 (decisión de alcance informada por Diego, con acuerdo de Enzo): amplía la selección de asiento a Mobile. Planificada, no iniciada."
+      "evidence": "Creada a pedido de Diego el 2026-12-11 (decisión de alcance informada por Diego, con acuerdo de Enzo): amplía la selección de asiento a Mobile. En curso desde 2026-12-12 en la rama feature/fin-030-asiento-mobile."
     },
     {
       "id": "FIN-031",
@@ -2010,11 +2010,11 @@
       "area": [
         "Mobile"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-12T12:12:05-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-12T12:13:43-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [],
@@ -2024,7 +2024,7 @@
         "La dependencia se instala con npx expo install (versión compatible con el SDK y Expo Go) y la aprobación del equipo queda registrada en el PR.",
         "Pruebas de cliente cubren la conversión de fecha a yyyy-MM-dd sin corrimiento de zona horaria; un recorrido manual en iOS y Android acredita la búsqueda."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-030 en iPhone: escribir la fecha como texto y al revés (AAAA-MM-DD) es incómodo. Diego eligió el calendario nativo. Planificada, no iniciada."
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-030 en iPhone: escribir la fecha como texto y al revés (AAAA-MM-DD) es incómodo. Diego eligió el calendario nativo. En curso desde 2026-12-12 en la rama feature/fin-033-fecha-nativa."
     },
     {
       "id": "FIN-034",
@@ -2047,7 +2047,30 @@
         "Se conservan el flujo de validación, sus estados (carga, error, sin conexión, permiso de cámara, resultado) y el idValidacion por escaneo; no cambia el contrato de la API.",
         "Pruebas de cliente existentes de TicketValidation siguen pasando; un recorrido manual en dispositivo con un cobrador acredita la validación."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12: con muchos servicios hay que bajar mucho para tocar «Validar». Diego eligió copiar el patrón de «Ubicación del servicio». En curso desde 2026-12-12 en la rama feature/fin-034-validar-detalle."
+      "evidence": "Creada a pedido de Diego el 2026-12-12: con muchos servicios hay que bajar mucho para tocar «Validar». Diego eligió copiar el patrón de «Ubicación del servicio». Planificada, no iniciada."
+    },
+    {
+      "id": "FIN-035",
+      "name": "Aviso «Sin conexión» compacto y descartable en Mobile",
+      "description": "El aviso global «Sin conexión» ocupa todo el ancho debajo del encabezado. Hacerlo compacto (sin ocupar todo el ancho) y descartable con una cruz arriba a la derecha; al cerrarlo, mientras siga sin conexión queda un indicador mínimo «Sin conexión».",
+      "priority": "baja",
+      "area": [
+        "Mobile"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T12:40:42-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "El aviso «Sin conexión» no ocupa todo el ancho y tiene una cruz arriba a la derecha, con etiqueta accesible y objetivo táctil de 48 dp.",
+        "Al cerrarlo, mientras siga sin conexión queda un indicador mínimo «Sin conexión» con texto, no solo color; al volver la conexión desaparece y un corte nuevo vuelve a mostrar el aviso completo.",
+        "Pruebas de cliente cubren la secuencia sin conexión → cerrado → indicador → reconexión → nuevo corte; un recorrido manual en dispositivo acredita el comportamiento."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-034 en iPhone: el cartel debería poder cerrarse con una cruz y no ocupar todo el ancho. Diego eligió que, al cerrarlo, quede un indicador mínimo. Planificada, no iniciada."
     }
   ]
 }

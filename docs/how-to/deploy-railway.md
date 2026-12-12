@@ -1,6 +1,6 @@
-# Desplegar la API y MySQL en Railway (FIN-024)
+# Desplegar API, MySQL y Web en Railway
 
-Guía para desplegar la API y una base MySQL administrada en [Railway](https://railway.com). Web y Mobile no se despliegan: solo apuntan a la URL pública por configuración. Es una demostración académica: **datos ficticios, pagos Mercado Pago solo en TEST, ninguna credencial real**.
+Guía para desplegar la API y una base MySQL administrada en [Railway](https://railway.com). La API/MySQL corresponden a FIN-024; la preparación local de Web a FIN-027 (sección 7). Mobile solo apunta a la URL pública por configuración. Es una demostración académica: **datos ficticios, pagos Mercado Pago solo en TEST, ninguna credencial real**.
 
 **Decidido (Diego, 2026-12-06):** plataforma Railway; en Producción la API acepta cualquier host/puerto/base si el usuario no es `root` y tiene contraseña; confía en `X-Forwarded-Proto`/`X-Forwarded-For` del proxy; y un comando de pre-deploy migra y siembra sin borrar nada.
 
@@ -101,9 +101,47 @@ Sin cambios de código; la URL es la raíz HTTPS del dominio público, sin ruta 
 - Web: `Api__BaseUrl=https://<dominio>.up.railway.app`.
 - Mobile: `EXPO_PUBLIC_API_URL=https://<dominio>.up.railway.app` y reiniciar Metro con `-c`. Para un APK instalable sin Metro, ver [APK Mobile con EAS](mobile-apk-eas.md).
 
+## 7. Preparar el servicio Web (FIN-027)
+
+**Estado: preparación local, NO despliegue comprobado.** Falta definir con Diego una identidad de proxy soportada por la plataforma, publicar desde `main` y obtener evidencia manual/revisión de Enzo. No copiar la política de confianza de la API: la Web usa una lista explícita y falla cerrada.
+
+### Resolver primero la confianza del proxy
+
+Railway documenta [TLS, `X-Forwarded-Proto` y WebSockets](https://docs.railway.com/networking/public-networking/specs-and-limits), pero esta preparación no tiene una garantía oficial de IP/CIDR estable del peer que conecta a Kestrel. **El despliegue funcional queda bloqueado** hasta establecer ese límite soportado con la plataforma; observar una IP una vez no alcanza. No adivinar rangos privados ni confiar en todo Internet.
+
+- `Proxy__KnownProxies__0`, `Proxy__KnownProxies__1`, etc.: IPs exactas verificadas del proxy inmediato; o `Proxy__KnownNetworks__0`, etc.: CIDR estrechos y verificados. No se suministran valores de Railway en el repositorio.
+- Sin entradas, se ignoran todos los encabezados reenviados, incluso desde loopback; HTTPS directo sigue funcionando. HTTP a `/ingreso` y `/_blazor` se rechaza, aunque envíe `X-Forwarded-Proto: https`.
+- Solo se procesa `X-Forwarded-Proto`, un salto y desde peers configurados. `X-Forwarded-For`/`Host` no alteran identidad, IP ni host; los encabezados no autentican al usuario. Las listas explícitas reemplazan los defaults de loopback.
+- Una entrada inválida, dirección no especificada o CIDR `/0` impide arrancar. No configurar `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`: la Web lo rechaza para evitar confianza global.
+
+El [middleware estándar de ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0) restaura el esquema antes de HSTS, límite HTTPS, redirección, antiforgery y SignalR. No se desactiva el límite existente para resolver redirecciones.
+
+### Configuración en el dashboard, después del merge autorizado
+
+1. Crear **otro servicio Web** del mismo repositorio/proyecto; rama `main`, *Root Directory* `src/Web/Web-App`, builder **Dockerfile**, archivo `Dockerfile` relativo a esa raíz. No cambiar API ni MySQL.
+2. Configurar `Api__BaseUrl=https://<dominio-publico-api>` (raíz HTTPS pública, sin ruta/query/credenciales) y únicamente las entradas de confianza verificadas arriba. No usar HTTP privado como atajo. `ASPNETCORE_ENVIRONMENT=Production` ya está en la imagen.
+3. Mantener **una réplica**: los circuitos InteractiveServer y la sesión son memoria del proceso; [Railway no ofrece sticky sessions](https://docs.railway.com/reference/scaling). No agregar Redis, Azure SignalR ni nuevas dependencias en este corte.
+4. No sobrescribir *Start Command*: la imagen ejecuta `Web-App.dll` escuchando HTTP en el `PORT` inyectado (8080 como fallback local), con usuario no root. **Sin pre-deploy**: no copiar migraciones/seed de API. No cargar DB, JWT, Mercado Pago ni OpenRouter en Web.
+5. Configurar *Healthcheck Path* `/health` y generar un dominio público HTTPS para Web. El destino es el puerto del contenedor. Si se restringe `AllowedHosts`, incluir el dominio Web y `healthcheck.railway.app` para el sondeo, según la [guía de healthchecks](https://docs.railway.com/reference/healthchecks).
+6. Desplegar solo cuando esté resuelta la confianza. `GET`/`HEAD /health` responde HTTP 200 sin redirección, autenticación, API ni DB: prueba vida del proceso, **no** disponibilidad funcional, interactividad ni cero interrupciones.
+
+No crear `railway.json` para este servicio: [Config as Code está deprecado](https://docs.railway.com/config-as-code/reference) (consulta 2026-12-12; compatibilidad legacy hasta 2027-01-01). Los ajustes anteriores quedan en el dashboard; migrar el archivo legacy de API está fuera de FIN-027.
+
+### Evidencia manual pendiente para el PR
+
+Con autorización posterior al merge y usuarios/datos ficticios existentes, Diego debe registrar URL pública, commit desplegado, fecha y resultado de cada paso (sin tokens, contraseñas ni payloads sensibles):
+
+1. Abrir Web por HTTPS y comprobar certificado válido, assets y búsqueda contra API. `/health` debe dar 200 también al sondeo HTTP interno, no 307.
+2. En DevTools, comprobar negociación `/_blazor/negotiate` y conexión WebSocket `wss` con **101**; interactuar, cortar/restaurar conectividad y comprobar reconexión. HTML 200 no acredita SignalR.
+3. Ingresar, buscar viaje, completar una compra **TEST**, verificar pago autoritativo y QR en Mis compras; no crear cuentas/datos mediante scripts de despliegue ni usar pagos reales.
+4. Abrir «Ubicación del servicio», autorizar/rechazar geolocalización y verificar respuesta/recuperación. Confirmar interacción después de reconectar.
+5. Tras un reinicio controlado autorizado, comprobar recuperación; puede perderse el circuito y exigirse reingreso. El healthcheck no garantiza continuidad de sesiones. Enzo confirma los criterios originales antes de cerrar FIN-027.
+
+Comprobación local sin infraestructura: `dotnet run --no-restore --project tests/WebAuthentication/WebAuthentication.csproj`, `dotnet run --no-restore --project tests/WebPurchase/WebPurchase.csproj` y `dotnet build --no-restore src/Web/Web-App/Web-App/Web-App.csproj -c Release`. No equivalen al recorrido desplegado.
+
 ## Límites conocidos
 
 - El build de la imagen no se verificó localmente.
-- El proxy se confía solo en Production; fuera de ella la API ignora `X-Forwarded-*` y sigue exigiendo HTTPS directo.
+- En la API, el proxy se confía solo en Production; fuera de ella se ignora `X-Forwarded-*` y sigue exigiendo HTTPS directo.
 - La demo desplegada no autoriza credenciales ni usuarios reales ni cobros reales.
 - Sin revocación de JWT (riesgo ya aceptado, ver [contratos de autenticación](../reference/auth-contracts.md)).
