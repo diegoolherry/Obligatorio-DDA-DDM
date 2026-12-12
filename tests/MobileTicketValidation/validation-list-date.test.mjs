@@ -11,7 +11,7 @@ const { module: { describeServiceDay } } = await load('utils/serviceDay.ts');
 // TSX cannot be stripped by node, so the screen is only checked statically.
 const screenSource = await readFile(new URL('../../src/Mobile/src/components/TicketValidation/TicketValidationScreen.tsx', import.meta.url), 'utf8');
 
-test('services departing on the device day read «de hoy» with weekday and date', () => {
+test('services departing on Uruguay\'s current day read «de hoy» with weekday and date', () => {
   const day = describeServiceDay('2026-12-12T07:00:00', new Date('2026-12-12T23:59:00-03:00'));
   assert.equal(day.text, 'Servicios de hoy, sáb 12/12');
   assert.equal(day.accessibilityLabel, 'Servicios de hoy, sábado 12 de diciembre');
