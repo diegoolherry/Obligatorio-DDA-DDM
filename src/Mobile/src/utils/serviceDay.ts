@@ -17,7 +17,7 @@ function pad(value: number): string {
 
 /**
  * Heading for the day of a list of services. The page DTO carries no date, so it is read from the Uruguay
- * local departure («2026-12-12T07:00:00», no zone) of a service. «Hoy» compares with the device's local date.
+ * local departure («2026-12-12T07:00:00», no zone) of a service. «Hoy» compares with today's date in Uruguay.
  * The text is parsed, never converted through UTC, so no time zone can move the day. Undefined if unreadable.
  */
 export function describeServiceDay(localDeparture: string, today: Date): ServiceDayHeading | undefined {
@@ -29,7 +29,9 @@ export function describeServiceDay(localDeparture: string, today: Date): Service
   const calendar = new Date(Date.UTC(year, month - 1, day));
   if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return undefined;
   const weekday = calendar.getUTCDay();
-  const isToday = today.getFullYear() === year && today.getMonth() === month - 1 && today.getDate() === day;
+  // «Hoy» is Uruguay's date, like the server's (UTC-3, no daylight saving), not the phone's time zone.
+  const uruguay = new Date(today.getTime() - 3 * 60 * 60 * 1000);
+  const isToday = uruguay.getUTCFullYear() === year && uruguay.getUTCMonth() === month - 1 && uruguay.getUTCDate() === day;
   const lead = isToday ? 'Servicios de hoy,' : 'Servicios del';
   return {
     text: `${lead} ${shortWeekdays[weekday]} ${pad(day)}/${pad(month)}`,
