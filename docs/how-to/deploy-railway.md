@@ -103,6 +103,8 @@ Sin cambios de código; la URL es la raíz HTTPS del dominio público, sin ruta 
 
 ## 7. Desplegar el servicio Web (FIN-027)
 
+**Verificado (2026-12-12):** servicio `web` desde `main` en https://web-production-e68822ce.up.railway.app; recorrido Web de esta sección completo (PRs #223 y #224).
+
 **Decidido (Diego, 2026-12-12):** la Web confía en el proxy igual que la API. En Production acepta `X-Forwarded-Proto`/`X-Forwarded-For` del proxy inmediato sin lista de IPs, porque Railway no publica IPs fijas de su proxy y el contenedor solo es alcanzable a través de él. Esto reemplaza la lista explícita fail-closed del PR #217.
 
 - Fuera de Production se ignoran los encabezados reenviados: `/ingreso` y `/_blazor` siguen exigiendo HTTPS real.
@@ -124,9 +126,9 @@ No crear `railway.json` para este servicio: [Config as Code está deprecado](htt
 Con usuarios y datos ficticios, registrar URL pública, commit desplegado, fecha y resultado de cada paso (sin tokens, contraseñas ni payloads sensibles):
 
 1. Abrir Web por HTTPS: certificado válido, assets y búsqueda contra la API.
-2. En DevTools, `/_blazor/negotiate` y WebSocket `wss` con **101**; cortar/restaurar conectividad y comprobar reconexión.
+2. En DevTools, `/_blazor/negotiate` y WebSocket `wss` con **101**; cortar/restaurar conectividad y comprobar reconexión. El modo «Offline» de DevTools puede no cerrar un WebSocket abierto: cortá la red real o recargá tras restaurarla.
 3. Ingresar, buscar viaje, completar una compra **TEST** y verificar el QR en Mis compras.
-4. Abrir «Ubicación del servicio», autorizar/rechazar geolocalización y verificar la respuesta.
+4. Abrir «Ubicación del servicio» y comprobar que carguen la lista de servicios y el mapa (la Web no pide geolocalización; eso es de Mobile).
 5. Tras un reinicio, comprobar recuperación; puede perderse el circuito y exigirse reingreso. Enzo confirma los criterios originales antes de cerrar FIN-027.
 
 Comprobación local sin infraestructura: `dotnet run --no-restore --project tests/WebAuthentication/WebAuthentication.csproj`, `dotnet run --no-restore --project tests/WebPurchase/WebPurchase.csproj` y `dotnet build --no-restore src/Web/Web-App/Web-App/Web-App.csproj -c Release`. No equivalen al recorrido desplegado.
