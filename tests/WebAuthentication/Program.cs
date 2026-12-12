@@ -864,6 +864,14 @@ int proxyIndex = source.IndexOf("app.UsarProxyYSalud(app.Environment);", StringC
 Check(proxyIndex >= 0 && proxyIndex < source.IndexOf("app.UseHsts();", StringComparison.Ordinal)
     && proxyIndex < guardIndex && redirectIndex < source.IndexOf("app.UseAntiforgery();", StringComparison.Ordinal),
     "production proxy and health before HSTS, guard, redirect and antiforgery (source check)");
+// FIN-027: the SDK restores blazor.web.js (Microsoft.AspNetCore.App.Internal.Assets) only when it sees .razor files,
+// so the image must restore with the sources copied; a csproj-only restore plus --no-restore publishes without it.
+string dockerfile = ancestor == null ? "" : File.ReadAllText(Path.Combine(ancestor.FullName, "src/Web/Web-App/Dockerfile"));
+int copySources = dockerfile.IndexOf("COPY Web-App/ Web-App/", StringComparison.Ordinal);
+int firstRestore = dockerfile.IndexOf("dotnet restore", StringComparison.Ordinal);
+int publish = dockerfile.IndexOf("dotnet publish", StringComparison.Ordinal);
+Check(copySources >= 0 && publish > copySources && (firstRestore < 0 || firstRestore > copySources),
+    "Dockerfile restores after copying the .razor sources so blazor.web.js is published (source check)");
 Console.WriteLine($"{checks - failures}/{checks} PASS");
 return failures == 0 ? 0 : 1;
 
