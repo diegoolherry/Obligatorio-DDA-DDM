@@ -633,6 +633,69 @@ test('loadAllPages needs a bound listCollectorServices: the unbound method loses
 });
 
 test('the validation screen does not pass listCollectorServices unbound', () => {
-  assert.doesNotMatch(screenSource, /loadAllPages\(\s*locations\.listCollectorServices\s*\)/);
-  assert.match(screenSource, /loadAllPages\(\(page, size\) => locations\.listCollectorServices\(page, size\)\)/);
+  assert.doesNotMatch(screenSource, /listPage = useCallback\(\s*locations\.listCollectorServices\s*[,)]/);
+  assert.match(screenSource, /\(page: number, size: number\) => locations\.listCollectorServices\(page, size\)/);
+  assert.match(screenSource, /useServicePages\(listPage, allowed\)/);
+});
+
+// ---- FIN-034: list → detail, validate without scrolling ---------------------------------------
+
+const partsSource = await readFile(new URL('../../src/Mobile/src/components/Location/LocationParts.tsx', import.meta.url), 'utf8');
+
+test('the services are a paged list screen and the old radio list inside a ScrollView is gone', () => {
+  assert.match(screenSource, /<ServiceChooser/);
+  assert.match(screenSource, /onEndReached=\{loadMore\}/);
+  assert.match(screenSource, /<MoreServices/);
+  assert.match(screenSource, /<ListWithDetail list=\{list\} detail=\{detail\} \/>/);
+  assert.doesNotMatch(screenSource, /ServiceOptions|<ScrollView|loadAllPages/);
+  assert.doesNotMatch(partsSource, /export function ServiceOptions/);
+});
+
+test('choosing a service selects it in the flow and opens the detail', () => {
+  assert.match(screenSource, /onSelect=\{openService\}/);
+  const open = screenSource.slice(screenSource.indexOf('function openService'), screenSource.indexOf('function changeService'));
+  assert.match(open, /flow\.selectService\(id\)/);
+  assert.match(open, /setDetailOpen\(true\)/);
+  assert.match(screenSource, /const showDetail = state\.kind !== 'selecting' \|\| \(detailOpen && state\.servicioId !== undefined\)/);
+  assert.match(screenSource, /<ServiceDetailScreen[^>]*>/);
+});
+
+test('the detail shows the chosen service first and the validate action before any other content', () => {
+  const detail = screenSource.slice(screenSource.indexOf('const detail = showDetail'));
+  const card = detail.indexOf('Tramo: ${chosen.origen} a ${chosen.destino}');
+  const scan = detail.indexOf('label="Escanear"');
+  assert.ok(card > 0 && scan > card, 'chosen service, then «Escanear»');
+  for (const later of ["state.kind === 'permission-explain'", "state.kind === 'scanning'", "state.kind === 'result'", 'label="Cambiar servicio"']) {
+    assert.ok(detail.indexOf(later) < 0 || detail.indexOf(later) > scan, `${later} comes after «Escanear»`);
+  }
+  // The detail has no list above it: the back action is rendered last by ServiceDetailScreen.
+  assert.match(screenSource, /backPosition="last"/);
+  assert.match(partsSource, /\{backPosition === 'first' && back\}\s*\{children\}\s*\{backPosition === 'last' && back\}/);
+  assert.match(partsSource, /backPosition = 'first'/); // the location screens keep «Volver a la lista» on top
+});
+
+test('«Cambiar servicio» returns to the list, keeping the chosen service, and is hidden while busy', () => {
+  assert.match(screenSource, /backLabel="Cambiar servicio"/);
+  assert.match(screenSource, /onBack=\{canChangeService \? changeService : undefined\}/);
+  const change = screenSource.slice(screenSource.indexOf('function changeService'), screenSource.indexOf('const canChangeService'));
+  assert.match(change, /flow\.backToSelection\(\)/);
+  assert.match(change, /setDetailOpen\(false\)/);
+  assert.match(screenSource, /canChangeService = state\.kind === 'selecting' \|\| state\.kind === 'result' \|\| state\.kind === 'network-error'/);
+  assert.doesNotMatch(screenSource, /Cambiar tramo/);
+});
+
+test('the flow keeps the service on «Cambiar servicio» and every permission and result state stays in the detail', () => {
+  const flow = new TicketValidationFlow({ validate: async () => ({ ok: false, failure: 'network', message: 'x' }) }, () => ID);
+  flow.selectService('SV-01');
+  flow.requestScan({ status: 'granted', canAskAgain: true });
+  flow.cancel();
+  assert.deepEqual(flow.state, { kind: 'selecting', servicioId: 'SV-01' }); // the detail reopens with the same service
+  for (const kind of ['permission-explain', 'permission-denied', 'scanning', 'validating', 'result', 'network-error']) {
+    assert.match(screenSource, new RegExp(`state\\.kind === '${kind}'`));
+  }
+  const detailStart = screenSource.indexOf('const detail = showDetail');
+  for (const kind of ['permission-explain', 'permission-denied', 'scanning', 'validating', 'result', 'network-error']) {
+    assert.ok(screenSource.indexOf(`state.kind === '${kind}'`, detailStart) > detailStart);
+  }
+  assert.match(screenSource, /new TicketValidationFlow\(service\)/); // idValidacion per scan stays in the flow
 });

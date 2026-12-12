@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, AppState, Linking, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, AppState, Linking, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import type { PermissionResponse } from 'expo-camera';
-import type { ServicioUbicacionDto } from '../../contracts/location';
+import { useServicePages } from '../../hooks/useServicePages';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { ILocationService } from '../../services/Location/ILocationService';
 import { formatUruguayDateTime } from '../../services/Location/locationFormat';
-import { loadAllPages } from '../../services/Location/servicePages';
 import { TicketValidationFlow } from '../../services/TicketValidation/TicketValidationFlow';
 import type { CameraPermissionInfo } from '../../services/TicketValidation/TicketValidationFlow';
 import type { ITicketValidationService } from '../../services/TicketValidation/ITicketValidationService';
@@ -16,14 +15,8 @@ import {
 import type { ChosenService } from '../../services/TicketValidation/ticketValidationFormat';
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
-import { ServiceOptions } from '../Location/LocationParts';
+import { ListWithDetail, MoreServices, ServiceChooser, ServiceDetailScreen, parts } from '../Location/LocationParts';
 import { ValidationResultCard } from './ValidationResultCard';
-
-type ServicesState =
-  | { status: 'loading' }
-  | { status: 'error'; message: string }
-  | { status: 'empty' }
-  | { status: 'ready'; services: ServicioUbicacionDto[] };
 
 function toInfo(permission: PermissionResponse): CameraPermissionInfo {
   return {
@@ -48,34 +41,17 @@ export function TicketValidationScreen({ session, service, locations, active }: 
   const subscribe = useCallback((onChange: () => void) => flow.subscribe(() => onChange()), [flow]);
   const state = useSyncExternalStore(subscribe, () => flow.state);
   const [, requestPermission, getPermission] = useCameraPermissions();
-  const [services, setServices] = useState<ServicesState>({ status: 'loading' });
+  /** Whether the chosen service's detail is open over the list («Cambiar servicio» closes it). */
+  const [detailOpen, setDetailOpen] = useState(false);
   const busy = useRef(false);
-  const mounted = useRef(true);
-  const loadCounter = useRef(0);
+  const listPage = useCallback((page: number, size: number) => locations.listCollectorServices(page, size), [locations]);
+  const { services, more, reload, loadMore } = useServicePages(listPage, allowed);
 
   useEffect(() => {
-    mounted.current = true;
-    return () => { mounted.current = false; };
-  }, []);
-
-  const loadServices = useCallback(() => {
-    const id = ++loadCounter.current;
-    setServices({ status: 'loading' });
-    void loadAllPages((page, size) => locations.listCollectorServices(page, size)).then(result => {
-      if (!mounted.current || id !== loadCounter.current) return;
-      if (!result.ok) setServices({ status: 'error', message: result.message });
-      else setServices(result.data.length === 0 ? { status: 'empty' } : { status: 'ready', services: result.data });
-    });
-  }, [locations]);
-
-  useEffect(() => {
-    if (!allowed) {
-      flow.reset(); // the session ended: nothing from the previous collector stays on screen
-      return undefined;
-    }
-    loadServices();
-    return () => { loadCounter.current++; };
-  }, [allowed, flow, loadServices]);
+    if (allowed) return;
+    flow.reset(); // the session ended: nothing from the previous collector stays on screen
+    setDetailOpen(false);
+  }, [allowed, flow]);
 
   // The permission may be changed in Ajustes: read it again when the app comes back to the foreground.
   useEffect(() => {
@@ -122,17 +98,31 @@ export function TicketValidationScreen({ session, service, locations, active }: 
   }
 
   const chosenService = services.status === 'ready' && state.servicioId !== undefined
-    ? services.services.find(item => item.id === state.servicioId) : undefined;
+    ? services.pages.services.find(item => item.id === state.servicioId) : undefined;
   const chosen: ChosenService = chosenService ?? { origen: 'Tramo', destino: 'elegido', salida: '' };
+  const showDetail = state.kind !== 'selecting' || (detailOpen && state.servicioId !== undefined);
 
-  return (
-    <ScrollView contentContainerClassName="gap-4 p-4">
-      {state.kind === 'selecting' && (
-        <>
-          <View>
-            <Text accessibilityRole="header" className="text-3xl font-bold text-ink-900">Validar ticket o abono</Text>
-            <Text className="text-base text-ink-500">Elegí el tramo del servicio actual.</Text>
-          </View>
+  function openService(id: string) {
+    flow.selectService(id);
+    setDetailOpen(true);
+  }
+  /** «Cambiar servicio»: back to the list keeping the chosen service marked. Only offered when nothing is in progress. */
+  function changeService() {
+    flow.backToSelection(); // no-op unless an answer is on screen
+    setDetailOpen(false);
+  }
+  const canChangeService = state.kind === 'selecting' || state.kind === 'result' || state.kind === 'network-error';
+
+  const list = (
+    <ServiceChooser
+      services={services.status === 'ready' ? services.pages.services : []}
+      selectedId={state.servicioId}
+      onSelect={openService}
+      onEndReached={loadMore}
+      header={(
+        <View className={parts.header}>
+          <Text accessibilityRole="header" className="text-3xl font-bold text-ink-900">Validar ticket o abono</Text>
+          <Text className="text-base text-ink-500">Elegí el tramo del servicio actual.</Text>
           {services.status === 'loading' && (
             <View className="min-h-12 flex-row items-center gap-2" accessibilityLiveRegion="polite">
               <ActivityIndicator accessibilityLabel="Cargando servicios" color="#141414" />
@@ -140,28 +130,33 @@ export function TicketValidationScreen({ session, service, locations, active }: 
             </View>
           )}
           {services.status === 'error' && (
-            <Banner kind="error" actionLabel="Reintentar" onAction={loadServices}>{services.message}</Banner>
+            <Banner kind="error" actionLabel="Reintentar" onAction={reload}>{services.message}</Banner>
           )}
           {services.status === 'empty' && (
-            <Banner kind="info" actionLabel="Actualizar" onAction={loadServices}>No tenés servicios asignados, así que no hay tramos para validar.</Banner>
+            <Banner kind="info" actionLabel="Actualizar" onAction={reload}>No tenés servicios asignados, así que no hay tramos para validar.</Banner>
           )}
-          {services.status === 'ready' && (
-            <>
-              <ServiceOptions services={services.services} selectedId={state.servicioId} onSelect={id => flow.selectService(id)} />
-              <Text className="text-base text-ink-500">Solo se aceptan tickets y abonos de este tramo.</Text>
-              <Button label="Escanear" disabled={state.servicioId === undefined}
-                onPress={() => { void withPermission(readPermission, info => flow.requestScan(info)); }} />
-            </>
-          )}
-        </>
-      )}
-
-      {state.kind !== 'selecting' && (
-        <View className="rounded-xl border border-border-200 bg-surface-0 p-3" accessible
-          accessibilityLabel={`Tramo: ${chosen.origen} a ${chosen.destino}`}>
-          <Text className="text-lg font-bold text-ink-900">{chosen.origen} a {chosen.destino}</Text>
-          <Text className="text-base text-ink-500">Solo se aceptan tickets y abonos de este tramo.</Text>
+          {services.status === 'ready' && <Text className="text-base text-ink-500">Tocá un servicio para escanear y validar.</Text>}
         </View>
+      )}
+      footer={(
+        <View className={parts.footer}>
+          <MoreServices more={more} onRetry={loadMore} />
+        </View>
+      )}
+    />
+  );
+
+  const detail = showDetail ? (
+    <ServiceDetailScreen onBack={canChangeService ? changeService : undefined} backLabel="Cambiar servicio" backPosition="last">
+      <View className="rounded-xl border border-border-200 bg-surface-0 p-3" accessible
+        accessibilityLabel={`Tramo: ${chosen.origen} a ${chosen.destino}`}>
+        <Text accessibilityRole="header" className="text-lg font-bold text-ink-900">{chosen.origen} a {chosen.destino}</Text>
+        <Text className="text-base text-ink-500">Solo se aceptan tickets y abonos de este tramo.</Text>
+      </View>
+
+      {state.kind === 'selecting' && (
+        <Button label="Escanear" disabled={state.servicioId === undefined}
+          onPress={() => { void withPermission(readPermission, info => flow.requestScan(info)); }} />
       )}
 
       {state.kind === 'permission-explain' && (
@@ -217,7 +212,6 @@ export function TicketValidationScreen({ session, service, locations, active }: 
         <>
           <ValidationResultCard view={describeValidation(state.result, chosen, formatUruguayDateTime)} />
           <Button label="Escanear otro" onPress={() => flow.scanAnother()} />
-          <Button label="Cambiar tramo" variant="secondary" onPress={() => flow.backToSelection()} />
         </>
       )}
 
@@ -226,9 +220,10 @@ export function TicketValidationScreen({ session, service, locations, active }: 
           <ValidationResultCard view={describeUnconfirmed(state.message, chosen)} />
           {canRetryFailure(state.failure) && <Button label="Reintentar" onPress={() => flow.retry()} />}
           <Button label="Escanear otro" variant="secondary" onPress={() => flow.scanAnother()} />
-          <Button label="Cambiar tramo" variant="secondary" onPress={() => flow.backToSelection()} />
         </>
       )}
-    </ScrollView>
-  );
+    </ServiceDetailScreen>
+  ) : null;
+
+  return <ListWithDetail list={list} detail={detail} />;
 }
