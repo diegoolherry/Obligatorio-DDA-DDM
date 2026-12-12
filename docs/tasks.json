@@ -2048,6 +2048,29 @@
         "Pruebas de cliente existentes de TicketValidation siguen pasando; un recorrido manual en dispositivo con un cobrador acredita la validación."
       ],
       "evidence": "Creada a pedido de Diego el 2026-12-12: con muchos servicios hay que bajar mucho para tocar «Validar». Diego eligió copiar el patrón de «Ubicación del servicio». Planificada, no iniciada."
+    },
+    {
+      "id": "FIN-035",
+      "name": "Aviso «Sin conexión» compacto y descartable en Mobile",
+      "description": "El aviso global «Sin conexión» ocupa todo el ancho debajo del encabezado. Hacerlo compacto (sin ocupar todo el ancho) y descartable con una cruz arriba a la derecha; al cerrarlo, mientras siga sin conexión queda un indicador mínimo «Sin conexión».",
+      "priority": "baja",
+      "area": [
+        "Mobile"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T12:40:42-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "El aviso «Sin conexión» no ocupa todo el ancho y tiene una cruz arriba a la derecha, con etiqueta accesible y objetivo táctil de 48 dp.",
+        "Al cerrarlo, mientras siga sin conexión queda un indicador mínimo «Sin conexión» con texto, no solo color; al volver la conexión desaparece y un corte nuevo vuelve a mostrar el aviso completo.",
+        "Pruebas de cliente cubren la secuencia sin conexión → cerrado → indicador → reconexión → nuevo corte; un recorrido manual en dispositivo acredita el comportamiento."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-034 en iPhone: el cartel debería poder cerrarse con una cruz y no ocupar todo el ancho. Diego eligió que, al cerrarlo, quede un indicador mínimo. Planificada, no iniciada."
     }
   ]
 }
