@@ -1976,6 +1976,31 @@
         "Las altas o ediciones de paradas con tildes posteriores a la corrección se guardan y se leen correctamente en producción."
       ],
       "evidence": "(1) PR pendiente (rama docs/fin-031-encoding): sin cambios de código ni de esquema; la causa se documentó en docs/how-to/troubleshooting.md: «OmbÃºes» lo producía la decodificación de curl.exe en Windows PowerShell 5.1, no la base.\n(2) 2026-12-12 en Railway: GET /api/paradas devuelve 11 paradas con «Ombúes» en UTF-8 (4f6d62c3ba6573, charset=utf-8); POST 201 y PUT 200 de una parada de prueba con Ñ/ú/Ó/é se leen con los mismos bytes; DELETE 204 y el total vuelve a 11.\n(3) Implementó Diego; revisión cruzada de Enzo pendiente."
+    },
+    {
+      "id": "FIN-032",
+      "name": "Fijar utf8mb4 en las columnas de texto del catálogo",
+      "description": "Riesgo latente detectado en la verificación de FIN-031 (2026-12-12): parada.nombre (BerrutiDbContext.cs:112) y los nombres de ruta, bloque_horario y feriado no declaran charset ni collation, a diferencia de usuario y rol (utf8mb4/utf8mb4_bin). Toman el valor por defecto de la base; si en Railway fuera latin1, los caracteres fuera de latin1 (por ejemplo, emoji) se perderían. Hoy no hay falla observada.",
+      "priority": "baja",
+      "area": [
+        "API"
+      ],
+      "status": "pending",
+      "assignee": null,
+      "reviewer": null,
+      "createdAt": "2026-12-12T10:38:34-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-031"
+      ],
+      "acceptanceCriteria": [
+        "Se consulta information_schema en Railway y se documenta el charset y la collation reales de las columnas de texto del catálogo.",
+        "Si alguna no es utf8mb4, una migración de EF Core con su script en scripts/database/ la convierte sin perder datos ni identificadores, con respaldo previo en producción.",
+        "Una parada con un carácter fuera de latin1 se guarda y se lee correctamente en producción."
+      ],
+      "evidence": ""
     }
   ]
 }
