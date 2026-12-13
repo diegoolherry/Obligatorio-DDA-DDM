@@ -38,10 +38,11 @@ const captionText: Record<ResultTone, string> = {
 export function ValidationResultCard({ view }: { view: ResultView }) {
   return (
     <View className="gap-4">
-      <View className={box[view.tone]} accessibilityLiveRegion="assertive" accessible accessibilityLabel={`${view.title}. ${view.message}${view.highlight ? ` ${view.highlight.value} ${view.highlight.caption}.` : ''}`}>
+      <View className={box[view.tone]} accessibilityLiveRegion="assertive" accessible accessibilityLabel={`${view.title}. ${view.message}${view.ticketLine ? ` ${view.ticketLine}.` : ''}${view.highlight ? ` ${view.highlight.value} ${view.highlight.caption}.` : ''}`}>
         <Text className={glyphText[view.tone]} accessibilityElementsHidden importantForAccessibility="no">{view.glyph}</Text>
         <Text accessibilityRole="header" className={titleText[view.tone]}>{view.title}</Text>
         <Text className={messageText[view.tone]}>{view.message}</Text>
+        {view.ticketLine && <Text className={captionText[view.tone]} style={{ textAlign: 'center' }}>{view.ticketLine}</Text>}
         {view.highlight && (
           <View className="items-center">
             <Text className={highlightText[view.tone]}>{view.highlight.value}</Text>

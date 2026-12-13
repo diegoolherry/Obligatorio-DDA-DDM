@@ -1,13 +1,19 @@
 ﻿import type { IAuthenticationService } from '../Authentication/IAuthenticationService';
 import type { ItinerarioDto, TramoItinerarioDto } from '../../contracts/itinerary';
 import type {
-  CotizarCompraResponseDto, IniciarIntentoCompraResponseDto, IntentoPendienteResponseDto, PagoResponseDto,
+  AsientosServicioDto, CotizarCompraResponseDto, IniciarIntentoCompraResponseDto, IntentoPendienteResponseDto, PagoResponseDto,
   PurchaseResult, PurchaseStartResult, SeleccionTramoCompraDto, SincronizarPagoResponseDto,
 } from '../../contracts/purchase';
 
 const genericMessage = 'La API no pudo completar la compra. Revise la conexión e intente verificar el estado.';
 const unauthenticatedMessage = 'Ingrese con tu cuenta de pasajero para continuar.';
 const ambiguousCreateMessage = 'No se pudo confirmar la creación del intento. No vuelva a crearlo automáticamente.';
+
+const seatConflictMessage = 'El asiento elegido ya no está disponible o cambió la configuración del vehículo. Volvé a elegir o confirmá la asignación automática antes de reintentar.';
+const seatNotAllowedMessage = 'Uno de los servicios no admite elegir asiento. Dejá que el servidor lo asigne.';
+const noSeatPlanMessage = 'El servicio no tiene un plano de asientos.';
+const seatsOfflineMessage = 'No se pudo consultar la disponibilidad de asientos. Revisá la conexión e intentá de nuevo.';
+const seatsErrorMessage = 'No se pudo consultar la disponibilidad de asientos.';
 
 const pendingMessage = 'No se pudo consultar si tenés una compra pendiente. Revisá la conexión e intentá de nuevo.';
 
@@ -57,6 +63,15 @@ const isSync = (value: unknown): value is SincronizarPagoResponseDto => isRecord
   && isPayment(value.pago) && (value.compra === null || isPurchase(value.compra));
 const isPending = (value: unknown): value is IntentoPendienteResponseDto => isRecord(value)
   && isAttempt(value.intento) && (value.pago === null || (isPayment(value.pago) && value.pago.intentoId === value.intento.intentoId));
+const isSeatPlan = (value: unknown, servicioId: string): value is AsientosServicioDto => isRecord(value)
+  && value.servicioId === servicioId && nonEmpty(value.salidaId) && Array.isArray(value.asientos)
+  && value.asientos.every(seat => isRecord(seat) && Number.isInteger(seat.numero) && Number(seat.numero) > 0
+    && typeof seat.disponible === 'boolean')
+  && new Set(value.asientos.map(seat => seat.numero)).size === value.asientos.length;
+const isSeatNumber = (value: unknown): boolean => value === undefined || (Number.isInteger(value) && Number(value) > 0);
+const isCreationKey = (value: string): boolean =>
+  /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(value) && /[1-9a-fA-F]/.test(value);
+const safeId = (id: string): boolean => /^[A-Za-z0-9-]+$/.test(id);
 const attemptPath = (id: string): string | undefined => /^[A-Za-z0-9-]+$/.test(id)
   ? `/api/intentos-compra/${id}` : undefined;
 
@@ -72,16 +87,46 @@ export function canFinishPurchase(state: string, holdUntil: string | undefined, 
   return Number.isFinite(deadline) && deadline <= now;
 }
 
+/**
+ * FIN-030: request legs in route order. Only legs with automatic assignment carry a chosen seat; a leg without a choice
+ * (or a sinAsiento leg) is sent without numeroAsiento, so the API keeps assigning it automatically.
+ */
+export function buildSeatSelection(tramos: TramoItinerarioDto[], chosen: Record<number, number | undefined>): SeleccionTramoCompraDto[] {
+  return [...tramos].sort((a, b) => a.orden - b.orden).map(({ orden, servicioId, politicaAsiento }) => {
+    const seat = politicaAsiento === 'asignacionAutomatica' ? chosen[orden] : undefined;
+    return seat === undefined ? { orden, servicioId } : { orden, servicioId, numeroAsiento: seat };
+  });
+}
+
 export class PurchaseService {
   private readonly authentication: IAuthenticationService;
 
   constructor(authentication: IAuthenticationService) { this.authentication = authentication; }
 
-  async createAttempt(tramos: SeleccionTramoCompraDto[]): Promise<PurchaseResult<IniciarIntentoCompraResponseDto>> {
-    if (tramos.length < 1 || tramos.some(item => !Number.isInteger(item.orden) || item.orden < 1 || !item.servicioId)) {
+  // FIN-030: read-only seat plan of the service interval; it never reserves a seat. The endpoint is public, but it is
+  // only called inside the passenger purchase (which already requires the session), so it reuses that request path.
+  async getSeatAvailability(servicioId: string): Promise<PurchaseResult<AsientosServicioDto>> {
+    if (!safeId(servicioId)) return { ok: false, kind: 'error', message: seatsErrorMessage };
+    const reply = await this.authentication.authorizedRequest({ method: 'GET', path: `/api/servicios/${servicioId}/asientos` });
+    if (reply.outcome === 'network' || reply.outcome === 'cancelled') return { ok: false, kind: 'unknown', message: seatsOfflineMessage, status: reply.status };
+    if (reply.outcome !== 'response') return { ok: false, kind: 'error', message: reply.outcome === 'unauthenticated' ? unauthenticatedMessage : seatsErrorMessage, status: reply.status };
+    if (reply.status === 409) return { ok: false, kind: 'error', message: noSeatPlanMessage, status: 409 };
+    if (reply.status === 404) return { ok: false, kind: 'error', message: 'El servicio ya no existe.', status: 404 };
+    return reply.status === 200 && isSeatPlan(reply.body, servicioId)
+      ? { ok: true, data: reply.body, status: 200 }
+      : { ok: false, kind: 'error', message: seatsErrorMessage, status: reply.status };
+  }
+
+  // claveCreacion (optional) lets the UI repeat an ambiguous create with the identical request without a second hold.
+  async createAttempt(tramos: SeleccionTramoCompraDto[], claveCreacion?: string): Promise<PurchaseResult<IniciarIntentoCompraResponseDto>> {
+    if (tramos.length < 1 || tramos.some(item => !Number.isInteger(item.orden) || item.orden < 1 || !item.servicioId || !isSeatNumber(item.numeroAsiento))
+      || (claveCreacion !== undefined && !isCreationKey(claveCreacion))) {
       return { ok: false, kind: 'error', message: 'El itinerario no contiene una selección válida.' };
     }
-    const reply = await this.authentication.authorizedRequest({ method: 'POST', path: '/api/intentos-compra', body: { tramos } });
+    const selection = tramos.map(({ orden, servicioId, numeroAsiento }) =>
+      numeroAsiento === undefined ? { orden, servicioId } : { orden, servicioId, numeroAsiento });
+    const body = claveCreacion === undefined ? { tramos: selection } : { claveCreacion, tramos: selection };
+    const reply = await this.authentication.authorizedRequest({ method: 'POST', path: '/api/intentos-compra', body });
     if (reply.outcome === 'network' || reply.outcome === 'cancelled' || reply.outcome === 'invalidResponse') {
       return { ok: false, kind: 'ambiguous', message: ambiguousCreateMessage, status: reply.status };
     }
@@ -90,6 +135,8 @@ export class PurchaseService {
     if (reply.status >= 200 && reply.status < 300) return isAttempt(reply.body)
       ? { ok: true, data: reply.body, status: reply.status }
       : { ok: false, kind: 'ambiguous', message: ambiguousCreateMessage, status: reply.status };
+    if (reply.status === 409) return { ok: false, kind: 'conflict', message: seatConflictMessage, status: 409 };
+    if (reply.status === 400) return { ok: false, kind: 'error', message: seatNotAllowedMessage, status: 400 };
     return { ok: false, kind: 'error', message: genericMessage, status: reply.status };
   }
 

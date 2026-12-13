@@ -9,7 +9,8 @@ import type { IItinerarySearchService } from '../../services/Itinerary/IItinerar
 import { Banner } from '../ui/Banner';
 import { Button } from '../ui/Button';
 import { StatusBadge } from '../ui/StatusBadge';
-import { TextField } from '../ui/TextField';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { apiDateToDate, dateToApiDate, formatDisplayDate } from '../../utils/searchDate';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { IntentoPendienteResponseDto } from '../../contracts/purchase';
 import type { PurchaseFinalization, PurchaseService } from '../../services/Purchase/PurchaseService';
@@ -33,21 +34,7 @@ const seatText: Record<PoliticaAsiento, string> = {
 };
 
 function todayLocal(): string {
-  const now = new Date();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${month}-${day}`;
-}
-
-function validateDate(value: string): string | undefined {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!match) return 'Ingresá la fecha con el formato AAAA-MM-DD.';
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(year, month - 1, day);
-  if (date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day) {
-    return 'La fecha no existe en el calendario.';
-  }
-  return undefined;
+  return dateToApiDate(new Date());
 }
 
 // The API sends local wall-clock times; read HH:mm from the text to avoid time-zone shifts.
@@ -168,7 +155,6 @@ export function ItinerarySearch({ service, authentication, purchase, sessionEpoc
   }, [loadStops]);
 
   const sameStops = originId !== undefined && originId === destinationId;
-  const dateError = validateDate(date);
   const searching = search.status === 'searching';
 
   function run(request: BusquedaItinerarioRequest) {
@@ -189,8 +175,8 @@ export function ItinerarySearch({ service, authentication, purchase, sessionEpoc
   function submit() {
     if (searching) return;
     setSubmitted(true);
-    if (originId === undefined || destinationId === undefined || sameStops || dateError) return;
-    run({ origenId: originId, destinoId: destinationId, fecha: date.trim() });
+    if (originId === undefined || destinationId === undefined || sameStops) return;
+    run({ origenId: originId, destinoId: destinationId, fecha: date });
   }
 
   function retry() {
@@ -216,12 +202,7 @@ export function ItinerarySearch({ service, authentication, purchase, sessionEpoc
           <StopChooser label="Destino" stops={stops.stops} selected={destinationId} onSelect={setDestinationId} />
           {submitted && destinationId === undefined && <FieldError>Elegí una parada de destino.</FieldError>}
           {sameStops && <FieldError>El origen y el destino deben ser distintos.</FieldError>}
-          <TextField
-            label="Fecha (AAAA-MM-DD)" labelId="fechaLabel" value={date} onChangeText={setDate}
-            keyboardType="numbers-and-punctuation" autoCapitalize="none" autoCorrect={false}
-            maxLength={10} disabled={searching} returnKeyType="search" onSubmitEditing={submit}
-            error={(submitted || date.length === 10) && dateError ? dateError : undefined}
-          />
+          <DateField value={date} onChange={setDate} disabled={searching} />
           <Button label={searching ? 'Buscando…' : 'Buscar'} loading={searching} onPress={submit} />
         </>
       )}
@@ -322,6 +303,36 @@ export function ItinerarySearch({ service, authentication, purchase, sessionEpoc
         keyboardShouldPersistTaps="handled"
       />
     </KeyboardAvoidingView>
+  );
+}
+
+function DateField({ value, onChange, disabled }: { value: string; onChange: (value: string) => void; disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  function handleChange(event: DateTimePickerEvent, selected?: Date) {
+    setOpen(false);
+    if (event.type === 'set' && selected) onChange(dateToApiDate(selected));
+  }
+  const text = `Fecha: ${formatDisplayDate(value)}`;
+  // iOS shows the calendar inline and tapping the already selected day fires no change: the field toggles it and
+  // «Listo» closes it. A search in progress hides it so the date cannot change mid-search.
+  const visible = open && !disabled;
+  return (
+    <View className="gap-1">
+      <Pressable
+        accessibilityRole="button" accessibilityLabel={`${text}. ${visible ? 'Tocá para cerrar el calendario' : 'Tocá para cambiar la fecha'}`}
+        accessibilityState={{ disabled, expanded: visible }} disabled={disabled} onPress={() => setOpen(current => !current)}
+        className="min-h-12 justify-center rounded-md border-2 border-ink-300 bg-surface-0 px-4 active:bg-surface-100"
+      >
+        <Text className="text-base text-ink-900">{text}</Text>
+      </Pressable>
+      {visible && (
+        <DateTimePicker
+          value={apiDateToDate(value)} mode="date" display={Platform.OS === 'ios' ? 'inline' : 'default'}
+          onChange={handleChange}
+        />
+      )}
+      {visible && Platform.OS === 'ios' && <Button label="Listo" variant="secondary" onPress={() => setOpen(false)} />}
+    </View>
   );
 }
 

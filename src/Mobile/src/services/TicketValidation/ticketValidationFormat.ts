@@ -32,6 +32,8 @@ export interface ResultView {
   message: string;
   /** Big figure under the message, e.g. «17 de 20» viajes restantes of an abono. */
   highlight?: { value: string; caption: string };
+  /** «Ticket del 13/12 07:45 · Origen → Destino»: the ticket's own departure, on rejections that describe the ticket. */
+  ticketLine?: string;
   rows: ResultRow[];
 }
 
@@ -55,7 +57,20 @@ function chosenRows(chosen: ChosenService): ResultRow[] {
   ];
 }
 
+/** «Ticket del 13/12 07:45 · Nueva Palmira → Carmelo»; DD/MM and HH:mm are read from the local text (no Date, no UTC). */
+export function ticketDepartureLine(ticket: { origenNombre: string; destinoNombre: string; salida: string } | null): string | undefined {
+  const match = ticket === null ? null : /^\d{4}-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(ticket.salida);
+  if (ticket === null || !match) return undefined;
+  return `Ticket del ${match[2]}/${match[1]} ${match[3]}:${match[4]} · ${ticket.origenNombre} → ${ticket.destinoNombre}`;
+}
+
 export function describeResult(result: ResultInput, chosen: ChosenService, formatInstant: InstantFormatter): ResultView {
+  const view = describeTicketResult(result, chosen, formatInstant);
+  const line = result.resultado === 'valido' ? undefined : ticketDepartureLine(result.ticket);
+  return line === undefined ? view : { ...view, ticketLine: line };
+}
+
+function describeTicketResult(result: ResultInput, chosen: ChosenService, formatInstant: InstantFormatter): ResultView {
   const { ticket, usadoUtc } = result;
   const ticketRoute = ticket ? `${ticket.origenNombre} a ${ticket.destinoNombre}` : 'no disponible';
   const ticketDay = ticket ? formatServiceDay(ticket.salida) : 'no disponible';

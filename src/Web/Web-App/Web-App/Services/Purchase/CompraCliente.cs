@@ -10,6 +10,7 @@ namespace Web_App.Services.Purchase;
 public sealed class CompraCliente
 {
     private const string ErrorSeguro = "La API no pudo completar la compra. Revisá la conexión y verificá el estado del mismo intento.";
+    internal static readonly TimeSpan EsperaCreacionPago = TimeSpan.FromSeconds(60);
     private static readonly JsonSerializerOptions Json = CrearJson();
     private readonly ISesionCliente sesion;
 
@@ -69,8 +70,9 @@ public sealed class CompraCliente
         if (!EsIdentificadorValido(intentoId)) return Error<PagoResponseDto>(null, "El intento de compra no es válido.");
         if (!EsHuellaValida(huella)) return Error<PagoResponseDto>(null, "La cotización aceptada no es válida.");
         var ruta = Ruta(intentoId, "/pagos");
+        // Solo la creación del pago espera más (la API fría puede tardar >15 s); el resto de las llamadas usa el tiempo habitual.
         var respuesta = await sesion.SolicitarAutenticadaAsync(HttpMethod.Post, ruta,
-            JsonSerializer.Serialize(new IniciarPagoRequestDto { HuellaCotizacionAceptada = huella }, Json));
+            JsonSerializer.Serialize(new IniciarPagoRequestDto { HuellaCotizacionAceptada = huella }, Json), EsperaCreacionPago);
         if (!respuesta.Exito && respuesta.EstadoHttp == (int)HttpStatusCode.Conflict)
         {
             var actual = await ObtenerCotizacionAsync(intentoId);

@@ -90,7 +90,8 @@ internal static class EstimationChecks
         // Catálogo expuesto: Estimada visible para los clientes.
         var vista = await new CatalogoService(new MemoryCatalogoRepository(datos)).ObtenerAsync();
         var vistaRutas = vista.Bloques.SelectMany(b => b.Rutas).ToDictionary(r => r.Clave);
-        check(vistaRutas["NP-CAR"].Salidas[0].Horas is [{ Estimada: false }, { Estimada: true }] && vistaRutas["NP-COL"].Salidas[0].Horas.All(h => !h.Estimada),
+        // FIN-037: NP-CAR 21:10 no es absorbida (conserva su hora estimada); las absorbidas muestran las horas de su portadora (SharedDepartureChecks).
+        check(vistaRutas["NP-CAR"].Salidas.Single(s => s.Horas[0].Hora == new TimeOnly(21, 10) && s.Dias == DiasOperacion.LunesAViernes).Horas is [{ Estimada: false }, { Estimada: true }] && vistaRutas["NP-COL"].Salidas[0].Horas.All(h => !h.Estimada),
             "the catalog view flags estimated hours and only those");
         // S7: la extensión 21/12–31/12 del bloque Palmira–Colonia se rotula como no verificada en la vista pública.
         var vistaBloques = vista.Bloques.ToDictionary(b => b.Clave);

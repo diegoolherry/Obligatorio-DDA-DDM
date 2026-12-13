@@ -375,13 +375,13 @@
         "Web",
         "API"
       ],
-      "status": "pending",
-      "assignee": "Diego",
-      "reviewer": "Enzo",
+      "status": "done",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
       "createdAt": "2026-10-01T18:42:19.328164-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
+      "startedAt": "2026-12-11T17:37:06-03:00",
+      "completedAt": "2026-12-11T18:41:35-03:00",
+      "completedBy": "Enzo",
       "dependencies": [
         "FIN-003",
         "MVP-008"
@@ -392,7 +392,7 @@
         "Pruebas end-to-end cubren relevo adyacente, superposición rechazada, competencia concurrente, cambio de vehículo, reintento idempotente y pagos TEST incluidos casos tardíos según la política previamente aprobada.",
         "La evidencia de revisión cruzada y comandos/resultados acredita tickets solo tras confirmación autoritativa; selección del cliente no se presenta como venta ni implementación sin pruebas."
       ],
-      "evidence": "(1) PR pendiente de publicación; reintento y cobertura por tramo en 818a955/184fe95; T2 integrado en 04f5f12; requisitos FIN-003 y MVP-008 done en main.\n(2) dotnet run --no-restore --project tests/WebPurchase/WebPurchase.csproj: 270/270; dotnet build --no-restore Web-App.csproj: PASS, NU1900; JSON y git diff --check PASS.\n(3) Revisor: Enzo; revisión cruzada, recorrido manual, E2E y pagos TEST pendientes; FIN-004 conserva pending."
+      "evidence": "(1) PRs #206-#209 (merges 544c875, 848512c, 0659a68, 9608283) y PR de cierre #211.\n(2) WebPurchase 279/279 y build Web 0 errores/0 advertencias en main 9608283; E2E navegador 2026-12-11 (odd/tasks/fin-004-e2e.md E0-E11): relevo adyacente, superposición, competencia, cambio de vehículo, pago TEST aprobado y aprobación tardía→devolucionPendiente PASS; sin conexión/respuesta perdida PASS; reintento idempotente PASS en UI y en servidor por CreationRetryChecks/MySqlPurchase; estado vacío no forzado por decisión del equipo.\n(3) Revisor: Diego; revisión cruzada confirmada por Diego (aprobación de Enzo informada, sin approve registrado en GitHub); 409 «sin plano» y PG-8 pendiente se mantienen por decisión del equipo."
     },
     {
       "id": "MVP-001-01",
@@ -952,8 +952,8 @@
         "Mobile"
       ],
       "status": "in_progress",
-      "assignee": "Diego",
-      "reviewer": "Enzo",
+      "assignee": "Enzo",
+      "reviewer": "Diego",
       "createdAt": "2026-11-12T17:36:21-03:00",
       "startedAt": "2026-12-06T18:05:42-03:00",
       "completedAt": null,
@@ -966,7 +966,7 @@
         "Desde la copia guardada se puede mostrar el QR del ticket; la validación del cobrador sigue requiriendo la API (SUP-02).",
         "Las pantallas que dependen de la API distinguen «Sin conexión» de otros errores y ofrecen reintento; no se guardan tokens ni datos de pago en el dispositivo."
       ],
-      "evidence": "(1) PR #178 (667d9ec) y PR #179 (3f8582d) mergeados en main.\n(2) En #179 se reportaron `node --test` (55/55) y `npm run typecheck` PASS; recorrido manual en dispositivo sin red pendiente.\n(3) Revisor Diego aprobó #178 y mergeó #179; verificación manual en dispositivo y cierre pendientes."
+      "evidence": "(1) PR #178 (667d9ec) y PR #179 (3f8582d) mergeados en main.\n(2) En #179 se reportaron `node --test` (55/55) y `npm run typecheck` PASS; recorrido manual en dispositivo sin red pendiente.\n(3) Implementó Enzo y revisó Diego (aprobó #178 y mergeó #179), confirmado por Diego el 2026-12-11; recorrido manual en dispositivo sin red y cierre pendientes."
     },
     {
       "id": "FIN-010",
@@ -1464,13 +1464,13 @@
         "Mobile",
         "Docs"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-07T09:46:19-03:00",
       "startedAt": "2026-12-08T10:38:22-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-11T19:06:23-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-024"
       ],
@@ -1481,7 +1481,7 @@
         "En un Android físico, con el APK instalado y sin Metro, funcionan el ingreso, la búsqueda Ombúes–Colonia, la compra TEST y los tickets con QR contra Railway, incluida la espera cuando la API o MySQL están dormidos; si FIN-016 está integrado, el mapa se ve en el APK con su configuración nativa fuera del repositorio.",
         "Una guía en docs/how-to explica cómo compilar, instalar y actualizar el APK y cambiar la URL de la API, y el informe registra el despliegue Mobile distinguiendo lo comprobado de lo pendiente (iOS y tiendas fuera de alcance)."
       ],
-      "evidence": "(1) PR #187 mergeado en main (9df417b), commits 3570ac0..d3f3c99.\n(2) Checks: tsc 0, expo-doctor 20/20, node --test tests/Mobile*/*.test.mjs 166/166; EAS #2 7069fc4d probado por Enzo (S4 salvo el mapa; falta verificar el mapa de FIN-016 en el APK).\n(3) Revisor Enzo; verificación del mapa en APK y confirmación de revisión cruzada pendientes."
+      "evidence": "(1) PR #187 mergeado en main (9df417b), commits 3570ac0..d3f3c99.\n(2) Checks: tsc 0, expo-doctor 20/20, node --test tests/Mobile*/*.test.mjs 166/166; EAS #2 7069fc4d probado por Enzo en Android físico contra Railway: ingreso, búsqueda Ombúes–Colonia, compra TEST, tickets con QR y espera con Railway dormido. Desvío del AC4 aceptado: sin clave de Google Maps el mapa de FIN-016 se oculta («Mapa no disponible en esta versión») en lugar de cerrar la app.\n(3) Revisor Enzo; prueba del APK, aceptación del desvío del mapa y revisión cruzada confirmadas por Diego el 2026-12-11."
     },
     {
       "id": "FIN-026",
@@ -1514,14 +1514,14 @@
       "name": "Desplegar la Web Blazor",
       "description": "Pedido de Diego (2026-12-08), después de la evaluación provisional del profesor (89/100), que pidió verificar la integración de todos los módulos. FIN-024 desplegó solo la API y la base MySQL en Railway; falta publicar la Web Blazor en el mismo proyecto, apuntando a la API desplegada.",
       "priority": "alta",
-      "status": "pending",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-08T23:23:24-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "startedAt": "2026-12-12T11:03:09-03:00",
+      "completedAt": "2026-12-12T17:19:25-03:00",
+      "completedBy": "Diego",
+      "evidence": "PRs #217, #223 (merge 19e828f) y #224 (merge a2bf951). Railway despliega desde main (deploy 5a01e957): https://web-production-e68822ce.up.railway.app; Api__BaseUrl por variable.\nWebAuthentication 286/286, WebPurchase 279/279. Desplegado: blazor.web.js 200, wss 101, ingreso, compra TEST IC-16 hasta checkout (pago y QR según reporte de Diego), Ubicación y reconexión OK.\nRevisión cruzada: Enzo confirmó según informa Diego (2026-12-12); no hay review registrada en GitHub. Verificaciones independientes del agente aprobadas.",
       "area": [
         "Web",
         "Docs"
@@ -1541,16 +1541,17 @@
       "name": "Datos de prueba para todo 2027",
       "description": "Pedido de Diego (2026-12-08): datos de demostración para el año 2027, útiles para probar los abonos con vigencia en el año siguiente. Decisiones de Diego del 2026-12-08: cubrir de enero a diciembre de 2027 y aplicarlos también en la base desplegada en Railway (datos ficticios).",
       "priority": "alta",
-      "status": "pending",
+      "status": "done",
       "assignee": "Enzo",
       "reviewer": "Diego",
       "createdAt": "2026-12-08T23:23:24-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "",
+      "startedAt": "2026-12-09T17:40:54.0432889-03:00",
+      "completedAt": "2026-12-11T18:57:21-03:00",
+      "completedBy": "Enzo",
+      "evidence": "(1) PR #205 (663d5c9) y PR #210 (4293153): generación en lotes de 3 días y `--hasta=yyyy-MM`. En Railway se aplicó `--sembrar-demo-2027-confirmado --hasta=2027-03` tras un respaldo con mysqldump: 11 704 servicios y 2936 salidas de enero a marzo de 2027, sin duplicados; huella de 2026 sin cambios (3632 servicios). Abril a diciembre no se siembran: el año completo (~160 MB) no entra en el volumen de 0,5 GB.\n(2) RouteCatalog 468/468; AbonoAssignment 230/230; build API sin errores. Local: año completo 50 908 servicios, segunda corrida 0 nuevos. E2E local y en Railway: enero 2028 rechazado, enero 2027 Ombúes → Colonia asignado y consultado por admin y pasajero.\n(3) Revisión cruzada de #205 por Diego. Decisión de Diego (2026-12-11): se da por cumplida la siembra 2027 con enero a marzo en Railway (el año completo no entra en el volumen; probado completo en local) y no se exige consumir un abono 2027, que recién sería posible en enero de 2027.",
       "area": [
         "API",
+        "Web",
         "Docs"
       ],
       "dependencies": [
@@ -1569,14 +1570,14 @@
       "name": "Mapa público de los viajes en curso en el inicio de Blazor",
       "description": "Pedido de Diego (2026-12-08): un mapa en la pantalla de inicio de la Web Blazor con la ubicación actual de todos los viajes. Decisiones de Diego del 2026-12-08: el mapa es público (sin ingreso) y muestra solo los servicios en curso con una posición reciente del cobrador. Reutiliza el mapa de FIN-020 (LeafletForBlazor).",
       "priority": "alta",
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-08T23:23:24-03:00",
       "startedAt": "2026-12-08T23:32:10-03:00",
-      "completedAt": null,
-      "completedBy": null,
-      "evidence": "(1) PR #195 mergeado en main (f194c72), rama feature/fin-029-mapa-inicio (087624b..49f3f2b); mapa con OpenLayers.Blazor 2.6.0.\n(2) Geolocation 52/52, WebMap 14/14, WebAuthentication 217/217, builds Web/API sin errores; E2E en ego-browser S1-S5 PASS.\n(3) Revisor Enzo; confirmación de revisión cruzada pendiente para cerrar.",
+      "completedAt": "2026-12-11T19:02:22-03:00",
+      "completedBy": "Diego",
+      "evidence": "(1) PR #195 mergeado en main (f194c72), rama feature/fin-029-mapa-inicio (087624b..49f3f2b); mapa con OpenLayers.Blazor 2.6.0.\n(2) Geolocation 52/52, WebMap 14/14, WebAuthentication 217/217, builds Web/API sin errores; E2E en ego-browser S1-S5 PASS.\n(3) Revisor Enzo; revisión cruzada confirmada por Diego el 2026-12-11.",
       "area": [
         "API",
         "Web"
@@ -1936,11 +1937,11 @@
       "area": [
         "Mobile"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-11T14:50:33-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-12T11:05:55-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -1951,7 +1952,203 @@
         "La pantalla comunica carga, vacío, error, sin conexión, conflicto de asiento, cambio de configuración y pago pendiente/rechazado/no verificado sin depender solo del color, con objetivos táctiles accesibles, y no presenta la selección como reserva ni venta.",
         "Pruebas de cliente cubren la construcción de la solicitud con asientos elegidos, el conflicto 409 con reintento y los estados de error; un recorrido manual en dispositivo acredita la compra con asiento elegido."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-11 (decisión de alcance informada por Diego, con acuerdo de Enzo): amplía la selección de asiento a Mobile. Planificada, no iniciada."
+      "evidence": "Creada a pedido de Diego el 2026-12-11 (decisión de alcance informada por Diego, con acuerdo de Enzo): amplía la selección de asiento a Mobile. En curso desde 2026-12-12 en la rama feature/fin-030-asiento-mobile."
+    },
+    {
+      "id": "FIN-031",
+      "name": "Corregir la codificación de «Ombúes» en producción",
+      "description": "Hallazgo del 2026-12-11 durante FIN-028: en la base de Railway, GET /api/paradas devuelve el nombre «OmbÃºes» (UTF-8 interpretado como latin1), mientras que la base local devuelve «Ombúes». Afecta lo que ven los usuarios en Web y Mobile. Causa no diagnosticada: carga inicial o charset de la conexión.",
+      "priority": "media",
+      "area": [
+        "API"
+      ],
+      "status": "done",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-11T18:45:48-03:00",
+      "startedAt": "2026-12-12T10:15:34-03:00",
+      "completedAt": "2026-12-12T11:06:43-03:00",
+      "completedBy": "Diego",
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "Se identifica la causa de la codificación incorrecta en la base de Railway y se documenta.",
+        "GET /api/paradas en producción devuelve «Ombúes» y los demás nombres con tildes sin caracteres corruptos, sin perder datos ni identificadores.",
+        "Las altas o ediciones de paradas con tildes posteriores a la corrección se guardan y se leen correctamente en producción."
+      ],
+      "evidence": "(1) PR #215 mergeado en main (8a6be3d; commits 4cd3329, 18f3758, 1b23db4): sin cambios de código ni de esquema; causa documentada en docs/how-to/troubleshooting.md: «OmbÃºes» lo producía la decodificación de curl.exe en Windows PowerShell 5.1, no la base.\n(2) 2026-12-12 en Railway: GET /api/paradas devuelve 11 paradas con «Ombúes» en UTF-8 (4f6d62c3ba6573, charset=utf-8); POST 201 y PUT 200 de una parada de prueba con Ñ/ú/Ó/é se leen con los mismos bytes; DELETE 204 y el total vuelve a 11.\n(3) Implementó Diego; revisión cruzada de Enzo, confirmada por Diego el 2026-12-12."
+    },
+    {
+      "id": "FIN-032",
+      "name": "Fijar utf8mb4 en las columnas de texto del catálogo",
+      "description": "Riesgo latente detectado en la verificación de FIN-031 (2026-12-12): parada.nombre (BerrutiDbContext.cs:112) y los nombres de ruta, bloque_horario y feriado no declaran charset ni collation, a diferencia de usuario y rol (utf8mb4/utf8mb4_bin). Toman el valor por defecto de la base; si en Railway fuera latin1, los caracteres fuera de latin1 (por ejemplo, emoji) se perderían. Hoy no hay falla observada.",
+      "priority": "baja",
+      "area": [
+        "API"
+      ],
+      "status": "pending",
+      "assignee": null,
+      "reviewer": null,
+      "createdAt": "2026-12-12T10:38:34-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-031"
+      ],
+      "acceptanceCriteria": [
+        "Se consulta information_schema en Railway y se documenta el charset y la collation reales de las columnas de texto del catálogo.",
+        "Si alguna no es utf8mb4, una migración de EF Core con su script en scripts/database/ la convierte sin perder datos ni identificadores, con respaldo previo en producción.",
+        "Una parada con un carácter fuera de latin1 se guarda y se lee correctamente en producción."
+      ],
+      "evidence": ""
+    },
+    {
+      "id": "FIN-033",
+      "name": "Elegir la fecha con calendario nativo en Mobile",
+      "description": "En «Buscar viaje» la fecha se escribe como texto en formato AAAA-MM-DD. Reemplazarla por el selector de fecha nativo (@react-native-community/datetimepicker) y mostrarla en formato DD/MM/AAAA, sin cambiar el contrato de GET /api/itinerarios.",
+      "priority": "media",
+      "area": [
+        "Mobile"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T12:12:05-03:00",
+      "startedAt": "2026-12-12T12:13:43-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "La fecha se elige con el selector nativo de iOS y Android y se muestra como DD/MM/AAAA; la API sigue recibiendo yyyy-MM-dd.",
+        "El valor inicial es el mismo que hoy y el control es accesible (etiqueta y objetivo táctil de 48 dp).",
+        "La dependencia se instala con npx expo install (versión compatible con el SDK y Expo Go) y la aprobación del equipo queda registrada en el PR.",
+        "Pruebas de cliente cubren la conversión de fecha a yyyy-MM-dd sin corrimiento de zona horaria; un recorrido manual en iOS y Android acredita la búsqueda."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-030 en iPhone: escribir la fecha como texto y al revés (AAAA-MM-DD) es incómodo. Diego eligió el calendario nativo. En curso desde 2026-12-12 en la rama feature/fin-033-fecha-nativa."
+    },
+    {
+      "id": "FIN-034",
+      "name": "Validar: elegir servicio y validar sin desplazarse",
+      "description": "En «Validar» el cobrador elige el servicio en una lista larga y debe bajar hasta el final para tocar «Validar». Aplicar el patrón lista → detalle de «Ubicación del servicio»: al elegir el servicio se abre su detalle con la acción de validar arriba y la opción de cambiar de servicio.",
+      "priority": "media",
+      "area": [
+        "Mobile"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T12:12:05-03:00",
+      "startedAt": "2026-12-12T12:13:45-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "Elegir un servicio abre un detalle con el servicio elegido y la acción de validar visible sin desplazarse; «Cambiar servicio» vuelve a la lista.",
+        "Se conservan el flujo de validación, sus estados (carga, error, sin conexión, permiso de cámara, resultado) y el idValidacion por escaneo; no cambia el contrato de la API.",
+        "Pruebas de cliente existentes de TicketValidation siguen pasando; un recorrido manual en dispositivo con un cobrador acredita la validación."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-12: con muchos servicios hay que bajar mucho para tocar «Validar». Diego eligió copiar el patrón de «Ubicación del servicio». Planificada, no iniciada."
+    },
+    {
+      "id": "FIN-035",
+      "name": "Aviso «Sin conexión» compacto y descartable en Mobile",
+      "description": "El aviso global «Sin conexión» ocupa todo el ancho debajo del encabezado. Hacerlo compacto (sin ocupar todo el ancho) y descartable con una cruz arriba a la derecha; al cerrarlo, mientras siga sin conexión queda un indicador mínimo «Sin conexión».",
+      "priority": "baja",
+      "area": [
+        "Mobile"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T12:40:42-03:00",
+      "startedAt": "2026-12-12T12:40:55-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "El aviso «Sin conexión» no ocupa todo el ancho y tiene una cruz arriba a la derecha, con etiqueta accesible y objetivo táctil de 48 dp.",
+        "Al cerrarlo, mientras siga sin conexión queda un indicador mínimo «Sin conexión» con texto, no solo color; al volver la conexión desaparece y un corte nuevo vuelve a mostrar el aviso completo.",
+        "Pruebas de cliente cubren la secuencia sin conexión → cerrado → indicador → reconexión → nuevo corte; un recorrido manual en dispositivo acredita el comportamiento."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-034 en iPhone: el cartel debería poder cerrarse con una cruz y no ocupar todo el ancho. Diego eligió que, al cerrarlo, quede un indicador mínimo. En curso desde 2026-12-12 en la rama feature/fin-035-aviso-offline."
+    },
+    {
+      "id": "FIN-036",
+      "name": "No ofrecer salidas que ya partieron",
+      "description": "Al buscar viaje para hoy (hora de Uruguay) se ofrecen salidas que ya partieron, con «Comprar este viaje». Diego: se ofrecen solo las que aún no salieron.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web"
+      ],
+      "status": "done",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T17:57:53-03:00",
+      "startedAt": "2026-12-13T14:38:29-03:00",
+      "completedAt": "2026-12-13T15:50:25-03:00",
+      "completedBy": "Diego",
+      "dependencies": [
+        "FIN-027"
+      ],
+      "acceptanceCriteria": [
+        "Al buscar para hoy en hora de Uruguay, la API excluye los itinerarios cuya primera salida ya partió; otras fechas no se filtran por hora.",
+        "La cotización y la compra rechazan una salida que ya partió, aunque se haya consultado antes.",
+        "La Web usa la fecha de hoy en hora de Uruguay como valor por defecto, también cuando el servidor está en UTC.",
+        "Pruebas con reloj fijo cubren salidas anteriores, posteriores y otra fecha."
+      ],
+      "evidence": "PR #229 (commit 320cfe2, merge 970f036); desplegado en Railway (api 529de5c5, web cb5bd1f3).\nOperationalAdministration 257 PASS, PurchaseHolds 209/209, WebAbonos 43/43, WebPurchase 279/279, PassengerAssistant 65/65, AbonoAssignment 230/230. Recorrido en producción 2026-12-13 15:07 -03:00: hoy solo salidas posteriores (Ombúes → Colonia 17:40 y 19:50), fecha por defecto 13/12, mañana sin filtro.\nRevisión cruzada: Enzo aprobó según informa Diego (2026-12-13); no hay review registrada en GitHub. Verificación independiente del agente: 4/4 criterios."
+    },
+    {
+      "id": "FIN-037",
+      "name": "Llegada de salidas compartidas igual a la publicada",
+      "description": "Horarios muestra Carmelo 09:20 → Nueva Palmira ≈09:50 (estimada) y la búsqueda 09:55: es el mismo ómnibus que Colonia→Nueva Palmira, que publica 09:55. Diego: mostrar ≈09:55 (aproximada).",
+      "priority": "media",
+      "area": [
+        "API"
+      ],
+      "status": "done",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T17:57:53-03:00",
+      "startedAt": "2026-12-13T14:38:29-03:00",
+      "completedAt": "2026-12-13T15:50:25-03:00",
+      "completedBy": "Diego",
+      "dependencies": [
+        "FIN-027"
+      ],
+      "acceptanceCriteria": [
+        "Para una salida absorbida por otra (SalidasCompartidas), Horarios muestra las horas de la portadora desde la parada compartida, marcadas como aproximadas (≈).",
+        "Carmelo 09:20 → Nueva Palmira ≈09:55 (sábado) y 14:15 → ≈14:50 (domingo) coinciden con la búsqueda de itinerarios.",
+        "Las tarifas estimadas existentes no cambian salvo que el equipo lo apruebe; una prueba lo comprueba.",
+        "Una prueba compara las horas de cada salida absorbida con las de su portadora."
+      ],
+      "evidence": "PR #227 (commit 8ab42d9, merge 6d5a921); desplegado en Railway (api 529de5c5).\nRouteCatalog 472/472 (38 salidas absorbidas contra su portadora; huella de las 34 tarifas sin cambios). Recorrido en producción 2026-12-13: Carmelo 09:20 → Nueva Palmira ≈09:55 (sáb 19/12) y 14:15 → ≈14:50 (dom 20/12), iguales en Horarios y en la búsqueda.\nRevisión cruzada: Enzo aprobó según informa Diego (2026-12-13); no hay review registrada en GitHub."
+    },
+    {
+      "id": "FIN-038",
+      "name": "Título del pasaje en el checkout de Mercado Pago",
+      "description": "El checkout TEST de Mercado Pago muestra «Producto sin nombre» porque la orden se crea sin ítems. Diego: mostrar origen → destino y fecha.",
+      "priority": "baja",
+      "area": [
+        "API"
+      ],
+      "status": "done",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T17:57:53-03:00",
+      "startedAt": "2026-12-13T14:38:29-03:00",
+      "completedAt": "2026-12-13T15:50:25-03:00",
+      "completedBy": "Diego",
+      "dependencies": [
+        "FIN-027"
+      ],
+      "acceptanceCriteria": [
+        "La orden de Mercado Pago incluye un ítem con título «Pasaje Berrutti: <origen> → <destino>, dd-mm-aaaa» (Diego, 2026-12-13: Mercado Pago quita las «/» del título), cantidad 1 y precio igual al total.",
+        "El título no incluye datos personales y el total, la referencia externa y la validación de la orden no cambian.",
+        "La prueba del cuerpo exacto de la orden incluye el ítem; un recorrido manual en TEST muestra el título en el checkout."
+      ],
+      "evidence": "PR #228 (commit dd689e8, merge 30a869c) y PR #230 (commit 012f68c, merge 4981c7d: fecha con guiones porque Mercado Pago quita las «/»); desplegado en Railway (api 78671d9d).\nPaymentContracts 382/382. Recorrido TEST 2026-12-13 15:49 -03:00: el checkout muestra «Pasaje Berrutti: Ombúes → Colonia, 14-12-2026» y $ 350 igual a la cotización (IC-22, sin pagar).\nRevisión cruzada: Enzo aprobó según informa Diego (2026-12-13); no hay review registrada en GitHub. Verificación independiente del agente aprobada."
     }
   ]
 }

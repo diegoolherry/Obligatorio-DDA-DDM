@@ -63,6 +63,7 @@ public sealed class PagosService : IPagosService
                 reserva.Pago.ClaveCreacion,
                 reserva.Pago.ReferenciaExterna,
                 reserva.Pago.ImporteEsperado,
+                ReglasInicioPago.TituloItem(cotizacion.CotizacionActual),
                 cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

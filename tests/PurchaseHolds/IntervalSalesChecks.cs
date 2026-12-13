@@ -38,6 +38,7 @@ internal static class IntervalSalesChecks
         await Section(nameof(OverlapAsync), () => OverlapAsync(world, check));
         await Section(nameof(InvalidIntervalsAsync), () => InvalidIntervalsAsync(world, check));
         await Section(nameof(DeparturesAsync), () => DeparturesAsync(world, check));
+        await Section(nameof(DepartedServiceAsync), () => DepartedServiceAsync(world, check));
         await Section(nameof(ConcurrencyAsync), () => ConcurrencyAsync(world, check));
         await Section(nameof(ConfirmationAsync), () => ConfirmationAsync(world, check));
     }
@@ -47,6 +48,26 @@ internal static class IntervalSalesChecks
     {
         try { await scenario(); }
         catch (Exception exception) { _check($"{name} completed without an unexpected {exception.GetType().Name}: {exception.Message}", false); }
+    }
+
+    // FIN-036: REAL search with the controlled clock. A service whose departure (Uruguay time, UTC-3) already passed cannot be bought.
+    private static async Task DepartedServiceAsync(GeneratedWorld world, Action<string, bool> check)
+    {
+        var before = world.Create();
+        var service = world.Svc(world.Departure1, 1, 2);
+        var departureUtc = DateTime.SpecifyKind(service.Salida.AddHours(3), DateTimeKind.Utc);
+        before.Clock.Advance(departureUtc.AddMinutes(-1) - before.Clock.Now.UtcDateTime);
+        var attempt = await before.Buy(service);
+        check("FIN-036: one minute before the departure the service can still be bought", attempt.IntentoId.Length > 0 && before.Repo.Holds.Count == 1);
+
+        var after = world.Create();
+        after.Clock.Advance(departureUtc.AddMinutes(1) - after.Clock.Now.UtcDateTime);
+        await Expect<ArgumentException>(() => after.Buy(service), "FIN-036: a service that already departed is rejected as not offered");
+        check("FIN-036: the rejected departed purchase reserves nothing", after.Repo.Holds.Count == 0);
+
+        var otherDay = world.Create();
+        otherDay.Clock.Advance(departureUtc.AddDays(-1).AddHours(5) - otherDay.Clock.Now.UtcDateTime);
+        check("FIN-036: another date is not filtered by hour", (await otherDay.Buy(service)).IntentoId.Length > 0);
     }
 
     // REAL: pure predicates, exhaustively compared to the "share a stop-to-stop segment" definition.
@@ -421,7 +442,7 @@ internal sealed class GeneratedWorld
         var tariffs = Tarifas.Where(t => t.TramoId != skipTariffFor).ToList();
         tariffs.AddRange((extraTramos ?? []).Where(t => !generated.Contains(t.Id) && t.Id != skipTariffFor)
             .Select((t, index) => new Tarifa { TramoId = t.Id, Importe = 50m + index, VigenteDesde = day, VigenteHasta = day.AddYears(1) }));
-        var search = new ItinerariosService(new SearchMemory(Paradas, tramos.Values.ToList(), services, tariffs));
+        var search = new ItinerariosService(new SearchMemory(Paradas, tramos.Values.ToList(), services, tariffs), clock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
         return new Scenario(clock, repo, new IntentosCompraService(repo, search));
     }
 }

@@ -103,6 +103,9 @@ public static class MesesAbono
 
     public static DateTime AhoraUruguay(TimeProvider reloj) => reloj.GetUtcNow().UtcDateTime + DesfaseUruguay;
 
+    // FIN-036: fecha por defecto de la búsqueda; la zona del servidor (p. ej. UTC) no debe adelantar el día.
+    public static DateOnly HoyUruguay(TimeProvider reloj) => DateOnly.FromDateTime(AhoraUruguay(reloj));
+
     public static string Clave(DateOnly fecha) => fecha.ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
     public static bool TryLeer(string? mes, out DateOnly primerDia)
@@ -111,8 +114,8 @@ public static class MesesAbono
         return mes is not null && DateOnly.TryParseExact(mes + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out primerDia);
     }
 
-    // El mes en curso y los siguientes (por defecto 12), como pide la API.
-    public static IReadOnlyList<string> Disponibles(TimeProvider reloj, int cantidad = 12)
+    // El mes en curso y los doce siguientes para cubrir diciembre del año próximo.
+    public static IReadOnlyList<string> Disponibles(TimeProvider reloj, int cantidad = 13)
     {
         var hoy = DateOnly.FromDateTime(AhoraUruguay(reloj));
         var primero = new DateOnly(hoy.Year, hoy.Month, 1);

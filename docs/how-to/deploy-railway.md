@@ -1,6 +1,6 @@
-# Desplegar la API y MySQL en Railway (FIN-024)
+# Desplegar API, MySQL y Web en Railway
 
-Guía para desplegar la API y una base MySQL administrada en [Railway](https://railway.com). Web y Mobile no se despliegan: solo apuntan a la URL pública por configuración. Es una demostración académica: **datos ficticios, pagos Mercado Pago solo en TEST, ninguna credencial real**.
+Guía para desplegar la API y una base MySQL administrada en [Railway](https://railway.com). La API/MySQL corresponden a FIN-024; la Web a FIN-027 (sección 7). Mobile solo apunta a la URL pública por configuración. Es una demostración académica: **datos ficticios, pagos Mercado Pago solo en TEST, ninguna credencial real**.
 
 **Decidido (Diego, 2026-12-06):** plataforma Railway; en Producción la API acepta cualquier host/puerto/base si el usuario no es `root` y tiene contraseña; confía en `X-Forwarded-Proto`/`X-Forwarded-For` del proxy; y un comando de pre-deploy migra y siembra sin borrar nada.
 
@@ -101,9 +101,41 @@ Sin cambios de código; la URL es la raíz HTTPS del dominio público, sin ruta 
 - Web: `Api__BaseUrl=https://<dominio>.up.railway.app`.
 - Mobile: `EXPO_PUBLIC_API_URL=https://<dominio>.up.railway.app` y reiniciar Metro con `-c`. Para un APK instalable sin Metro, ver [APK Mobile con EAS](mobile-apk-eas.md).
 
+## 7. Desplegar el servicio Web (FIN-027)
+
+**Verificado (2026-12-12):** servicio `web` desde `main` en https://web-production-e68822ce.up.railway.app; recorrido Web de esta sección completo (PRs #223 y #224).
+
+**Decidido (Diego, 2026-12-12):** la Web confía en el proxy igual que la API. En Production acepta `X-Forwarded-Proto`/`X-Forwarded-For` del proxy inmediato sin lista de IPs, porque Railway no publica IPs fijas de su proxy y el contenedor solo es alcanzable a través de él. Esto reemplaza la lista explícita fail-closed del PR #217.
+
+- Fuera de Production se ignoran los encabezados reenviados: `/ingreso` y `/_blazor` siguen exigiendo HTTPS real.
+- Solo se procesa un salto. `X-Forwarded-Host` no altera el host; los encabezados no autentican al usuario.
+- El [middleware estándar de ASP.NET Core](https://learn.microsoft.com/en-us/aspnet/core/host-and-deploy/proxy-load-balancer?view=aspnetcore-10.0) restaura el esquema antes de HSTS, el límite HTTPS, la redirección, antiforgery y SignalR.
+
+### Configuración del servicio
+
+1. Servicio `web` en el mismo proyecto y entorno; rama `main`, *Root Directory* `src/Web/Web-App`, builder **Dockerfile** (`Dockerfile` relativo a esa raíz). No cambiar API ni MySQL.
+2. Variable `Api__BaseUrl=https://<dominio-publico-api>` (raíz HTTPS pública, sin ruta/query/credenciales). `ASPNETCORE_ENVIRONMENT=Production` ya está en la imagen. No cargar DB, JWT, Mercado Pago ni OpenRouter en Web.
+3. **Una réplica**: los circuitos InteractiveServer y la sesión son memoria del proceso; [Railway no ofrece sticky sessions](https://docs.railway.com/reference/scaling).
+4. No sobrescribir *Start Command*: la imagen escucha HTTP en el `PORT` inyectado (8080 como fallback) con usuario no root. **Sin pre-deploy**.
+5. *Healthcheck Path* `/health` y un dominio público HTTPS. `GET`/`HEAD /health` responde 200 sin redirección, autenticación, API ni DB: prueba vida del proceso, **no** disponibilidad funcional.
+
+No crear `railway.json` para este servicio: [Config as Code está deprecado](https://docs.railway.com/config-as-code/reference) (consulta 2026-12-12). Los ajustes quedan en el dashboard.
+
+### Recorrido manual para el PR
+
+Con usuarios y datos ficticios, registrar URL pública, commit desplegado, fecha y resultado de cada paso (sin tokens, contraseñas ni payloads sensibles):
+
+1. Abrir Web por HTTPS: certificado válido, assets y búsqueda contra la API.
+2. En DevTools, `/_blazor/negotiate` y WebSocket `wss` con **101**; cortar/restaurar conectividad y comprobar reconexión. El modo «Offline» de DevTools puede no cerrar un WebSocket abierto: cortá la red real o recargá tras restaurarla.
+3. Ingresar, buscar viaje, completar una compra **TEST** y verificar el QR en Mis compras.
+4. Abrir «Ubicación del servicio» y comprobar que carguen la lista de servicios y el mapa (la Web no pide geolocalización; eso es de Mobile).
+5. Tras un reinicio, comprobar recuperación; puede perderse el circuito y exigirse reingreso. Enzo confirma los criterios originales antes de cerrar FIN-027.
+
+Comprobación local sin infraestructura: `dotnet run --no-restore --project tests/WebAuthentication/WebAuthentication.csproj`, `dotnet run --no-restore --project tests/WebPurchase/WebPurchase.csproj` y `dotnet build --no-restore src/Web/Web-App/Web-App/Web-App.csproj -c Release`. No equivalen al recorrido desplegado.
+
 ## Límites conocidos
 
 - El build de la imagen no se verificó localmente.
-- El proxy se confía solo en Production; fuera de ella la API ignora `X-Forwarded-*` y sigue exigiendo HTTPS directo.
+- En la API y la Web, el proxy se confía solo en Production; fuera de ella se ignora `X-Forwarded-*` y sigue exigiendo HTTPS directo.
 - La demo desplegada no autoriza credenciales ni usuarios reales ni cobros reales.
 - Sin revocación de JWT (riesgo ya aceptado, ver [contratos de autenticación](../reference/auth-contracts.md)).

@@ -89,7 +89,7 @@ AsistenteService NuevoServicio(FakeMensajesRepository repo, FakeOpenRouterHandle
 {
     var catalogo = NuevoCatalogo();
     var openRouter = new OpenRouterService(new HttpClient(handler), parametros ?? Parametros());
-    return new AsistenteService(repo, catalogo, new ItinerariosService(catalogo), openRouter, new RelojPrueba(ahora), parametrosUbicacion);
+    return new AsistenteService(repo, catalogo, new ItinerariosService(catalogo, new RelojPrueba(ahora), parametrosUbicacion), openRouter, new RelojPrueba(ahora), parametrosUbicacion);
 }
 
 // ---------- Contexto, historial y persistencia ----------
@@ -362,7 +362,7 @@ await Caso("verificacion", async () =>
     var marcas = string.Join(" ", Enumerable.Range(0, 30).Select(i => $"[[VIAJE P1 P3 2026-11-25 {i / 6 + 13:00}:{i % 6 * 10 + 1:00}]]"));
     var catalogo = NuevoCatalogo();
     var openRouter = new OpenRouterService(new HttpClient(new FakeOpenRouterHandler(_ => (HttpStatusCode.OK, RespuestaOpenRouter("Sin coincidencias " + marcas)))), Parametros());
-    var conTope = new AsistenteService(new FakeMensajesRepository(), catalogo, new ItinerariosService(catalogo), openRouter, new RelojPrueba(ahora), parametrosUbicacion);
+    var conTope = new AsistenteService(new FakeMensajesRepository(), catalogo, new ItinerariosService(catalogo, new RelojPrueba(ahora), parametrosUbicacion), openRouter, new RelojPrueba(ahora), parametrosUbicacion);
     var respuestaTope = await conTope.EnviarAsync(PasajeroA, new PreguntaAsistenteDto { ConversacionId = Guid.NewGuid(), Pregunta = "Muchas opciones" });
     Verificar(respuestaTope.Sugerencias.Count == 0 && catalogo.ConsultasServicios <= 7,
         "C3: un texto con muchas marcas dispara como máximo 6 búsquedas (más la del contexto)");
