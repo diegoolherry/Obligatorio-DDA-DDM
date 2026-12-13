@@ -117,6 +117,47 @@ internal static class SharedDepartureChecks
                 $"{nombre}: NP-CAR 21:10 has no NP-COL departure and stays its own 28-seat Salida");
         }
 
+        // FIN-037 (Diego: «≈09:55 (aproximada)»): Horarios muestra, de una salida absorbida, las horas PUBLICADAS de su portadora desde la parada
+        // compartida (marcadas ≈ por ser aproximadas), las mismas que usa la búsqueda de itinerarios; no las que estimó el equipo (≈09:50).
+        var vista = await new CatalogoService(new MemoryCatalogoRepository(datos)).ObtenerAsync();
+        var salidasVista = vista.Bloques.SelectMany(b => b.Rutas).SelectMany(r => r.Salidas.Select(s => (Ruta: r.Clave, Salida: s))).ToDictionary(x => x.Salida.Id);
+        var coincidenCompleto = new List<string>();
+        foreach (var (absorbidaId, portadoraId) in SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas))
+        {
+            var abs = salidasVista[absorbidaId];
+            var por = salidasVista[portadoraId].Salida;
+            // La portadora puede pasar por la parada compartida y volver a una anterior: se toma la parada de la primera hora de la absorbida.
+            var desde = por.Horas.FindIndex(h => h.Parada == abs.Salida.Horas[0].Parada && h.Hora == abs.Salida.Horas[0].Hora);
+            var esperado = por.Horas.Skip(desde).Where(h => abs.Salida.Horas.Any(a => a.Parada == h.Parada)).Select(h => (h.Parada, h.Hora, h.Estimada)).ToList();
+            var visto = abs.Salida.Horas.Select(h => (h.Parada, h.Hora, h.Estimada)).ToList();
+            if (desde < 0 || !esperado.SequenceEqual(visto) || abs.Salida.Horas.Skip(1).Any(h => !h.Aproximada) || abs.Salida.Horas[0].Aproximada)
+                coincidenCompleto.Add($"{abs.Ruta} {abs.Salida.Horas[0].Hora:HH\\:mm} {abs.Salida.Dias}");
+        }
+        check(coincidenCompleto.Count == 0, $"Horarios shows every absorbed departure with its carrier's hours from the shared stop onward, ≈ after the first{(coincidenCompleto.Count > 0 ? " (differs: " + string.Join("; ", coincidenCompleto) + ")" : "")}");
+
+        // Los casos de Diego: Carmelo 09:20 → Nueva Palmira ≈09:55 (sábado) y 14:15 → ≈14:50 (domingo), iguales a la llegada de la búsqueda.
+        foreach (var (d, repo, hora, llegada, nombre) in new[]
+        {
+            (sabado, repoSabado, new TimeSpan(9, 20, 0), new TimeSpan(9, 55, 0), "Saturday 09:20"),
+            (domingo, repoDomingo, new TimeSpan(14, 15, 0), new TimeSpan(14, 50, 0), "Sunday 14:15")
+        })
+        {
+            var delDia = (await new CatalogoService(new MemoryCatalogoRepository(datos)).SalidasDelDiaAsync(d)).Bloques.SelectMany(b => b.Salidas)
+                .Single(s => s.RutaClave == "CAR-NP" && s.Salida.Horas[0].Hora == TimeOnly.FromTimeSpan(hora));
+            var ultima = delDia.Salida.Horas[^1];
+            var busqueda = Desde(repo, "Carmelo", "Nueva Palmira", hora, d).Single(x => rutaDe[x.SalidaCatalogoId!] == "COL-NP");
+            check(ultima.Parada == "Nueva Palmira" && ultima.Hora == TimeOnly.FromTimeSpan(llegada) && ultima.Aproximada && !ultima.Estimada
+                && busqueda.Llegada == d.ToDateTime(TimeOnly.MinValue) + llegada,
+                $"Horarios {nombre} Carmelo → Nueva Palmira shows ≈{llegada:hh\\:mm}, the same arrival as the itinerary search");
+        }
+
+        // Las tarifas estimadas no cambian: el importe sale de las horas de las salidas propias, no de las absorbidas. Huella tomada antes de FIN-037.
+        var tarifasPorPar = repoLunes.Tarifas.Select(t => (O: nombres[tramos[t.TramoId].OrigenId], D: nombres[tramos[t.TramoId].DestinoId], t.Importe, t.Estimada))
+            .OrderBy(t => t.O, StringComparer.Ordinal).ThenBy(t => t.D, StringComparer.Ordinal).ToList();
+        var huella = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
+            string.Join("|", tarifasPorPar.Select(t => $"{t.O}>{t.D}={t.Importe}{(t.Estimada ? "e" : "")}"))))).Substring(0, 16);
+        check(tarifasPorPar.Count == 34 && huella == "21B02DBB84AD1FF5", "estimated fares are unchanged by FIN-037 (fingerprint of every generated tarifa)");
+
         // La lista explícita se resuelve contra el catálogo y se valida contra la transcripción.
         var resueltas = SalidasCompartidas.Resolver(datos.Rutas, datos.Salidas, datos.Horas);
         check(resueltas.Count == 38 && resueltas.All(r => rutaDe[r.Key].EndsWith("-P") == rutaDe[r.Value].EndsWith("-P")
