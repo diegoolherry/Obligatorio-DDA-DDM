@@ -2177,7 +2177,7 @@
         "La cancelación se serializa con la confirmación del pago (lock sobre intento_compra) y tiene pruebas automáticas de pagos y concurrencia.",
         "La Web pide confirmación antes de cancelar y, al aceptar, cierra el panel y vuelve a la búsqueda."
       ],
-      "evidence": "Rama feat/fin-cancelar-intento; PR pendiente.\nPruebas pendientes.\nRevisión cruzada pendiente (Enzo)."
+      "evidence": "Rama feat/fin-cancelar-intento (commits 0009ad8..a0428f6); PR pendiente.\nPaymentContracts 432/432, WebPurchase 301/301; MySqlPurchase --prepare/--run sobre base recreada: todo PASS (Diego, 2026-12-13); recorrido manual pendiente.\nRevisión cruzada pendiente (Enzo); verificación independiente del agente: S1-S3, S5-S6 aprobadas."
     }
   ]
 }
