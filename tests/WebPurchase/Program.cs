@@ -180,6 +180,7 @@ sealed class Checks
         await CreationRetryChecks.RunAsync((condition, name) => True(condition, name));
         await PaymentTimeoutChecks.RunAsync((condition, name) => True(condition, name));
         await ExpiredHoldChecks.RunAsync((condition, name) => True(condition, name));
+        await CancelIntentChecks.RunAsync((condition, name) => True(condition, name));
         CheckRazorAttributes();
         CheckEstimateLabels();
     }

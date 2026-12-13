@@ -138,6 +138,25 @@
         {
             <button type="button" class="btn btn-outline-secondary" disabled="@Ocupado" @onclick="CargarCotizacionAsync">Reintentar consulta de precio</button>
         }
+        @if (PuedeCancelar)
+        {
+            @if (_confirmandoCancelacion)
+            {
+                <div class="alert alert-warning mt-2" role="group" aria-label="Confirmar cancelación">
+                    <p>¿Cancelar la compra? Se libera el asiento y, si iniciaste un pago sin completarlo, se cancela en Mercado Pago.</p>
+                    <button type="button" class="btn btn-danger" disabled="@Ocupado" @onclick="CancelarCompraAsync">Sí, cancelar compra</button>
+                    <button type="button" class="btn btn-outline-secondary" disabled="@Ocupado" @onclick="OcultarConfirmacionCancelacion">No, seguir con la compra</button>
+                </div>
+            }
+            else
+            {
+                <button type="button" class="btn btn-outline-danger" disabled="@Ocupado" @onclick="PedirConfirmacionCancelacion">Cancelar compra</button>
+            }
+        }
+        @if (_estado == EstadoCompra.Cancelando)
+        {
+            <p role="status">Cancelando la compra…</p>
+        }
         <button type="button" class="btn btn-link" disabled="@Ocupado" @onclick="Cerrar">Volver a itinerarios</button>
     </div>
 </section>
@@ -163,6 +182,7 @@
         DevolucionPendiente,
         Devuelto,
         Confirmado,
+        Cancelando,
         Error
     }
     private EstadoCompra _estado = EstadoCompra.Inicial;
@@ -172,6 +192,7 @@
     private CompraConfirmadaResponseDto? _compra;
     private string? _mensaje;
     private bool _creacionAmbigua;
+    private bool _confirmandoCancelacion;
     private CreacionIntentoPendiente? _creacionPendiente;
     private readonly Dictionary<int, AsientosServicioDto> _disponibilidadPorTramo = [];
     private readonly Dictionary<int, int> _asientosElegidos = [];
@@ -184,7 +205,9 @@
     private bool TieneTramosConAsiento => TramosConAsiento.Any();
     private bool PuedeIniciarIntento => !_requiereConfirmacionAsientos
         || TramosConAsiento.All(tramo => _asientosConfirmados.Contains(tramo.Orden));
-    private bool Ocupado => _estado is EstadoCompra.ConsultandoDisponibilidad or EstadoCompra.CreandoIntento or EstadoCompra.CargandoCotizacion or EstadoCompra.IniciandoPago or EstadoCompra.CargandoSincronizacion;
+    private bool Ocupado => _estado is EstadoCompra.ConsultandoDisponibilidad or EstadoCompra.CreandoIntento or EstadoCompra.CargandoCotizacion or EstadoCompra.IniciandoPago or EstadoCompra.CargandoSincronizacion or EstadoCompra.Cancelando;
+    private bool PuedeCancelar => _intento is not null
+        && _estado is not (EstadoCompra.Confirmado or EstadoCompra.Devuelto or EstadoCompra.DevolucionPendiente);
     private string EtiquetaPrimerBoton
     {
         get
@@ -466,6 +489,39 @@
             EstadoPago.Devuelto => EstadoCompra.Devuelto,
             _ => EstadoCompra.PagoPendiente
         };
+    }
+
+    private void PedirConfirmacionCancelacion()
+    {
+        if (_intento is null || Ocupado)
+            return;
+        _mensaje = null;
+        _confirmandoCancelacion = true;
+    }
+
+    private void OcultarConfirmacionCancelacion() => _confirmandoCancelacion = false;
+
+    private async Task CancelarCompraAsync()
+    {
+        if (_intento is null || Ocupado || !_confirmandoCancelacion
+            || _estado is EstadoCompra.Confirmado or EstadoCompra.Devuelto or EstadoCompra.DevolucionPendiente)
+            return;
+        _mensaje = null;
+        var anterior = _estado;
+        _estado = EstadoCompra.Cancelando;
+        var resultado = await Cliente.CancelarIntentoAsync(_intento.IntentoId);
+        _confirmandoCancelacion = false;
+        if (resultado.Tipo == TipoResultadoCompra.Exito)
+        {
+            // BuscarItinerario.FinalizarCompra limpia la selección: se puede elegir otro itinerario de inmediato.
+            await OnFinalizar.InvokeAsync();
+            return;
+        }
+        _estado = anterior;
+        _mensaje = resultado.EstadoHttp == 409 && resultado.Mensaje.Contains("pago", StringComparison.OrdinalIgnoreCase)
+            && _estado is EstadoCompra.PagoPendiente or EstadoCompra.ResultadoDesconocido
+            ? resultado.Mensaje + " Usá «Verificar pago» para conocer el resultado."
+            : resultado.Mensaje;
     }
 
     private async Task Cerrar()
