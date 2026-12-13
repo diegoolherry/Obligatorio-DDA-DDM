@@ -63,6 +63,17 @@ dotnet run --no-restore --project tests/MySqlPurchase/MySqlPurchase.csproj -- --
 
 La suite ejecutada cubre aprobación con dos tickets (un tramo sin asiento y otro asignado), idempotencia concurrente del mismo pago, asignación concurrente sin colisión/reuso de asiento confirmado, estado desconocido y rechazo con reintento dentro del hold original, aprobación tardía con devolución pendiente/rollback de contadores y fallo inyectado con rollback. Los órdenes son DTOs controlados: la prueba **no llama a Mercado Pago** ni demuestra que el proveedor haya completado una devolución. La ejecución observada fue `--prepare --allow-test-db-writes` (exit 0, 12 PASS) seguida por `--run --allow-test-db-writes` (exit 0, 40 PASS). Las filas y asientos ocupados permanecen; el fixture ya no es fresco y el guard debe rechazar un nuevo prepare. No repitas la suite sobre esta DB.
 
+**Cancelación de un intento de compra (FIN-039): comprobaciones nuevas, sin ejecutar.** `tests/MySqlPurchase/CancelacionIntentoChecks.cs` agrega a `--run` comprobaciones de `CancelacionesIntentoRepository.ExpirarHoldAsync` contra MySQL real, leyendo después lo guardado:
+
+- **(a) Sin pago.** El hold pasa a vencido (sigue posterior a `creado_utc`, por `ck_intento_compra_plazo`) y otro pasajero puede tomar de inmediato el mismo asiento, que antes estaba ocupado.
+- **(b) Pago o compra vivos.** Con un pago `Pendiente`, `Desconocido`, `Aprobado` o `DevolucionPendiente`, o con una compra confirmada, la cancelación se rechaza (`CancelacionIntentoNoPermitidaException`) y el hold, los pagos y la compra quedan sin cambios.
+- **(c) Pago terminal.** Con un pago `Rechazado` o `Devuelto` la cancelación se permite, el hold vence y la fila del pago no cambia.
+- **(d) Ajeno o inexistente.** Un pasajero ajeno o un intento desconocido dan `KeyNotFoundException`, sin cambios.
+- **(e) Hold ya vencido.** No falla y no modifica nada.
+- **(f) Orden de bloqueos, en ambos sentidos.** Una transacción con `SELECT ... FOR UPDATE` sobre `intento_compra` hace esperar a la cancelación: si esa transacción inserta un pago `Pendiente`, la cancelación se rechaza y el hold no vence; si confirma sin pago, la cancelación vence el hold (control). En el sentido inverso, tras cancelar, `PagosRepository.ReservarAsync` falla con `CotizacionNoDisponibleException` sin crear pago; un intento sin cancelar sí reserva (pago `Desconocido`) y entonces la cancelación se rechaza.
+
+Reutilizan `DisponibilidadFixture` (por eso `DemoSeed__Contrasena` es obligatoria, además de las variables de `--run`) y, para el orden inverso, el fixture externo de compra con cotización real; no llaman a Mercado Pago. Las filas se conservan, sin limpieza. **A la fecha de este cambio no se ejecutaron contra MySQL**: la corrida está pendiente de autorización explícita, y las cifras de 40 PASS de arriba no las incluyen.
+
 | Escenario por verificar | Resultado requerido | Evidencia disponible / pendiente |
 | --- | --- | --- |
 | Aprobación en ambos clientes | API confirma; una compra, dos tickets distintos, primer tramo sin asiento y segundo con asignación automática. | Persistencia con DTO aprobado verificada en MySQL (40 PASS); falta Checkout Pro TEST y recorrido UI real. |
