@@ -33,8 +33,10 @@ public sealed class CancelacionesIntentoRepository : ICancelacionesIntentoReposi
 
             if (await contexto.Set<Compra>().AsNoTracking().AnyAsync(c => c.IntentoId == intentoId, cancellationToken))
                 throw new CancelacionIntentoNoPermitidaException("La compra ya está confirmada; no se puede cancelar.");
+            // Rechazado con monto pagado no debería existir; si aparece, se trata como pago vivo (defensivo).
             if (await contexto.Set<Pago>().AsNoTracking().AnyAsync(p => p.IntentoId == intentoId
-                    && p.Estado != EstadoPago.Rechazado && p.Estado != EstadoPago.Devuelto, cancellationToken))
+                    && ((p.Estado != EstadoPago.Rechazado && p.Estado != EstadoPago.Devuelto)
+                        || (p.Estado == EstadoPago.Rechazado && p.ImportePagado != 0m)), cancellationToken))
                 throw new CancelacionIntentoNoPermitidaException("El intento tiene un pago en curso o aprobado; verificá el pago en lugar de cancelar.");
 
             var intento = await contexto.IntentosCompra.AsNoTracking()

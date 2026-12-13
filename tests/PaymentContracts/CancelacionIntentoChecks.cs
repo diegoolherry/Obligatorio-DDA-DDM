@@ -140,6 +140,15 @@ static class CancelacionIntentoChecks
             "reconciliation that does not end rejected refuses the cancellation");
         check(repo.Calls == 0, "reconciliation that does not end rejected keeps the hold");
 
+        // Una orden que no coincide con el pago al conciliar no se convierte en 500: es una cancelación sin verificar.
+        (servicio, confirmaciones, repo, checkout) = Crear(Resultado(EstadoPago.Pendiente, "order-1"));
+        checkout.QueryResponses = [Orden(EstadoPago.Pendiente, 0m)];
+        checkout.CancelResponse = Orden(EstadoPago.Rechazado, 0m);
+        confirmaciones.OnConciliate = (_, _) => throw new InvalidOperationException("La respuesta de checkout no coincide con el pago reservado.");
+        await Throws<CancelacionIntentoNoVerificadaException>(() => servicio.CancelarAsync(Pasajero, Intento), check,
+            "reconciliation mismatch after cancelling reports an unverified cancellation");
+        check(repo.Calls == 0, "reconciliation mismatch keeps the hold");
+
         // El repositorio revalida bajo el lock: su rechazo llega intacto al llamador.
         (servicio, confirmaciones, repo, checkout) = Crear(snapshot: null);
         repo.Exception = new CancelacionIntentoNoPermitidaException("pago en curso");

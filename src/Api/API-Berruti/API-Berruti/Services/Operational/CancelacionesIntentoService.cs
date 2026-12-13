@@ -88,7 +88,16 @@ public sealed class CancelacionesIntentoService : ICancelacionesIntentoService
             orden = cancelada;
         }
 
-        var resultado = await _confirmaciones.ConciliarAsync(identificadorPublico, pago.Id, orden, cancellationToken);
+        ResultadoConciliacionPago resultado;
+        try
+        {
+            resultado = await _confirmaciones.ConciliarAsync(identificadorPublico, pago.Id, orden, cancellationToken);
+        }
+        catch (InvalidOperationException)
+        {
+            // La orden leída no coincide con el pago guardado: no se libera el hold y el pasajero puede reintentar.
+            throw new CancelacionIntentoNoVerificadaException(MensajeNoVerificada);
+        }
         if (resultado.Compra is not null || resultado.Registro.Pago.Estado is not (EstadoPago.Rechazado or EstadoPago.Devuelto))
             throw new CancelacionIntentoNoPermitidaException(MensajePagoAprobado);
     }
