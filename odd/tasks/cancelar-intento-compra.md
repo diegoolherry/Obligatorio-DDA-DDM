@@ -14,10 +14,10 @@ Branch: `feat/fin-cancelar-intento` (desde `origin/main` 9c881cf). Backlog: FIN-
 
 ## Tasks
 
-- T1 [S4] Registrar FIN-039 en `docs/tasks.json` — inline — commit: pending
-- T2 [S2,S5] API `POST /api/intentos-compra/{intentoId}/cancelacion` + pruebas de contrato de pagos (PaymentContracts) — inline — commit: see Log L6
-- T2b [S5,S6] Prueba MySQL de concurrencia/invariantes de `CancelacionesIntentoRepository` + `docs/reference/api.md` — worker — commit: pending
-- T3 [S1,S3] Blazor: `CompraCliente.CancelarIntentoAsync` + botón con confirmación en `CompraItinerario.razor` + pruebas WebPurchase — worker — commit: pending
+- T1 [S4] Registrar FIN-039 en `docs/tasks.json` — inline — commit: 0009ad8
+- T2 [S2,S5] API `POST /api/intentos-compra/{intentoId}/cancelacion` + pruebas de contrato de pagos (PaymentContracts) — inline — commit: 6c7bb92
+- T2b [S5,S6] Prueba MySQL de concurrencia/invariantes de `CancelacionesIntentoRepository` + `docs/reference/api.md` — worker — commit: 7b5e78e, 5b13f39 (ejecución MySQL pendiente de autorización)
+- T3 [S1,S3] Blazor: `CompraCliente.CancelarIntentoAsync` + botón con confirmación en `CompraItinerario.razor` + pruebas WebPurchase — worker — commit: 46565d4
 - T4 [S1-S5] Verificación independiente (Risk: pagos, concurrencia) — gentle-ai-verify — commit: n/a
 
 ## Log
@@ -28,3 +28,5 @@ Branch: `feat/fin-cancelar-intento` (desde `origin/main` 9c881cf). Backlog: FIN-
 - L4 (decisión técnica): cancelar = adelantar `HoldVenceUtc` a "ahora" dentro de una transacción con `SELECT ... FOR UPDATE` sobre `intento_compra`; sin migración. Orden de MP pendiente: se cancela con `ClaveCancelacion` y se concilia como Rechazado antes de liberar el hold; si no se puede verificar, se rechaza la cancelación (502).
 - L5 (usuario): "enzo tmb va a hacer lo mismo pero en mobile" → el endpoint es contrato compartido (S6).
 - L6 (evidencia T2): implementado `CancelacionesIntentoController`, `CancelacionesIntentoService`, `CancelacionesIntentoRepository` (lock `SELECT ... FOR UPDATE` sobre `intento_compra`, rechaza con compra o cualquier pago no Rechazado/Devuelto, `ExecuteUpdateAsync` de `HoldVenceUtc` a ahora o `CreadoUtc`+1µs por `ck_intento_compra_plazo`). RED: compilación fallida por tipos inexistentes; GREEN: `dotnet run --project tests/PaymentContracts/PaymentContracts.csproj` → `Checks: 430; failures: 0`.
+- L7 (verificación 1, 6c7bb92): S2/S6 PASS, S5 parcial. Corregidos en 5594ed0: mismatch al conciliar → 502; Rechazado con monto pagado cuenta como vivo. PaymentContracts 432/432.
+- L8 (verificación 2): S1/S2/S3/S6 PASS; S4/S5 parcial (MySQL sin ejecutar). WebPurchase 300/300, builds OK. Hallazgos bajos: falta test MySQL de Rechazado con monto pagado y de serialización con confirmación (compra), pista «Verificar pago» cuando el botón no está visible, docs sin 502 por ClaveCreacion vacía. Se acepta el catch amplio de InvalidOperationException (falla cerrada: 502 sin liberar hold).
