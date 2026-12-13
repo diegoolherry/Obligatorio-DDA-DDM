@@ -31,18 +31,25 @@ public sealed class MercadoPagoCheckoutClient : IMercadoPagoCheckoutClient
         Guid claveIdempotencia,
         string referenciaExterna,
         decimal importe,
+        string tituloItem,
         CancellationToken cancellationToken = default)
     {
         ValidarClaveIdempotencia(claveIdempotencia);
         ValidarDatosEsperados(referenciaExterna, importe);
+        if (string.IsNullOrWhiteSpace(tituloItem))
+            throw new ArgumentException("El título del ítem es obligatorio.", nameof(tituloItem));
         await VerificarIdentidadTestAsync(cancellationToken);
+
+        var importeTexto = importe.ToString("F2", CultureInfo.InvariantCulture);
 
         var body = new CrearOrdenRequest
         {
             Type = "online",
             ProcessingMode = "manual",
-            TotalAmount = importe.ToString("F2", CultureInfo.InvariantCulture),
-            ExternalReference = referenciaExterna
+            TotalAmount = importeTexto,
+            ExternalReference = referenciaExterna,
+            // Mercado Pago exige que total_amount sea la suma de unit_price × quantity: un solo ítem por el total.
+            Items = [new ItemOrdenRequest { Title = tituloItem, UnitPrice = importeTexto, Quantity = 1 }]
         };
         using var request = CrearRequest(HttpMethod.Post, OrdersEndpoint);
         request.Headers.Add("X-Idempotency-Key", claveIdempotencia.ToString("D"));
@@ -433,6 +440,21 @@ public sealed class MercadoPagoCheckoutClient : IMercadoPagoCheckoutClient
 
         [JsonPropertyName("external_reference")]
         public required string ExternalReference { get; init; }
+
+        [JsonPropertyName("items")]
+        public required ItemOrdenRequest[] Items { get; init; }
+    }
+
+    private sealed class ItemOrdenRequest
+    {
+        [JsonPropertyName("title")]
+        public required string Title { get; init; }
+
+        [JsonPropertyName("unit_price")]
+        public required string UnitPrice { get; init; }
+
+        [JsonPropertyName("quantity")]
+        public required int Quantity { get; init; }
     }
 
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Security.Cryptography;
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
@@ -18,6 +19,17 @@ public static class ReglasInicioPago
         return CryptographicOperations.FixedTimeEquals(
             Convert.FromHexString(enviada),
             Convert.FromHexString(actual));
+    }
+
+    /// <summary>Título del ítem del checkout: primer origen, último destino y fecha de salida, sin datos del pasajero.</summary>
+    public static string TituloItem(ItinerarioDto itinerario)
+    {
+        ArgumentNullException.ThrowIfNull(itinerario);
+        var tramos = itinerario.Tramos.OrderBy(tramo => tramo.Orden).ToList();
+        if (tramos.Count == 0)
+            throw new ArgumentException("El itinerario no tiene tramos.", nameof(itinerario));
+        var fecha = tramos[0].Salida.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        return $"Pasaje Berrutti: {tramos[0].Origen.Nombre} → {tramos[^1].Destino.Nombre}, {fecha}";
     }
 
     public static bool HoldVigente(DateTime holdVenceUtc, DateTime ahoraUtc)

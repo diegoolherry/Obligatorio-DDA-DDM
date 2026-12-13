@@ -99,7 +99,7 @@ async Task RunMercadoPagoIdentityChecksAsync()
 
     var operations = new (string Name, Func<MercadoPagoCheckoutClient, Task> Invoke)[]
     {
-        ("create", client => client.CrearOrdenAsync(Guid.NewGuid(), "attempt-reference", 125.50m)),
+        ("create", client => client.CrearOrdenAsync(Guid.NewGuid(), "attempt-reference", 125.50m, "Pasaje Berrutti: Origen → Destino, 16/11/2026")),
         ("get", client => client.ConsultarOrdenAsync("order-1", "attempt-reference", 125.50m)),
         ("search", client => client.BuscarOrdenAsync("attempt-reference",
             new DateTime(2026, 11, 17, 12, 0, 0, DateTimeKind.Utc),
@@ -253,7 +253,7 @@ async Task RunMercadoPagoIdentityChecksAsync()
     var cancellationPropagated = false;
     try
     {
-        await canceledClient.CrearOrdenAsync(Guid.NewGuid(), "attempt-reference", 125.50m);
+        await canceledClient.CrearOrdenAsync(Guid.NewGuid(), "attempt-reference", 125.50m, "Pasaje Berrutti: Origen → Destino, 16/11/2026");
     }
     catch (OperationCanceledException)
     {
@@ -556,6 +556,8 @@ Check(successfulGateway.LastAmount == unchangedQuote.CotizacionActual.PrecioTota
     && successfulGateway.LastReference == successfulPaymentRepository.Current!.Pago.ReferenciaExterna
     && successfulGateway.LastIdempotencyKey == successfulPaymentRepository.Current.Pago.ClaveCreacion,
     "checkout uses the server quote amount, the durable creation GUID as external reference and the idempotency key");
+Check(successfulGateway.LastTitle == "Pasaje Berrutti: Origin → Destination, 16/11/2026",
+    "checkout item title names the first origin, the last destination and the departure date, without passenger data");
 Check(successfulGateway.LastReference == successfulPaymentRepository.Current!.Pago.ClaveCreacion.ToString("D")
     && successfulGateway.LastReference != successfulPaymentRepository.Current.Pago.Id
     && !successfulGateway.LastReference!.StartsWith("PG-", StringComparison.Ordinal)
@@ -1152,6 +1154,7 @@ CheckThrows<ArgumentException>(() => PoliticaConfirmacionCompra.Decidir(EstadoPa
 var checkoutToken = "TEST-contract-token";
 var checkoutAmount = 125.50m;
 var checkoutReference = "payment-123";
+var checkoutTitle = "Pasaje Berrutti: Colonia → Nueva Palmira, 16/11/2026";
 var checkoutResponse = """
     {"id":"order-1","external_reference":"payment-123","total_amount":"125.50","total_paid_amount":"125.50","currency":"UYU","status":"processed","status_detail":"accredited","checkout_url":"https://www.mercadopago.com.uy/checkout/v1/redirect?order_id=order-1"}
     """;
@@ -1167,22 +1170,33 @@ var createHandler = new MockHttpMessageHandler((request, _) =>
         && body.GetProperty("processing_mode").GetString() == "manual"
         && body.GetProperty("total_amount").GetString() == "125.50"
         && body.GetProperty("external_reference").GetString() == checkoutReference, "create sends the exact TEST order contract");
+    var items = body.GetProperty("items");
+    Check(items.GetArrayLength() == 1
+        && items[0].EnumerateObject().Select(property => property.Name).Order().SequenceEqual(["quantity", "title", "unit_price"])
+        && items[0].GetProperty("title").GetString() == checkoutTitle
+        && items[0].GetProperty("unit_price").GetString() == "125.50"
+        && items[0].GetProperty("quantity").GetInt32() == 1, "create sends one ticket item whose unit price equals the order total");
     return JsonResponse(HttpStatusCode.Created, checkoutResponse);
 });
 var createClient = CreateCheckoutClient(createHandler);
 var createdOrder = await createClient.CrearOrdenAsync(
-    Guid.Parse("11111111-1111-1111-1111-111111111111"), checkoutReference, checkoutAmount);
+    Guid.Parse("11111111-1111-1111-1111-111111111111"), checkoutReference, checkoutAmount, checkoutTitle);
 Check(createdOrder.Id == "order-1" && createdOrder.Estado == EstadoPago.Aprobado
     && createdOrder.CheckoutUrl == "https://www.mercadopago.com.uy/checkout/v1/redirect?order_id=order-1", "create returns validated provider order and hosted URL");
 await CheckThrowsAsync<ArgumentException>(
     () => CreateCheckoutClient(new MockHttpMessageHandler((_, _) => JsonResponse(HttpStatusCode.OK, checkoutResponse)))
-        .CrearOrdenAsync(Guid.Empty, checkoutReference, checkoutAmount), "empty create idempotency key is rejected");
+        .CrearOrdenAsync(Guid.Empty, checkoutReference, checkoutAmount, checkoutTitle), "empty create idempotency key is rejected");
 await CheckThrowsAsync<ArgumentException>(
     () => CreateCheckoutClient(new MockHttpMessageHandler((_, _) => JsonResponse(HttpStatusCode.OK, checkoutResponse)))
-        .CrearOrdenAsync(Guid.NewGuid(), checkoutReference, 125.501m), "amount with more than two decimals is rejected without rounding");
+        .CrearOrdenAsync(Guid.NewGuid(), checkoutReference, 125.501m, checkoutTitle), "amount with more than two decimals is rejected without rounding");
 await CheckThrowsAsync<ArgumentException>(
     () => CreateCheckoutClient(new MockHttpMessageHandler((_, _) => JsonResponse(HttpStatusCode.OK, checkoutResponse)))
-        .CrearOrdenAsync(Guid.NewGuid(), " ", checkoutAmount), "blank external reference is rejected");
+        .CrearOrdenAsync(Guid.NewGuid(), " ", checkoutAmount, checkoutTitle), "blank external reference is rejected");
+var blankTitleHandler = new MockHttpMessageHandler((_, _) => JsonResponse(HttpStatusCode.OK, checkoutResponse));
+await CheckThrowsAsync<ArgumentException>(
+    () => CreateCheckoutClient(blankTitleHandler).CrearOrdenAsync(Guid.NewGuid(), checkoutReference, checkoutAmount, " "),
+    "blank item title is rejected");
+Check(blankTitleHandler.RequestCount == 0 && blankTitleHandler.IdentityRequestCount == 0, "blank item title sends no provider request");
 
 await CheckThrowsAsync<ArgumentException>(
     () => CreateCheckoutClient(new MockHttpMessageHandler((_, _) => JsonResponse(HttpStatusCode.OK, checkoutResponse)))
@@ -1409,7 +1423,7 @@ foreach (var unsafeUrl in new[]
     var body = checkoutResponse.Replace("https://www.mercadopago.com.uy/checkout/v1/redirect?order_id=order-1", unsafeUrl, StringComparison.Ordinal);
     await CheckThrowsAsync<InvalidOperationException>(
         () => CreateCheckoutClient(new MockHttpMessageHandler((_, _) => JsonResponse(HttpStatusCode.Created, body)))
-            .CrearOrdenAsync(Guid.NewGuid(), checkoutReference, checkoutAmount), "unsafe hosted checkout URL is rejected");
+            .CrearOrdenAsync(Guid.NewGuid(), checkoutReference, checkoutAmount, checkoutTitle), "unsafe hosted checkout URL is rejected");
 }
 
 var refundHandler = new MockHttpMessageHandler((request, _) =>
@@ -1427,7 +1441,7 @@ Check(refundHandler.RequestCount == 1, "refund operation only submits a request 
 
 var opaqueTokenHandler = new MockHttpMessageHandler((_, _) => JsonResponse(HttpStatusCode.OK, checkoutResponse));
 await CreateCheckoutClient(opaqueTokenHandler, "opaque-token-fixture")
-    .CrearOrdenAsync(Guid.NewGuid(), checkoutReference, checkoutAmount);
+    .CrearOrdenAsync(Guid.NewGuid(), checkoutReference, checkoutAmount, checkoutTitle);
 Check(opaqueTokenHandler.IdentityRequestCount == 1 && opaqueTokenHandler.RequestCount == 1,
     "opaque credential format proceeds only after the mocked test identity matches");
 var missingTokenConfiguration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
@@ -2661,6 +2675,7 @@ sealed class FakeMercadoPagoCheckoutClient : IMercadoPagoCheckoutClient
     public int QueryCalls => Volatile.Read(ref _queryCalls);
     public int RefundCalls => Volatile.Read(ref _refundCalls);
     public decimal? LastAmount { get; private set; }
+    public string? LastTitle { get; private set; }
     public string? LastReference { get; private set; }
     public Guid? LastIdempotencyKey { get; private set; }
     public IReadOnlyList<OrdenCheckoutMercadoPago> QueryResponses { get; set; } = [];
@@ -2705,9 +2720,11 @@ sealed class FakeMercadoPagoCheckoutClient : IMercadoPagoCheckoutClient
         Guid claveIdempotencia,
         string referenciaExterna,
         decimal importe,
+        string tituloItem,
         CancellationToken cancellationToken = default)
     {
         Interlocked.Increment(ref _createCalls);
+        LastTitle = tituloItem;
         BeforeCreate?.Invoke();
         cancellationToken.ThrowIfCancellationRequested();
         LastIdempotencyKey = claveIdempotencia;

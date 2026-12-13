@@ -8,6 +8,7 @@ public interface IMercadoPagoCheckoutClient
         Guid claveIdempotencia,
         string referenciaExterna,
         decimal importe,
+        string tituloItem,
         CancellationToken cancellationToken = default);
 
     Task<OrdenCheckoutMercadoPago> ConsultarOrdenAsync(
