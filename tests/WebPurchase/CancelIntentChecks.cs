@@ -3,7 +3,7 @@ using Web_App.Models.Operational;
 using Web_App.Models.Purchase;
 using Web_App.Services.Purchase;
 
-// FIN-039 S1/S3/S6: cancelar el intento desde Blazor con la API compartida POST /api/intentos-compra/{id}/cancelacion.
+// FIN-040 S1/S3/S6: cancelar el intento desde Blazor con la API compartida POST /api/intentos-compra/{id}/cancelacion.
 internal static class CancelIntentChecks
 {
     public static async Task RunAsync(Action<bool, string> check)

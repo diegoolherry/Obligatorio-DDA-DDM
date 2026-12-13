@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
-// FIN-039: cancelar un intento de compra en curso. Cubre el invariante de pagos (nunca liberar el hold con un pago
+// FIN-040: cancelar un intento de compra en curso. Cubre el invariante de pagos (nunca liberar el hold con un pago
 // vivo o aprobado) y el orden de las operaciones: la orden del proveedor se cancela y concilia antes de vencer el hold.
 static class CancelacionIntentoChecks
 {

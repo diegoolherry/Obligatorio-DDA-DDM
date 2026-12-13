@@ -97,7 +97,7 @@ public sealed class CompraCliente
             ? resultado : Ambiguo<SincronizarPagoResponseDto>(resultado.EstadoHttp);
     }
 
-    // FIN-039 S6: cancela el intento (y el pago sin completar). Idempotente: ante un resultado desconocido se puede reintentar.
+    // FIN-040 S6: cancela el intento (y el pago sin completar). Idempotente: ante un resultado desconocido se puede reintentar.
     public async Task<ResultadoCompra<object>> CancelarIntentoAsync(string intentoId)
     {
         var ruta = Ruta(intentoId, "/cancelacion");

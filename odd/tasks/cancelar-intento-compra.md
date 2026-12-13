@@ -1,7 +1,7 @@
 # Cancelar un intento de compra desde Blazor
 
 Feature: el pasajero puede cancelar una compra en curso para no esperar el hold de 15 minutos.
-Branch: `feat/fin-cancelar-intento` (desde `origin/main` 9c881cf). Backlog: FIN-039.
+Branch: `feat/fin-cancelar-intento` (desde `origin/main` 9c881cf). Backlog: FIN-040.
 
 ## Specs
 
@@ -14,7 +14,7 @@ Branch: `feat/fin-cancelar-intento` (desde `origin/main` 9c881cf). Backlog: FIN-
 
 ## Tasks
 
-- T1 [S4] Registrar FIN-039 en `docs/tasks.json` — inline — commit: 0009ad8
+- T1 [S4] Registrar FIN-040 en `docs/tasks.json` — inline — commit: 0009ad8
 - T2 [S2,S5] API `POST /api/intentos-compra/{intentoId}/cancelacion` + pruebas de contrato de pagos (PaymentContracts) — inline — commit: 6c7bb92
 - T2b [S5,S6] Prueba MySQL de concurrencia/invariantes de `CancelacionesIntentoRepository` + `docs/reference/api.md` — worker — commit: 7b5e78e, 5b13f39, c3758be, a0428f6 (MySQL ejecutado: PASS)
 - T3 [S1,S3] Blazor: `CompraCliente.CancelarIntentoAsync` + botón con confirmación en `CompraItinerario.razor` + pruebas WebPurchase — worker — commit: 46565d4
@@ -31,3 +31,4 @@ Branch: `feat/fin-cancelar-intento` (desde `origin/main` 9c881cf). Backlog: FIN-
 - L7 (verificación 1, 6c7bb92): S2/S6 PASS, S5 parcial. Corregidos en 5594ed0: mismatch al conciliar → 502; Rechazado con monto pagado cuenta como vivo. PaymentContracts 432/432.
 - L8 (verificación 2): S1/S2/S3/S6 PASS; S4/S5 parcial (MySQL sin ejecutar). WebPurchase 300/300, builds OK. Hallazgos bajos: falta test MySQL de Rechazado con monto pagado y de serialización con confirmación (compra), pista «Verificar pago» cuando el botón no está visible, docs sin 502 por ClaveCreacion vacía. Se acepta el catch amplio de InvalidOperationException (falla cerrada: 502 sin liberar hold).
 - L9 (usuario, 2026-12-13T20:26-03:00): "MySQL purchase integration checks passed. Test rows and occupied seats were intentionally retained. Todo pass." — MySqlPurchase --prepare/--run sobre berruticomprastests recreada vacía.
+- L10 (decisión): FIN-039 ya existe en la rama `fix/fin-039-hora-hold` (hora del hold en hora de Uruguay, creada antes). Esta tarea se renumera a FIN-040. Esa rama también toca `CompraItinerario.razor` (`MostrarFecha`): posible conflicto menor al integrar.

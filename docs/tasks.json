@@ -2151,7 +2151,7 @@
       "evidence": "PR #228 (commit dd689e8, merge 30a869c) y PR #230 (commit 012f68c, merge 4981c7d: fecha con guiones porque Mercado Pago quita las «/»); desplegado en Railway (api 78671d9d).\nPaymentContracts 382/382. Recorrido TEST 2026-12-13 15:49 -03:00: el checkout muestra «Pasaje Berrutti: Ombúes → Colonia, 14-12-2026» y $ 350 igual a la cotización (IC-22, sin pagar).\nRevisión cruzada: Enzo aprobó según informa Diego (2026-12-13); no hay review registrada en GitHub. Verificación independiente del agente aprobada."
     },
     {
-      "id": "FIN-039",
+      "id": "FIN-040",
       "name": "Cancelar un intento de compra en curso desde Blazor",
       "description": "Al iniciar una compra, el pasajero tiene que esperar el hold de 15 minutos para hacer otra. Diego: agregar un botón en Blazor para cancelar la compra iniciada, también con un pago iniciado sin aprobar.",
       "priority": "media",
