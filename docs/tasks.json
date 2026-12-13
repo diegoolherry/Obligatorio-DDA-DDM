@@ -2174,6 +2174,32 @@
         "Recorrido en la Web desplegada: la hora mostrada coincide con la hora de Uruguay más la duración del hold."
       ],
       "evidence": "Creada a pedido de Diego el 2026-12-13 tras el recorrido de FIN-038 en producción (IC-22)."
+    },
+    {
+      "id": "FIN-040",
+      "name": "Eliminar una parada desde la administración operativa",
+      "description": "Diego: «Al querer borrar una parada no pasa nada.» En la administración operativa, al tocar «Eliminar» en una parada no se ve ninguna reacción.",
+      "priority": "alta",
+      "area": [
+        "Web"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-13T20:53:22-03:00",
+      "startedAt": "2026-12-13T20:53:22-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-027"
+      ],
+      "acceptanceCriteria": [
+        "Al tocar «Eliminar» en una parada, la confirmación aparece visible junto a la sección de paradas, sin tener que buscarla en la página.",
+        "Al confirmar, la parada se elimina o se muestra el motivo visible (por ejemplo, si pertenece a un tramo); cancelar no elimina nada.",
+        "El mismo comportamiento vale para tramos, servicios y tarifas.",
+        "Recorrido en la Web desplegada con un administrador."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-13."
     }
   ]
 }
