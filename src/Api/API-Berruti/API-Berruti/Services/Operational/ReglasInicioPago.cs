@@ -21,14 +21,15 @@ public static class ReglasInicioPago
             Convert.FromHexString(actual));
     }
 
-    /// <summary>Título del ítem del checkout: primer origen, último destino y fecha de salida, sin datos del pasajero.</summary>
+    /// <summary>Título del ítem del checkout: primer origen, último destino y fecha de salida, sin datos del pasajero.
+    /// La fecha usa guiones porque el checkout de Mercado Pago quita las «/» del título (FIN-038, recorrido TEST).</summary>
     public static string TituloItem(ItinerarioDto itinerario)
     {
         ArgumentNullException.ThrowIfNull(itinerario);
         var tramos = itinerario.Tramos.OrderBy(tramo => tramo.Orden).ToList();
         if (tramos.Count == 0)
             throw new ArgumentException("El itinerario no tiene tramos.", nameof(itinerario));
-        var fecha = tramos[0].Salida.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+        var fecha = tramos[0].Salida.ToString("dd-MM-yyyy", CultureInfo.InvariantCulture);
         return $"Pasaje Berrutti: {tramos[0].Origen.Nombre} → {tramos[^1].Destino.Nombre}, {fecha}";
     }
 

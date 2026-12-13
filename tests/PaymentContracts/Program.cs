@@ -99,7 +99,7 @@ async Task RunMercadoPagoIdentityChecksAsync()
 
     var operations = new (string Name, Func<MercadoPagoCheckoutClient, Task> Invoke)[]
     {
-        ("create", client => client.CrearOrdenAsync(Guid.NewGuid(), "attempt-reference", 125.50m, "Pasaje Berrutti: Origen → Destino, 16/11/2026")),
+        ("create", client => client.CrearOrdenAsync(Guid.NewGuid(), "attempt-reference", 125.50m, "Pasaje Berrutti: Origen → Destino, 16-11-2026")),
         ("get", client => client.ConsultarOrdenAsync("order-1", "attempt-reference", 125.50m)),
         ("search", client => client.BuscarOrdenAsync("attempt-reference",
             new DateTime(2026, 11, 17, 12, 0, 0, DateTimeKind.Utc),
@@ -253,7 +253,7 @@ async Task RunMercadoPagoIdentityChecksAsync()
     var cancellationPropagated = false;
     try
     {
-        await canceledClient.CrearOrdenAsync(Guid.NewGuid(), "attempt-reference", 125.50m, "Pasaje Berrutti: Origen → Destino, 16/11/2026");
+        await canceledClient.CrearOrdenAsync(Guid.NewGuid(), "attempt-reference", 125.50m, "Pasaje Berrutti: Origen → Destino, 16-11-2026");
     }
     catch (OperationCanceledException)
     {
@@ -556,7 +556,7 @@ Check(successfulGateway.LastAmount == unchangedQuote.CotizacionActual.PrecioTota
     && successfulGateway.LastReference == successfulPaymentRepository.Current!.Pago.ReferenciaExterna
     && successfulGateway.LastIdempotencyKey == successfulPaymentRepository.Current.Pago.ClaveCreacion,
     "checkout uses the server quote amount, the durable creation GUID as external reference and the idempotency key");
-Check(successfulGateway.LastTitle == "Pasaje Berrutti: Origin → Destination, 16/11/2026",
+Check(successfulGateway.LastTitle == "Pasaje Berrutti: Origin → Destination, 16-11-2026",
     "checkout item title names the first origin, the last destination and the departure date, without passenger data");
 Check(successfulGateway.LastReference == successfulPaymentRepository.Current!.Pago.ClaveCreacion.ToString("D")
     && successfulGateway.LastReference != successfulPaymentRepository.Current.Pago.Id
@@ -1154,7 +1154,7 @@ CheckThrows<ArgumentException>(() => PoliticaConfirmacionCompra.Decidir(EstadoPa
 var checkoutToken = "TEST-contract-token";
 var checkoutAmount = 125.50m;
 var checkoutReference = "payment-123";
-var checkoutTitle = "Pasaje Berrutti: Colonia → Nueva Palmira, 16/11/2026";
+var checkoutTitle = "Pasaje Berrutti: Colonia → Nueva Palmira, 16-11-2026";
 var checkoutResponse = """
     {"id":"order-1","external_reference":"payment-123","total_amount":"125.50","total_paid_amount":"125.50","currency":"UYU","status":"processed","status_detail":"accredited","checkout_url":"https://www.mercadopago.com.uy/checkout/v1/redirect?order_id=order-1"}
     """;

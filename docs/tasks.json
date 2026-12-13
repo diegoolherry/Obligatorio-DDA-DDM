@@ -2144,7 +2144,7 @@
         "FIN-027"
       ],
       "acceptanceCriteria": [
-        "La orden de Mercado Pago incluye un ítem con título «Pasaje Berrutti: <origen> → <destino>, dd/mm/aaaa», cantidad 1 y precio igual al total.",
+        "La orden de Mercado Pago incluye un ítem con título «Pasaje Berrutti: <origen> → <destino>, dd-mm-aaaa» (Diego, 2026-12-13: Mercado Pago quita las «/» del título), cantidad 1 y precio igual al total.",
         "El título no incluye datos personales y el total, la referencia externa y la validación de la orden no cambian.",
         "La prueba del cuerpo exacto de la orden incluye el ítem; un recorrido manual en TEST muestra el título en el checkout."
       ],
