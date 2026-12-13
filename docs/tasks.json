@@ -2149,6 +2149,34 @@
         "La prueba del cuerpo exacto de la orden incluye el ítem; un recorrido manual en TEST muestra el título en el checkout."
       ],
       "evidence": "PR #228 (commit dd689e8, merge 30a869c) y PR #230 (commit 012f68c, merge 4981c7d: fecha con guiones porque Mercado Pago quita las «/»); desplegado en Railway (api 78671d9d).\nPaymentContracts 382/382. Recorrido TEST 2026-12-13 15:49 -03:00: el checkout muestra «Pasaje Berrutti: Ombúes → Colonia, 14-12-2026» y $ 350 igual a la cotización (IC-22, sin pagar).\nRevisión cruzada: Enzo aprobó según informa Diego (2026-12-13); no hay review registrada en GitHub. Verificación independiente del agente aprobada."
+    },
+    {
+      "id": "FIN-040",
+      "name": "Botón «Cancelar compra» en Blazor",
+      "description": "Al iniciar una compra, el pasajero tiene que esperar el hold de 15 minutos para hacer otra. Diego: agregar en Blazor un botón para cancelar la compra iniciada. La API `POST /api/intentos-compra/{intentoId}/cancelacion` ya viene del PR #233 (Enzo); esta tarea es solo la Web.",
+      "priority": "media",
+      "area": [
+        "Web"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-13T16:13:52-03:00",
+      "startedAt": "2026-12-13T16:13:52-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "MVP-004",
+        "FIN-003",
+        "FIN-004"
+      ],
+      "acceptanceCriteria": [
+        "La Web ofrece un botón «Cancelar compra» con confirmación en línea antes de llamar a la API.",
+        "Si la API responde 204, se cierra el panel y el pasajero puede elegir otro itinerario de inmediato.",
+        "Ante 409 o un resultado ambiguo, la Web muestra el mensaje y conserva el intento sin cerrar el panel.",
+        "Las verificaciones WebPurchase cubren el cliente y el panel, y el PR describe el recorrido manual."
+      ],
+      "evidence": "PR pendiente; commit pendiente. API de cancelación: PR #233.\nWebPurchase y compilación de Web-App: pendientes de registrar con el PR.\nRevisión cruzada pendiente (Enzo)."
     }
   ]
 }
