@@ -17,6 +17,7 @@ if (args.Length == 0 || args.SequenceEqual(["--plan"]))
 {
     Console.WriteLine("PLANNED ONLY: no environment secrets read, DbContext created, SQL executed, or tests run.");
     Console.WriteLine(uso);
+    Console.WriteLine("PLAN of --run (not executed here): purchase issuance/reconciliation checks; FIN-003 seat-availability checks (DisponibilidadAsientosChecks); intent-cancellation checks (CancelacionIntentoChecks: hold expiry without payment, refusal with live payment or purchase, terminal payments, foreign and expired intents, lock ordering against PagosRepository.ReservarAsync).");
     return 0;
 }
 
@@ -39,7 +40,7 @@ try
     var fixture = PurchaseFixture.FromEnvironment();
     var contrasena = Environment.GetEnvironmentVariable("DemoSeed__Contrasena");
     if (string.IsNullOrWhiteSpace(contrasena))
-        throw new HarnessFailure("the seat-availability checks create two passengers and require the private DemoSeed__Contrasena setting");
+        throw new HarnessFailure("the seat-availability and cancellation checks create two passengers and require the private DemoSeed__Contrasena setting");
     await RunAsync(fixture, contrasena);
     Console.WriteLine("MySQL purchase integration checks passed. Test rows and occupied seats were intentionally retained.");
     return 0;
@@ -66,7 +67,7 @@ static string Diagnostico(Exception e)
             ? $"{actual.GetType().Name}#{m.Number} SQLSTATE {m.SqlState ?? "n/a"}"
             : actual.GetType().Name);
     var marcos = (e.StackTrace ?? "").Split('\n').Select(l => l.Trim())
-        .Where(l => l.Contains("API_Berruti") || l.Contains("Program") || l.Contains("DisponibilidadAsientosChecks"))
+        .Where(l => l.Contains("API_Berruti") || l.Contains("Program") || l.Contains("DisponibilidadAsientosChecks") || l.Contains("CancelacionIntentoChecks"))
         .Take(6)
         .Select(l => l.Replace("at ", "").Split(" in ")[0] + (l.Contains(":line ") ? ":" + l[(l.LastIndexOf(":line ") + 6)..] : ""));
     return string.Join(" <- ", partes) + $" thrown by {e.TargetSite?.DeclaringType?.Name}.{e.TargetSite?.Name}" + " | " + string.Join(" < ", marcos);
@@ -215,6 +216,11 @@ static async Task RunAsync(PurchaseFixture fixture, string contrasena)
     // FIN-003 T5: filas propias con sufijos únicos; corren al final para no alterar los contadores que miden las comprobaciones anteriores.
     await DisponibilidadAsientosChecks.EjecutarAsync(fixture.ConnectionString, contrasena);
     Console.WriteLine("PASS: chosen seats on overlapping and adjacent intervals, outside-plan rejection, creation-key idempotency and the seat map against real data.");
+
+    // Cancelación de un intento (feature cancelar-intento-compra T2b): invariantes de CancelacionesIntentoRepository y su
+    // serialización con PagosRepository.ReservarAsync por el lock FOR UPDATE de intento_compra.
+    await CancelacionIntentoChecks.EjecutarAsync(fixture, contrasena);
+    Console.WriteLine("PASS: intent cancellation expires the hold only without a live payment or purchase, ignores foreign and expired intents, and serializes with payment start under the intento_compra lock.");
 }
 
 static BerrutiDbContext CrearContexto(string connectionString) =>
