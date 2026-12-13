@@ -2149,6 +2149,31 @@
         "La prueba del cuerpo exacto de la orden incluye el ítem; un recorrido manual en TEST muestra el título en el checkout."
       ],
       "evidence": "PR #228 (commit dd689e8, merge 30a869c) y PR #230 (commit 012f68c, merge 4981c7d: fecha con guiones porque Mercado Pago quita las «/»); desplegado en Railway (api 78671d9d).\nPaymentContracts 382/382. Recorrido TEST 2026-12-13 15:49 -03:00: el checkout muestra «Pasaje Berrutti: Ombúes → Colonia, 14-12-2026» y $ 350 igual a la cotización (IC-22, sin pagar).\nRevisión cruzada: Enzo aprobó según informa Diego (2026-12-13); no hay review registrada en GitHub. Verificación independiente del agente aprobada."
+    },
+    {
+      "id": "FIN-039",
+      "name": "Hora de vencimiento del hold en hora de Uruguay",
+      "description": "En la Web desplegada (servidor en UTC) la compra muestra «El hold vence el 13/12/2026 19:04» cuando en Uruguay son las 16:04: la hora UTC se presenta como local. Diego: arreglarlo.",
+      "priority": "alta",
+      "area": [
+        "Web"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-13T15:55:12-03:00",
+      "startedAt": "2026-12-13T15:55:12-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-027"
+      ],
+      "acceptanceCriteria": [
+        "La hora de vencimiento del hold se muestra en hora de Uruguay aunque el servidor esté en UTC (16:04, no 19:04).",
+        "Una prueba con reloj/zona fija cubre la conversión de un instante UTC a hora de Uruguay, incluido el cambio de día.",
+        "Recorrido en la Web desplegada: la hora mostrada coincide con la hora de Uruguay más la duración del hold."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-13 tras el recorrido de FIN-038 en producción (IC-22)."
     }
   ]
 }
