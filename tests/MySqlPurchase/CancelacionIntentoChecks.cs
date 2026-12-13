@@ -72,6 +72,12 @@ static class CancelacionIntentoChecks
         var conCompra = await CrearIntentoAsync(f, f.PasajeroA, e.S12, asiento++);
         await SembrarPagoAsync(f, conCompra, EstadoPago.Aprobado, conCompra: true);
         await RechazaSinCambiosAsync(f, conCompra, "cancel (b): an approved payment with a confirmed purchase");
+
+        // Pago Devuelto con ImportePagado = ImporteEsperado (válido por ck_pago_importes): el guard de pagos no lo rechaza,
+        // así que solo el guard de Compra impide cancelar.
+        var devueltoConCompra = await CrearIntentoAsync(f, f.PasajeroA, e.S12, asiento++);
+        await SembrarPagoAsync(f, devueltoConCompra, EstadoPago.Devuelto, conCompra: true, importePagado: 100m);
+        await RechazaSinCambiosAsync(f, devueltoConCompra, "cancel (b): a Devuelto payment (ImportePagado = ImporteEsperado) with a confirmed purchase");
         return asiento;
     }
 
