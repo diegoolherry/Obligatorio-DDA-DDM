@@ -29,6 +29,7 @@ static class CancelacionIntentoChecks
         await HoldVencidoAsync(f, e, asiento++);
         await PagoVivoBajoLockAsync(f, e, asiento++);
         await LockSinCambiosAsync(f, e, asiento++);
+        await ConfirmacionBajoLockAsync(f, e, asiento++);
         await CancelarLuegoReservarAsync(compra);
     }
 
@@ -63,6 +64,10 @@ static class CancelacionIntentoChecks
             await SembrarPagoAsync(f, intento, estado, conCompra: false);
             await RechazaSinCambiosAsync(f, intento, $"cancel (b): a {estado} payment");
         }
+
+        var rechazadoConImporte = await CrearIntentoAsync(f, f.PasajeroA, e.S12, asiento++);
+        await SembrarPagoAsync(f, rechazadoConImporte, EstadoPago.Rechazado, conCompra: false, importePagado: 100m);
+        await RechazaSinCambiosAsync(f, rechazadoConImporte, "cancel (b): a Rechazado payment with ImportePagado > 0");
 
         var conCompra = await CrearIntentoAsync(f, f.PasajeroA, e.S12, asiento++);
         await SembrarPagoAsync(f, conCompra, EstadoPago.Aprobado, conCompra: true);
@@ -154,6 +159,32 @@ static class CancelacionIntentoChecks
         var despues = await LeerAsync(f, intento);
         Verificar(despues.HoldVenceUtc == antes.HoldVenceUtc && despues.Pagos.Count == 1 && despues.Pagos[0].StartsWith($"{pagoId}|Pendiente", StringComparison.Ordinal),
             "cancel (f): the hold of an intent that got a live payment was never expired and the Pendiente payment is intact");
+    }
+
+    // Serialización con la confirmación de compra: la transacción con el lock (como ConfirmacionesCompraRepository.ConciliarAsync)
+    // confirma un pago Aprobado y la Compra; la cancelación que esperaba debe rechazarse sin vencer el hold.
+    private static async Task ConfirmacionBajoLockAsync(DisponibilidadFixture f, EscenarioSalida e, int asiento)
+    {
+        var intento = await CrearIntentoAsync(f, f.PasajeroA, e.S12, asiento);
+        var antes = await LeerAsync(f, intento);
+        await using var contexto = DisponibilidadFixture.Crear(f.Conexion);
+        await using var tx = await contexto.Database.BeginTransactionAsync(System.Data.IsolationLevel.ReadCommitted);
+        await BloquearAsync(contexto, tx, intento);
+
+        var cancelacion = Task.Run(() => CancelarAsync(f, f.PasajeroA, intento));
+        var termino = await Task.WhenAny(cancelacion, Task.Delay(TimeSpan.FromMilliseconds(800))) == cancelacion;
+        Verificar(!termino, "cancel (g): while a confirmation transaction holds FOR UPDATE on the intent, the cancellation waits");
+
+        await InsertarPagoYCompraAsync(contexto, intento, EstadoPago.Aprobado, conCompra: true, importePagado: null);
+        await tx.CommitAsync();
+
+        var error = await ConTiempoAsync(cancelacion);
+        Verificar(error is CancelacionIntentoNoPermitidaException,
+            $"cancel (g): after the confirmation commits, the waiting cancellation is refused with CancelacionIntentoNoPermitidaException (observed {Nombre(error)})");
+        var despues = await LeerAsync(f, intento);
+        Verificar(despues.HoldVenceUtc == antes.HoldVenceUtc && despues.TieneCompra && despues.Pagos.Count == 1
+                && despues.Pagos[0].Contains("|Aprobado|", StringComparison.Ordinal),
+            "cancel (g): the hold of a confirmed purchase was never expired and the Aprobado payment and Compra are intact");
     }
 
     // Control del anterior: si la transacción que tiene el lock confirma sin crear pago, la cancelación espera y luego vence el hold.
@@ -251,24 +282,31 @@ static class CancelacionIntentoChecks
         if (await comando.ExecuteScalarAsync() is null) throw new HarnessFailure("fixture intent to lock does not exist");
     }
 
-    private static Pago NuevoPago(string id, string intento, EstadoPago estado)
+    private static Pago NuevoPago(string id, string intento, EstadoPago estado, decimal? importePagado = null)
     {
         var ahora = Truncar(DateTime.UtcNow);
         return new Pago
         {
             Id = id, IntentoId = intento, ImporteEsperado = 100m,
-            ImportePagado = estado is EstadoPago.Aprobado or EstadoPago.DevolucionPendiente or EstadoPago.Devuelto ? 100m : 0m,
+            ImportePagado = importePagado ?? (estado is EstadoPago.Aprobado or EstadoPago.DevolucionPendiente or EstadoPago.Devuelto ? 100m : 0m),
             Moneda = "UYU", Estado = estado, ClaveCreacion = Guid.NewGuid(), CreadoUtc = ahora, ActualizadoUtc = ahora
         };
     }
 
     // Inserta un pago (y, si se pide, la compra que lo confirma) directamente: el estado de partida no depende de Mercado Pago.
-    private static async Task SembrarPagoAsync(DisponibilidadFixture f, string intento, EstadoPago estado, bool conCompra)
+    private static async Task SembrarPagoAsync(DisponibilidadFixture f, string intento, EstadoPago estado, bool conCompra, decimal? importePagado = null)
     {
         await using var contexto = DisponibilidadFixture.Crear(f.Conexion);
         await using var tx = await contexto.Database.BeginTransactionAsync();
+        await InsertarPagoYCompraAsync(contexto, intento, estado, conCompra, importePagado);
+        await tx.CommitAsync();
+    }
+
+    // Dentro de la transacción del llamador (con o sin lock sobre intento_compra).
+    private static async Task InsertarPagoYCompraAsync(BerrutiDbContext contexto, string intento, EstadoPago estado, bool conCompra, decimal? importePagado)
+    {
         var contadores = new ContadoresRepository(contexto, new Correlativo());
-        var pago = NuevoPago(await contadores.IncrementarAsync("PG-"), intento, estado);
+        var pago = NuevoPago(await contadores.IncrementarAsync("PG-"), intento, estado, importePagado);
         contexto.Set<Pago>().Add(pago);
         await contexto.SaveChangesAsync();
         if (conCompra)
@@ -280,7 +318,6 @@ static class CancelacionIntentoChecks
             });
             await contexto.SaveChangesAsync();
         }
-        await tx.CommitAsync();
     }
 
     private static async Task<EstadoGuardado> LeerAsync(DisponibilidadFixture f, string intento)

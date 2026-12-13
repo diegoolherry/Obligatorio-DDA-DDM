@@ -17,7 +17,7 @@ if (args.Length == 0 || args.SequenceEqual(["--plan"]))
 {
     Console.WriteLine("PLANNED ONLY: no environment secrets read, DbContext created, SQL executed, or tests run.");
     Console.WriteLine(uso);
-    Console.WriteLine("PLAN of --run (not executed here): purchase issuance/reconciliation checks; FIN-003 seat-availability checks (DisponibilidadAsientosChecks); intent-cancellation checks (CancelacionIntentoChecks: hold expiry without payment, refusal with live payment or purchase, terminal payments, foreign and expired intents, lock ordering against PagosRepository.ReservarAsync).");
+    Console.WriteLine("PLAN of --run (not executed here): purchase issuance/reconciliation checks; FIN-003 seat-availability checks (DisponibilidadAsientosChecks); intent-cancellation checks (CancelacionIntentoChecks: hold expiry without payment, refusal with live payment or purchase, terminal payments, foreign and expired intents, lock ordering against PagosRepository.ReservarAsync and purchase confirmation).");
     return 0;
 }
 

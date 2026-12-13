@@ -519,6 +519,7 @@
         }
         _estado = anterior;
         _mensaje = resultado.EstadoHttp == 409 && resultado.Mensaje.Contains("pago", StringComparison.OrdinalIgnoreCase)
+            && _estado is EstadoCompra.PagoPendiente or EstadoCompra.ResultadoDesconocido
             ? resultado.Mensaje + " Usá «Verificar pago» para conocer el resultado."
             : resultado.Mensaje;
     }

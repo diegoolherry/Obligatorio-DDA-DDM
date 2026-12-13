@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Web_App.Models.Operational;
 using Web_App.Models.Purchase;
 using Web_App.Services.Purchase;
@@ -72,6 +73,9 @@ internal static class CancelIntentChecks
         var tipoExito = after.IndexOf("TipoResultadoCompra.Exito", StringComparison.Ordinal);
         var finalizar = after.IndexOf("OnFinalizar.InvokeAsync", StringComparison.Ordinal);
         check(tipoExito >= 0 && finalizar > tipoExito, "OnFinalizar is invoked only after a successful cancellation");
+        check(razor.Contains("Usá «Verificar pago»") && Regex.IsMatch(razor,
+                @"EstadoHttp == 409[^?]*&&\s*_estado is EstadoCompra\.PagoPendiente or EstadoCompra\.ResultadoDesconocido\s*\?\s*resultado\.Mensaje \+ "" Usá «Verificar pago»"),
+            "the «Verificar pago» hint after a 409 is gated on the states where that button is visible");
         check(razor.Contains("EstadoCompra.Confirmado or EstadoCompra.Devuelto or EstadoCompra.DevolucionPendiente"),
             "cancel is hidden for confirmed, refunded and pending-refund states");
         check(razor.Contains("EstadoCompra.Cancelando;") || razor.Contains("or EstadoCompra.Cancelando"), "cancelling is part of the busy state");
