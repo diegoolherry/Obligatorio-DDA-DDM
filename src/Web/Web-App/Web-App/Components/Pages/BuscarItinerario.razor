@@ -3,6 +3,7 @@
 @using System.Globalization
 @using Web_App.Models.Operational
 @using Web_App.Models.Purchase
+@using Web_App.Services.Abonos
 @using Web_App.Services.Assistant
 @using Web_App.Services.Authentication
 @using Web_App.Services.Operational
@@ -180,7 +181,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        Form.Fecha = DateOnly.FromDateTime(Reloj.GetLocalNow().DateTime);
+        Form.Fecha = MesesAbono.HoyUruguay(Reloj);
         await CargarParadasAsync();
         await ConsultarPendienteAsync();
     }

@@ -4,6 +4,7 @@ using API_Berruti.Data;
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Operational;
+using API_Berruti.Services.Location;
 using API_Berruti.Services.Operational;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +14,11 @@ internal static class ItinerarySearchChecks
 {
     private static readonly DateTime Day = new(2031, 5, 12);
     private static DateOnly Date(DateTime day) => DateOnly.FromDateTime(day);
+    private static readonly ParametrosUbicacion Uruguay = new() { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") };
+    // Reloj fijo del día anterior a la búsqueda: nada se filtra por hora. Uruguay es UTC-3 todo el año.
+    private static readonly TimeProvider SearchClock = ClockAtLocal(Day.AddDays(-1).AddHours(12));
+    private static TimeProvider ClockAtLocal(DateTime local) =>
+        new FixedTimeProvider(new DateTimeOffset(DateTime.SpecifyKind(local.AddHours(3), DateTimeKind.Utc)));
 
     public static async Task RunAsync(Action<bool, string> check)
     {
@@ -25,6 +31,8 @@ internal static class ItinerarySearchChecks
         await CheckAdminTariffEstimateAsync(check);
         await CheckStoredAttemptMarksAsync(check);
         await CheckAllCombinationsOrderedAsync(check);
+        await CheckDeparturesTodayAsync(check);
+        await CheckQuoteRejectsDepartedServiceAsync(check);
         await CheckValidationAsync(check);
         await CheckControllerAsync(check);
         CheckPublicAccess(check);
@@ -38,7 +46,7 @@ internal static class ItinerarySearchChecks
 
     private static Task<IReadOnlyList<ItinerarioDto>> Search(MemoryItinerariosRepository repository, EscenarioOperativo scenario,
         DateTime? day = null, int origin = 0, int destination = 2) =>
-        new ItinerariosService(repository).BuscarAsync(scenario.Paradas[origin].Id, scenario.Paradas[destination].Id, Date(day ?? Day));
+        new ItinerariosService(repository, SearchClock, Uruguay).BuscarAsync(scenario.Paradas[origin].Id, scenario.Paradas[destination].Id, Date(day ?? Day));
 
     private static async Task CheckDemoItineraryAsync(Action<bool, string> check)
     {
@@ -266,10 +274,60 @@ internal static class ItinerarySearchChecks
             "a stored amount that no longer equals the estimated tarifa is not labelled estimated, and flags are recomputed from scratch");
     }
 
+    // FIN-036: hoy (hora de Uruguay) solo se ofrecen itinerarios cuya primera salida no partió; otras fechas no se filtran por hora.
+    private static async Task CheckDeparturesTodayAsync(Action<bool, string> check)
+    {
+        var (repository, scenario) = Demo();
+        var (ombues, colonia) = (scenario.Paradas[0].Id, scenario.Paradas[2].Id); // primera salida del demo: 08:00 locales
+        async Task<int> CountAsync(DateTime now, DateTime day) =>
+            (await new ItinerariosService(repository, ClockAtLocal(now), Uruguay).BuscarAsync(ombues, colonia, Date(day))).Count;
+
+        check(await CountAsync(Day.AddHours(7).AddMinutes(59), Day) == 1, "today before the first departure still offers the itinerary");
+        check(await CountAsync(Day.AddHours(8), Day) == 0, "today at the exact first departure no longer offers the itinerary");
+        check(await CountAsync(Day.AddHours(8).AddMinutes(1), Day) == 0, "today after the first departure does not offer the itinerary, even if the second leg is still ahead");
+        check(await CountAsync(Day.AddDays(1).AddHours(9), Day) == 1, "a past date is not filtered by hour");
+        check(await CountAsync(Day.AddDays(-1).AddHours(23), Day) == 1, "a future date is not filtered by hour");
+
+        // 10:30 UTC es 07:30 en Montevideo: el día y la hora se toman en Uruguay, no en UTC.
+        var utcClock = new FixedTimeProvider(new DateTimeOffset(Day.AddHours(10).AddMinutes(30), TimeSpan.Zero));
+        check((await new ItinerariosService(repository, utcClock, Uruguay).BuscarAsync(ombues, colonia, Date(Day))).Count == 1,
+            "the clock is read in Uruguay time, not UTC");
+        var utcNextDay = new FixedTimeProvider(new DateTimeOffset(Day.AddDays(1).AddHours(1), TimeSpan.Zero)); // 22:00 del día Day en Uruguay
+        check((await new ItinerariosService(repository, utcNextDay, Uruguay).BuscarAsync(ombues, colonia, Date(Day))).Count == 0,
+            "when UTC is already tomorrow but Uruguay is still today, the departed itinerary is excluded");
+    }
+
+    // FIN-036: la cotización de un intento creado antes de la salida se rechaza una vez que el servicio partió.
+    private static async Task CheckQuoteRejectsDepartedServiceAsync(Action<bool, string> check)
+    {
+        var (repository, scenario) = Demo();
+        var (ombues, colonia) = (scenario.Paradas[0].Id, scenario.Paradas[2].Id);
+        var offered = (await new ItinerariosService(repository, ClockAtLocal(Day.AddHours(7)), Uruguay).BuscarAsync(ombues, colonia, Date(Day)))[0];
+
+        async Task<string> QuoteAsync(DateTime now)
+        {
+            var clock = ClockAtLocal(now);
+            var attempt = new IniciarIntentoCompraResponseDto { IntentoId = "IC-1", Itinerario = offered, HoldVenceEn = DateTime.SpecifyKind(Day.AddHours(20), DateTimeKind.Utc) };
+            var quotes = new CotizacionesCompraService(new FixedAttempt(attempt), new ItinerariosService(repository, clock, Uruguay), clock);
+            try { await quotes.CotizarAsync("publico-1", "IC-1"); return "ok"; }
+            catch (CotizacionNoDisponibleException) { return "no-disponible"; }
+        }
+        check(await QuoteAsync(Day.AddHours(7).AddMinutes(30)) == "ok", "quote before the departure still succeeds");
+        check(await QuoteAsync(Day.AddHours(8).AddMinutes(1)) == "no-disponible", "quote after the departure is rejected as unavailable even though the attempt was created earlier");
+    }
+
+    private sealed class FixedAttempt(IniciarIntentoCompraResponseDto attempt) : IIntentosCompraService
+    {
+        public Task<CreacionIntento> CrearAsync(string identificadorPublico, IniciarIntentoCompraRequestDto solicitud, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<IniciarIntentoCompraResponseDto> ConsultarAsync(string identificadorPublico, string intentoId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(attempt);
+    }
+
     private static async Task CheckValidationAsync(Action<bool, string> check)
     {
         var (repository, scenario) = Demo();
-        var service = new ItinerariosService(repository);
+        var service = new ItinerariosService(repository, SearchClock, Uruguay);
         var (ombues, colonia) = (scenario.Paradas[0].Id, scenario.Paradas[2].Id);
         foreach (var (name, origin, destination) in new[] { ("missing origin", (string?)null, colonia), ("blank destination", ombues, " "), ("equal stops", ombues, ombues) })
         {
@@ -285,7 +343,7 @@ internal static class ItinerarySearchChecks
     private static async Task CheckControllerAsync(Action<bool, string> check)
     {
         var (repository, scenario) = Demo();
-        var controller = new ItinerariosController(new ItinerariosService(repository));
+        var controller = new ItinerariosController(new ItinerariosService(repository, SearchClock, Uruguay));
         var (ombues, colonia) = (scenario.Paradas[0].Id, scenario.Paradas[2].Id);
 
         foreach (var fecha in new string?[] { null, "", "2031-13-01", "12/05/2031", "2031-05-12T08:00" })

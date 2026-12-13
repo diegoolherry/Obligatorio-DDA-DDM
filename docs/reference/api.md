@@ -66,6 +66,7 @@ Reglas de la búsqueda (decisiones de producto de MVP-003):
 
 - Devuelve todas las combinaciones directas (un tramo) y de dos tramos, ordenadas por salida y después por llegada.
 - Ambos servicios salen en la fecha buscada, en hora local de Uruguay; la llegada puede caer al día siguiente.
+- FIN-036: si la fecha buscada es hoy en hora de Uruguay (zona `Ubicacion:ZonaHoraria`), no se ofrecen los itinerarios cuya primera salida ya partió (salida ≤ ahora); otras fechas no se filtran por hora. La creación del intento de compra y la cotización usan esta misma búsqueda, así que rechazan un servicio que ya partió con sus errores habituales (`400` al crear el intento; la cotización responde como selección no disponible), aunque se haya consultado antes. La búsqueda por período (abonos) no cambia.
 - El transbordo se hace en la misma parada, con una espera de 5 a 30 minutos, ambos inclusive. Las excepciones operativas, como accidentes o demoras, quedan fuera de alcance.
 - Cada tramo usa la tarifa vigente en la fecha (`vigenteDesde ≤ fecha ≤ vigenteHasta`); con varias vigentes usa la de `vigenteDesde` más reciente. Un itinerario con un tramo sin tarifa vigente no se ofrece.
 
