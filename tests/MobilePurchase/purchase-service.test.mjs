@@ -49,6 +49,22 @@ test('payment sync is explicit and reuses the same attempt to surface issued tic
   assert.deepEqual(calls, [{ method: 'POST', path: '/api/intentos-compra/IC-01/pagos/sincronizar' }]);
 });
 
+test('cancellation requires an authoritative 204 and never treats uncertainty as release', async () => {
+  const success = await fixture([response(204)]).client.cancelAttempt('IC-01');
+  assert.equal(success.ok, true);
+  const conflict = await fixture([response(409)]).client.cancelAttempt('IC-01');
+  assert.equal(conflict.ok, false);
+  const uncertain = await fixture([{ outcome: 'network' }]).client.cancelAttempt('IC-01');
+  assert.equal(uncertain.ok, false);
+  if (!uncertain.ok) assert.equal(uncertain.kind, 'unknown');
+  assert.match(purchaseFlowSource, /Cancelar compra/);
+  assert.match(itinerarySearchSource, /onCancel/);
+  assert.match(itinerarySearchSource, /onAttemptReady=\{id => \{ if \(sessionEpochRef\.current === sessionEpoch\) setLocalAttemptId\(id\); \}\}/);
+  assert.equal([...itinerarySearchSource.matchAll(/onAttemptReady=/g)].length, 2, 'both pending and local purchase flows must keep the banner attempt id');
+  assert.match(itinerarySearchSource, /sessionEpochRef\.current !== epoch \|\| cancelRequest\.current !== request/);
+  assert.match(itinerarySearchSource, /pendingLookup\.current \+= 1/);
+});
+
 test('unknown create result is surfaced without repeating attempt creation', async () => {
   const { client, calls } = fixture([{ outcome: 'network' }]);
   const result = await client.createAttempt([{ orden: 1, servicioId: 'SV-01' }]);

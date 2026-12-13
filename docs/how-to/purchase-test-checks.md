@@ -23,6 +23,7 @@ Receta para alguien que nunca lo hizo. Usa solo cuentas de prueba y la base loca
 8. **Comprar.** Ingresá como `pasajero.demo@example.test`, buscá Ombúes → Colonia para mañana, aceptá la cotización y elegí comprar. La API devuelve el enlace de Checkout Pro.
 9. **Pagar.** Abrí ese enlace en una ventana de incógnito con la sesión de la cuenta de prueba **compradora** (nunca la vendedora). Pagá con una tarjeta de prueba de Mercado Pago y titular `APRO`, dentro de los 15 minutos del hold.
 10. **Verificar.** Volvé a la pestaña de la Web y presioná **Verificar pago**. Una compra aprobada muestra la compra y sus tickets.
+11. **Cancelar desde Mobile.** En el flujo o aviso de compra activa, elegí **Cancelar compra** y confirmá. Mobile permite iniciar otra compra solo tras confirmación de la API; si el pago está incierto, en curso o aprobado, conservá el intento y verificá su estado.
 
 Con la sesión de Mercado Pago iniciada, el checkout puede no pedir el nombre del titular; en ese caso no se puede forzar un rechazo (`OTHE`).
 
