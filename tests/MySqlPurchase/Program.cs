@@ -327,7 +327,7 @@ static async Task VerificarFixtureAsync(BerrutiDbContext contexto, PurchaseFixtu
         segundo.Servicio.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica &&
         segundo.Servicio.SalidaId is not null && primero.DestinoId == segundo.OrigenId,
         "fixture services form the required connected no-seat and assigned-seat legs");
-    var itinerarios = new ItinerariosService(new BusquedaItinerariosRepository(contexto));
+    var itinerarios = new ItinerariosService(new BusquedaItinerariosRepository(contexto), TimeProvider.System, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
     var ofrecidos = await itinerarios.BuscarAsync(primero.OrigenId, segundo.DestinoId,
         DateOnly.FromDateTime(primero.Servicio.Salida));
     Verificar(ofrecidos.Any(i => i.Tramos.OrderBy(t => t.Orden).Select(t => t.ServicioId)
@@ -342,7 +342,7 @@ static async Task<CompraPrueba> PrepararPagoAsync(PurchaseFixture fixture, Reloj
     await using var contexto = CrearContexto(fixture.ConnectionString);
     var contadores = new ContadoresRepository(contexto, new Correlativo());
     var intentos = new IntentosCompraRepository(contexto, contadores, new ParametrosCompra { HoldMinutos = 15 }, reloj);
-    var itinerarios = new ItinerariosService(new BusquedaItinerariosRepository(contexto));
+    var itinerarios = new ItinerariosService(new BusquedaItinerariosRepository(contexto), TimeProvider.System, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
     var servicioIntentos = new IntentosCompraService(intentos, itinerarios);
     var intento = (await servicioIntentos.CrearAsync(fixture.Pasajero, new IniciarIntentoCompraRequestDto
     {

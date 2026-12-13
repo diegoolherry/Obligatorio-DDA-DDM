@@ -143,7 +143,7 @@ await Caso("U4 successful operations are audited", async () =>
 });
 
 AbonosService NuevoServicio(FakeAbonosRepository repo, RelojPrueba reloj, FakeBusquedaItinerarios? busqueda = null) =>
-    new(repo, new ItinerariosService(busqueda ?? NuevaBusqueda()), reloj, parametros);
+    new(repo, new ItinerariosService(busqueda ?? NuevaBusqueda(), reloj, parametros), reloj, parametros);
 
 FakeBusquedaItinerarios NuevaBusqueda() => new(
     paradas: [(Ombues, "Ombúes"), (Radial, "Radial de Conchillas"), (Colonia, "Colonia"), (Lejana, "Sin servicio")],
@@ -591,7 +591,7 @@ await Caso("escenario-demo-diciembre", async () =>
     Verificar(unico.Servicios.Count == 2 && unico.Salidas.Count == 1, "L22: una semilla posterior al 2026-12-31 siembra solo ese día, como antes");
 
     var busqueda = new EscenarioBusqueda(escenario);
-    var servicio = new AbonosService(NuevoRepo(), new ItinerariosService(busqueda), new RelojPrueba(ahora), parametros);
+    var servicio = new AbonosService(NuevoRepo(), new ItinerariosService(busqueda, new RelojPrueba(ahora), parametros), new RelojPrueba(ahora), parametros);
     var diciembre = await servicio.ListarOpcionesAsync(escenario.Paradas[0].Id, escenario.Paradas[2].Id, "2026-12");
     Verificar(diciembre.Count == 1 && diciembre[0].Tramos.Count == 2, "L22: con el escenario demo hay una opción Ombúes→Colonia (un transbordo) para 2026-12");
     var enero = await Capturar(() => servicio.ListarOpcionesAsync(escenario.Paradas[0].Id, escenario.Paradas[2].Id, "2027-01"));

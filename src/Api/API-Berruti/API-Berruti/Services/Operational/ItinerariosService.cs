@@ -1,13 +1,15 @@
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Operational;
+using API_Berruti.Services.Location;
 
 namespace API_Berruti.Services.Operational;
 
 // Arma itinerarios directos y de dos tramos para una fecha local. Reglas acordadas para MVP-003:
 // ambos servicios salen en la fecha buscada, el transbordo es de 5 a 30 minutos en la misma parada
 // y cada tramo necesita una tarifa vigente (la de VigenteDesde más reciente); si falta, no se ofrece.
-public class ItinerariosService(IBusquedaItinerariosRepository repository) : IItinerariosService, IItinerariosPeriodoService
+// FIN-036: al buscar para hoy (hora de la zona configurada) no se ofrecen itinerarios cuya primera salida ya partió.
+public class ItinerariosService(IBusquedaItinerariosRepository repository, TimeProvider reloj, ParametrosUbicacion parametros) : IItinerariosService, IItinerariosPeriodoService
 {
     public const int TransbordoMinimoMinutos = 5;
     public const int TransbordoMaximoMinutos = 30;
@@ -20,7 +22,16 @@ public class ItinerariosService(IBusquedaItinerariosRepository repository) : IIt
         var tarifas = await repository.ListarTarifasVigentesAsync(dia);
         var servicios = await repository.ListarServiciosAsync(dia, dia.AddDays(1));
         var horasEstimadas = await ListarHorasEstimadasAsync(servicios);
-        return Combinar(paradas, tramos, tarifas, servicios, horasEstimadas, origenId!, destinoId!, dia);
+        var itinerarios = Combinar(paradas, tramos, tarifas, servicios, horasEstimadas, origenId!, destinoId!, dia);
+        return SinPartidas(itinerarios, dia);
+    }
+
+    // FIN-036: si la fecha buscada es hoy en la zona configurada, se descartan los itinerarios cuya primera salida ya partió
+    // (Salida <= ahora). Las demás fechas no se filtran por hora. Las salidas del catálogo están en hora local.
+    private List<ItinerarioDto> SinPartidas(List<ItinerarioDto> itinerarios, DateTime dia)
+    {
+        var ahora = TimeZoneInfo.ConvertTimeFromUtc(reloj.GetUtcNow().UtcDateTime, parametros.ZonaHoraria);
+        return ahora.Date == dia ? itinerarios.Where(i => i.Salida > ahora).ToList() : itinerarios;
     }
 
     // Itinerarios ofrecidos en cualquier día de [desde, hasta]: una consulta de servicios y una de tarifas para todo el

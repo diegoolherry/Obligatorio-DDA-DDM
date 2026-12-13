@@ -94,6 +94,12 @@ sealed class Checks
         // --- Meses (hora de Uruguay) ---
         var reloj = new Reloj(new DateTimeOffset(2026, 12, 1, 2, 30, 0, TimeSpan.Zero)); // 30/11 23:30 en Uruguay
         Equal("2026-11", MesesAbono.Disponibles(reloj)[0], "el mes en curso sigue siendo noviembre antes de la medianoche de Uruguay");
+        // FIN-036: la fecha por defecto de la búsqueda es hoy en Uruguay aunque el servidor esté en UTC.
+        Equal(new DateOnly(2026, 11, 30), MesesAbono.HoyUruguay(reloj), "02:30 UTC del 1/12 sigue siendo 30/11 en Uruguay");
+        Equal(new DateOnly(2026, 12, 13), MesesAbono.HoyUruguay(new Reloj(new DateTimeOffset(2026, 12, 14, 2, 59, 0, TimeSpan.Zero))), "23:59 del 13/12 en Uruguay");
+        Equal(new DateOnly(2026, 12, 14), MesesAbono.HoyUruguay(new Reloj(new DateTimeOffset(2026, 12, 14, 3, 0, 0, TimeSpan.Zero))), "00:00 del 14/12 en Uruguay");
+        var buscar = File.ReadAllText(Path.Combine(Directory.GetCurrentDirectory(), "src", "Web", "Web-App", "Web-App", "Components", "Pages", "BuscarItinerario.razor"));
+        True(buscar.Contains("Form.Fecha = MesesAbono.HoyUruguay(Reloj);") && !buscar.Contains("GetLocalNow"), "la página de búsqueda usa hoy en Uruguay y no la zona del servidor");
         Equal(13, MesesAbono.Disponibles(reloj).Count, "trece meses");
         Equal("2027-11", MesesAbono.Disponibles(reloj)[12], "ultimo mes");
         Equal("2027-12", MesesAbono.Disponibles(new Reloj(new DateTimeOffset(2026, 12, 1, 3, 0, 0, TimeSpan.Zero)))[12], "diciembre de 2027 disponible desde diciembre de 2026 en Uruguay");

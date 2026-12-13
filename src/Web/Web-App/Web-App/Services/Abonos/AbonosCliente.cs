@@ -103,6 +103,9 @@ public static class MesesAbono
 
     public static DateTime AhoraUruguay(TimeProvider reloj) => reloj.GetUtcNow().UtcDateTime + DesfaseUruguay;
 
+    // FIN-036: fecha por defecto de la búsqueda; la zona del servidor (p. ej. UTC) no debe adelantar el día.
+    public static DateOnly HoyUruguay(TimeProvider reloj) => DateOnly.FromDateTime(AhoraUruguay(reloj));
+
     public static string Clave(DateOnly fecha) => fecha.ToString("yyyy-MM", CultureInfo.InvariantCulture);
 
     public static bool TryLeer(string? mes, out DateOnly primerDia)
