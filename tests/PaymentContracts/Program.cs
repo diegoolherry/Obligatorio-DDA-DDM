@@ -1481,9 +1481,16 @@ var confirmationRepositoryType = typeof(IConfirmacionesCompraRepository);
 Check(confirmationRepositoryType.GetMethod("ConsultarAsync") is not null
     && confirmationRepositoryType.GetMethod("ConciliarAsync") is not null,
     "purchase confirmation repository separates owned snapshot reads from transactional reconciliation");
+var snapshotGuard = typeof(ConfirmacionesCompraRepository).GetMethod("SnapshotCoincide", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
 
 var confirmationCreatedUtc = new DateTime(2026, 11, 16, 14, 59, 0, DateTimeKind.Utc);
 var confirmationHoldExpiryUtc = confirmationCreatedUtc.AddMinutes(1);
+var expectedCancelSnapshot = new SnapshotConciliacionPago(EstadoPago.Pendiente, confirmationCreatedUtc, confirmationHoldExpiryUtc);
+var cancelledPaymentSnapshot = CreatePaymentRecord("PG-cancel-race", EstadoPago.Rechazado, confirmationHoldExpiryUtc, null).Pago;
+cancelledPaymentSnapshot.ActualizadoUtc = confirmationCreatedUtc.AddTicks(10);
+Check(snapshotGuard is not null
+    && (bool)snapshotGuard.Invoke(null, [expectedCancelSnapshot, cancelledPaymentSnapshot, confirmationCreatedUtc])! == false,
+    "stale provider approval cannot reconcile over a concurrently confirmed cancellation snapshot");
 var frozenSelection = new[]
 {
     ConfirmationSelection(1, "service-first", "segment-first", "stop-a", "Origin A", "stop-b", "Transfer", 100m, PoliticaAsiento.SinAsiento, null, confirmationCreatedUtc.AddHours(1), confirmationCreatedUtc.AddHours(2)),
@@ -2015,6 +2022,24 @@ Check(expClientPost.Path == "/v1/orders/ORD-REAL-1/cancel" && !expClientPost.Has
     && expClientPost.IdempotencyKey == expClientKey && expClientHandler.IdentityRequestCount == 1
     && expCanceledOrder.Estado == EstadoPago.Rechazado && expCanceledOrder.Id == expOrderId && expCanceledOrder.ImportePagado == 0m,
     "client cancel verifies the TEST identity once, POSTs the official cancel endpoint with the caller's key and no body");
+var lostCancelPosts = 0;
+var lostCancelHandler = new MockHttpMessageHandler((request, _) =>
+{
+    if (request.Method == HttpMethod.Post)
+    {
+        lostCancelPosts++;
+        throw new HttpRequestException("controlled lost cancellation response");
+    }
+    return JsonResponse(HttpStatusCode.OK, ExpOrderJson(lostCancelPosts == 0 ? "created" : "canceled", "canceled_transaction", "0.00"));
+});
+var lostCancelClient = CreateCheckoutClient(lostCancelHandler);
+await CheckThrowsAsync<HttpRequestException>(
+    () => lostCancelClient.CancelarOrdenAsync(expOrderId, expClientKey, confirmationReference, 350m),
+    "lost provider cancellation response is retained as uncertain");
+var retriedCancel = await lostCancelClient.CancelarOrdenAsync(expOrderId, expClientKey, confirmationReference, 350m);
+Check(lostCancelPosts == 1 && lostCancelHandler.IdentityRequestCount == 2 && retriedCancel.Estado == EstadoPago.Rechazado
+    && retriedCancel.Id == expOrderId && retriedCancel.ImportePagado == 0m,
+    "retry verifies already-canceled provider order as idempotent success without repeating POST");
 await CheckThrowsAsync<ArgumentException>(
     () => CreateCheckoutClient(new MockHttpMessageHandler((_, _) => JsonResponse(HttpStatusCode.OK, "{}")))
         .CancelarOrdenAsync(expOrderId, Guid.Empty, confirmationReference, 350m),

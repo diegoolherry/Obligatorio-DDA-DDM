@@ -219,6 +219,80 @@ public class IntentosCompraRepository : IIntentosCompraRepository
         return await LeerRespuestaAsync(intento, cancellationToken);
     }
 
+    public async Task<bool> CancelarAsync(
+        string identificadorPublico,
+        string intentoId,
+        Func<Pago, CancellationToken, Task<OrdenCheckoutMercadoPago>> cancelarOrden,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(cancelarOrden);
+        var pasajeroId = await BuscarPasajeroActivoAsync(identificadorPublico, cancellationToken);
+        await using var transaccion = await contexto.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
+        await BloquearIntentoAsync(intentoId, transaccion, cancellationToken);
+        var intento = await contexto.IntentosCompra.SingleOrDefaultAsync(
+            item => item.Id == intentoId && item.UsuarioId == pasajeroId, cancellationToken)
+            ?? throw new KeyNotFoundException("El intento de compra no existe.");
+        if (await contexto.Set<Compra>().AnyAsync(compra => compra.IntentoId == intentoId, cancellationToken))
+            return false;
+
+        var pagos = await contexto.Set<Pago>().AsNoTracking().Where(item => item.IntentoId == intentoId).ToListAsync(cancellationToken);
+        var pago = SeleccionarPagoMasReciente(pagos);
+        var ahoraUtc = TruncarMicrosegundos(reloj.GetUtcNow().UtcDateTime);
+        if (pago is null)
+        {
+            intento.HoldVenceUtc = ahoraUtc;
+            await contexto.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+            return true;
+        }
+        if (PuedeCancelarPago(pago, pagos))
+        {
+            intento.HoldVenceUtc = ahoraUtc;
+            await contexto.SaveChangesAsync(cancellationToken);
+            await transaccion.CommitAsync(cancellationToken);
+            return true;
+        }
+        // Desconocido may represent a provider request still in flight; only a reserved, identified,
+        // unpaid order is eligible to invoke the provider's own raw-created cancellation guard.
+        if (!PuedeSolicitarCancelacionProveedor(pago, pagos))
+            return false;
+
+        var cancelada = await cancelarOrden(pago, cancellationToken);
+        if (cancelada.Estado != EstadoPago.Rechazado || cancelada.ImportePagado != 0m ||
+            cancelada.Id != pago.OrdenProveedorId || cancelada.ReferenciaExterna != pago.ReferenciaExterna ||
+            cancelada.Importe != pago.ImporteEsperado || cancelada.Moneda != pago.Moneda)
+            return false;
+
+        intento.HoldVenceUtc = ahoraUtc;
+        pago.Estado = EstadoPago.Rechazado;
+        pago.CheckoutUrl = null;
+        pago.ActualizadoUtc = ahoraUtc;
+        contexto.Attach(pago);
+        contexto.Entry(pago).Property(item => item.Estado).IsModified = true;
+        contexto.Entry(pago).Property(item => item.CheckoutUrl).IsModified = true;
+        contexto.Entry(pago).Property(item => item.ActualizadoUtc).IsModified = true;
+        await contexto.SaveChangesAsync(cancellationToken);
+        await transaccion.CommitAsync(cancellationToken);
+        contexto.Entry(pago).State = EntityState.Detached;
+        return true;
+    }
+
+    internal static bool PuedeCancelarPago(Pago pago, IReadOnlyCollection<Pago> pagos) =>
+        pago.Estado == EstadoPago.Rechazado && pago.ImportePagado == 0m &&
+        !HayOtroPagoBloqueante(pago.Id, pagos);
+
+    internal static bool PuedeSolicitarCancelacionProveedor(Pago pago, IReadOnlyCollection<Pago> pagos) =>
+        pago.Estado == EstadoPago.Pendiente && pago.ImportePagado == 0m &&
+        pago.OrdenProveedorId is not null && pago.ClaveCreacion != Guid.Empty &&
+        !HayOtroPagoBloqueante(pago.Id, pagos);
+
+    private static bool HayOtroPagoBloqueante(string pagoId, IEnumerable<Pago> pagos) => pagos.Any(otro =>
+        otro.Id != pagoId && (otro.Estado != EstadoPago.Rechazado || otro.ImportePagado != 0m));
+
+    private static Pago? SeleccionarPagoMasReciente(IEnumerable<Pago> pagos) => pagos
+        .OrderByDescending(pago => pago.CreadoUtc).ThenByDescending(pago => pago.Id.Length).ThenByDescending(pago => pago.Id)
+        .FirstOrDefault();
+
     private async Task<IniciarIntentoCompraResponseDto> LeerRespuestaAsync(IntentoCompra intento, CancellationToken cancellationToken)
     {
         var selecciones = await LeerSeleccionesAsync(intento.Id, cancellationToken);
@@ -322,6 +396,19 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             DateOnly fecha => fecha,
             _ => throw new InvalidOperationException("La fecha de salida tiene un tipo inesperado.")
         };
+    }
+
+    private async Task BloquearIntentoAsync(string intentoId, IDbContextTransaction transaccion, CancellationToken cancellationToken)
+    {
+        await using var comando = contexto.Database.GetDbConnection().CreateCommand();
+        comando.Transaction = transaccion.GetDbTransaction();
+        comando.CommandText = "SELECT intento_id FROM intento_compra WHERE intento_id = @intentoId FOR UPDATE";
+        var parametro = comando.CreateParameter();
+        parametro.ParameterName = "@intentoId";
+        parametro.Value = intentoId;
+        comando.Parameters.Add(parametro);
+        if (await comando.ExecuteScalarAsync(cancellationToken) is null)
+            throw new KeyNotFoundException("El intento de compra no existe.");
     }
 
     internal static void ValidarSalidasYFechasBloqueadas(

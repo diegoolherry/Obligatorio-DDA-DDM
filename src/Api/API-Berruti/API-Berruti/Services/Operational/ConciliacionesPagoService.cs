@@ -80,10 +80,12 @@ public sealed class ConciliacionesPagoService : IConciliacionesPagoService
 
         orden = await CancelarOrdenVencidaSinPagoAsync(snapshot, orden, cancellationToken);
 
-        var resultado = await _confirmaciones.ConciliarAsync(
+        var esperado = new SnapshotConciliacionPago(pago.Estado, pago.ActualizadoUtc, snapshot.Registro.HoldVenceEn);
+        var resultado = await _confirmaciones.ConciliarConSnapshotAsync(
             identificadorPublico,
             pago.Id,
             orden,
+            esperado,
             cancellationToken);
         if (!resultado.RequiereDevolucion)
             return CrearRespuesta(resultado);
@@ -113,10 +115,15 @@ public sealed class ConciliacionesPagoService : IConciliacionesPagoService
                 resultado.Registro.Pago.ReferenciaExterna,
                 resultado.Registro.Pago.ImporteEsperado,
                 cancellationToken);
-            resultado = await _confirmaciones.ConciliarAsync(
+            var esperadoVerificacion = new SnapshotConciliacionPago(
+                resultado.Registro.Pago.Estado,
+                resultado.Registro.Pago.ActualizadoUtc,
+                resultado.Registro.HoldVenceEn);
+            resultado = await _confirmaciones.ConciliarConSnapshotAsync(
                 identificadorPublico,
                 resultado.Registro.Pago.Id,
                 verificacion,
+                esperadoVerificacion,
                 cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
