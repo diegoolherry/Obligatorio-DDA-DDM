@@ -172,7 +172,7 @@ public sealed class ConciliacionesPagoService : IConciliacionesPagoService
         }
     }
 
-    private static bool EsCancelacionVerificada(OrdenCheckoutMercadoPago? cancelada, OrdenCheckoutMercadoPago leida, Pago pago) =>
+    internal static bool EsCancelacionVerificada(OrdenCheckoutMercadoPago? cancelada, OrdenCheckoutMercadoPago leida, Pago pago) =>
         cancelada is not null
         && string.Equals(cancelada.Id, leida.Id, StringComparison.Ordinal)
         && string.Equals(cancelada.ReferenciaExterna, pago.ReferenciaExterna, StringComparison.Ordinal)
@@ -224,6 +224,6 @@ public sealed class ConciliacionesPagoService : IConciliacionesPagoService
         };
     }
 
-    private static bool EsFalloDelProveedor(Exception exception) =>
+    internal static bool EsFalloDelProveedor(Exception exception) =>
         exception is HttpRequestException or InvalidOperationException or TimeoutException or OperationCanceledException;
 }

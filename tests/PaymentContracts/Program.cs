@@ -2170,6 +2170,8 @@ Check(typeof(IntentosPendientesController).GetCustomAttributes(typeof(RouteAttri
         .GetCustomAttributes(typeof(HttpGetAttribute), true).Length == 1,
     "pending-attempt endpoint is an authenticated passenger-only GET at the documented route");
 
+await CancelacionIntentoChecks.RunAsync(Check);
+
 Console.WriteLine($"Checks: {checks}; failures: {failures}");
 return failures == 0 ? 0 : 1;
 

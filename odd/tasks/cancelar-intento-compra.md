@@ -9,13 +9,15 @@ Branch: `feat/fin-cancelar-intento` (desde `origin/main` 9c881cf). Backlog: FIN-
 - S2. Alcance (decisión del usuario): "También con pago iniciado sin aprobar". Si hay una orden de Mercado Pago pendiente, se cancela en el proveedor y el pago queda Rechazado. Si la orden ya tiene un monto pagado o está Aprobada, se rechaza la cancelación.
 - S3. UX (decisión del usuario): "Confirmar y volver a la búsqueda". Un diálogo de confirmación; al aceptar se libera el asiento, se cierra el panel y se puede elegir otro itinerario de inmediato.
 - S4. Backlog (decisión del usuario): "Tarea FIN nueva + rama desde main". Tarea nueva en `docs/tasks.json` con criterios de aceptación, en su propia rama con PR para revisión cruzada.
+- S6. Contrato compartido (Enzo hará el mismo botón en mobile): `POST /api/intentos-compra/{intentoId}/cancelacion`, rol Pasajero, sin cuerpo. Respuestas: 204 cancelado (idempotente: un hold ya vencido sin pago vivo también da 204); 409 con mensaje de texto si hay compra, pago Aprobado/DevolucionPendiente, monto pagado, orden en proceso o un pago vivo detectado bajo el lock; 502 con mensaje si Mercado Pago no confirmó la cancelación (hold y pago sin cambios, se puede reintentar); 404 intento inexistente o ajeno; 401 sin identidad o pasajero inactivo; 400 id vacío; 500 genérico.
 - S5. Invariantes (AGENTS.md): pruebas automáticas obligatorias para pagos y concurrencia; la cancelación se serializa con la conciliación/confirmación tomando el lock `intento_compra` y nunca libera el hold de un intento con compra, pago Aprobado, DevolucionPendiente o monto pagado.
 
 ## Tasks
 
 - T1 [S4] Registrar FIN-039 en `docs/tasks.json` — inline — commit: pending
-- T2 [S2,S5] API `POST /api/intentos-compra/{intentoId}/cancelacion` + pruebas de pagos/concurrencia + `docs/reference/api.md` — inline — commit: pending
-- T3 [S1,S3] Blazor: `CompraCliente.CancelarIntentoAsync` + botón con confirmación en `CompraItinerario.razor` + pruebas WebPurchase — inline — commit: pending
+- T2 [S2,S5] API `POST /api/intentos-compra/{intentoId}/cancelacion` + pruebas de contrato de pagos (PaymentContracts) — inline — commit: see Log L6
+- T2b [S5,S6] Prueba MySQL de concurrencia/invariantes de `CancelacionesIntentoRepository` + `docs/reference/api.md` — worker — commit: pending
+- T3 [S1,S3] Blazor: `CompraCliente.CancelarIntentoAsync` + botón con confirmación en `CompraItinerario.razor` + pruebas WebPurchase — worker — commit: pending
 - T4 [S1-S5] Verificación independiente (Risk: pagos, concurrencia) — gentle-ai-verify — commit: n/a
 
 ## Log
@@ -23,4 +25,6 @@ Branch: `feat/fin-cancelar-intento` (desde `origin/main` 9c881cf). Backlog: FIN-
 - L1 (usuario): "deberiamos agregar un boton en blazor para cancelar una compra cuando se inicia, porque al comprar se tiene q esperar el hold de 15 minutos para hacer otra. Si tenes alguna duda decime"
 - L2 (exploración): el bloqueo de una segunda compra está en `BuscarItinerario.razor` (`/pendiente` + `SeleccionarCompra`), no en la API. `IntentoCompra` no tiene estado: vigencia = `HoldVenceUtc > ahora`. No existe endpoint de cancelación; `data-model.md:242` lo deja abierto.
 - L3 (usuario, decisiones): alcance = también con pago iniciado sin aprobar; UX = confirmar y volver a la búsqueda; backlog = tarea FIN nueva + rama desde main.
-- L4 (decisión técnica): cancelar = adelantar `HoldVenceUtc` a "ahora" dentro de una transacción con `SELECT ... FOR UPDATE` sobre `intento_compra`; sin migración. Orden de MP pendiente: se cancela con `ClaveCancelacion` y se concilia como Rechazado antes de liberar el hold; si no se puede verificar, se rechaza la cancelación (409).
+- L4 (decisión técnica): cancelar = adelantar `HoldVenceUtc` a "ahora" dentro de una transacción con `SELECT ... FOR UPDATE` sobre `intento_compra`; sin migración. Orden de MP pendiente: se cancela con `ClaveCancelacion` y se concilia como Rechazado antes de liberar el hold; si no se puede verificar, se rechaza la cancelación (502).
+- L5 (usuario): "enzo tmb va a hacer lo mismo pero en mobile" → el endpoint es contrato compartido (S6).
+- L6 (evidencia T2): implementado `CancelacionesIntentoController`, `CancelacionesIntentoService`, `CancelacionesIntentoRepository` (lock `SELECT ... FOR UPDATE` sobre `intento_compra`, rechaza con compra o cualquier pago no Rechazado/Devuelto, `ExecuteUpdateAsync` de `HoldVenceUtc` a ahora o `CreadoUtc`+1µs por `ck_intento_compra_plazo`). RED: compilación fallida por tipos inexistentes; GREEN: `dotnet run --project tests/PaymentContracts/PaymentContracts.csproj` → `Checks: 430; failures: 0`.
