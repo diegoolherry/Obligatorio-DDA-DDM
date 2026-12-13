@@ -2071,6 +2071,84 @@
         "Pruebas de cliente cubren la secuencia sin conexión → cerrado → indicador → reconexión → nuevo corte; un recorrido manual en dispositivo acredita el comportamiento."
       ],
       "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-034 en iPhone: el cartel debería poder cerrarse con una cruz y no ocupar todo el ancho. Diego eligió que, al cerrarlo, quede un indicador mínimo. En curso desde 2026-12-12 en la rama feature/fin-035-aviso-offline."
+    },
+    {
+      "id": "FIN-036",
+      "name": "No ofrecer salidas que ya partieron",
+      "description": "Al buscar viaje para hoy (hora de Uruguay) se ofrecen salidas que ya partieron, con «Comprar este viaje». Diego: se ofrecen solo las que aún no salieron.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T17:57:53-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-027"
+      ],
+      "acceptanceCriteria": [
+        "Al buscar para hoy en hora de Uruguay, la API excluye los itinerarios cuya primera salida ya partió; otras fechas no se filtran por hora.",
+        "La cotización y la compra rechazan una salida que ya partió, aunque se haya consultado antes.",
+        "La Web usa la fecha de hoy en hora de Uruguay como valor por defecto, también cuando el servidor está en UTC.",
+        "Pruebas con reloj fijo cubren salidas anteriores, posteriores y otra fecha."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras el E2E de la Web desplegada (FIN-027)."
+    },
+    {
+      "id": "FIN-037",
+      "name": "Llegada de salidas compartidas igual a la publicada",
+      "description": "Horarios muestra Carmelo 09:20 → Nueva Palmira ≈09:50 (estimada) y la búsqueda 09:55: es el mismo ómnibus que Colonia→Nueva Palmira, que publica 09:55. Diego: mostrar ≈09:55 (aproximada).",
+      "priority": "media",
+      "area": [
+        "API"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T17:57:53-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-027"
+      ],
+      "acceptanceCriteria": [
+        "Para una salida absorbida por otra (SalidasCompartidas), Horarios muestra las horas de la portadora desde la parada compartida, marcadas como aproximadas (≈).",
+        "Carmelo 09:20 → Nueva Palmira ≈09:55 (sábado) y 14:15 → ≈14:50 (domingo) coinciden con la búsqueda de itinerarios.",
+        "Las tarifas estimadas existentes no cambian salvo que el equipo lo apruebe; una prueba lo comprueba.",
+        "Una prueba compara las horas de cada salida absorbida con las de su portadora."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras el E2E de la Web desplegada (FIN-027)."
+    },
+    {
+      "id": "FIN-038",
+      "name": "Título del pasaje en el checkout de Mercado Pago",
+      "description": "El checkout TEST de Mercado Pago muestra «Producto sin nombre» porque la orden se crea sin ítems. Diego: mostrar origen → destino y fecha.",
+      "priority": "baja",
+      "area": [
+        "API"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-12T17:57:53-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-027"
+      ],
+      "acceptanceCriteria": [
+        "La orden de Mercado Pago incluye un ítem con título «Pasaje Berrutti: <origen> → <destino>, dd/mm/aaaa», cantidad 1 y precio igual al total.",
+        "El título no incluye datos personales y el total, la referencia externa y la validación de la orden no cambian.",
+        "La prueba del cuerpo exacto de la orden incluye el ítem; un recorrido manual en TEST muestra el título en el checkout."
+      ],
+      "evidence": "Creada a pedido de Diego el 2026-12-12 tras el E2E de la Web desplegada (FIN-027)."
     }
   ]
 }
