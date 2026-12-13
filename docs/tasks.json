@@ -2081,13 +2081,13 @@
         "API",
         "Web"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-12T17:57:53-03:00",
       "startedAt": "2026-12-13T14:38:29-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T15:50:25-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-027"
       ],
@@ -2097,7 +2097,7 @@
         "La Web usa la fecha de hoy en hora de Uruguay como valor por defecto, también cuando el servidor está en UTC.",
         "Pruebas con reloj fijo cubren salidas anteriores, posteriores y otra fecha."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12 tras el E2E de la Web desplegada (FIN-027)."
+      "evidence": "PR #229 (commit 320cfe2, merge 970f036); desplegado en Railway (api 529de5c5, web cb5bd1f3).\nOperationalAdministration 257 PASS, PurchaseHolds 209/209, WebAbonos 43/43, WebPurchase 279/279, PassengerAssistant 65/65, AbonoAssignment 230/230. Recorrido en producción 2026-12-13 15:07 -03:00: hoy solo salidas posteriores (Ombúes → Colonia 17:40 y 19:50), fecha por defecto 13/12, mañana sin filtro.\nRevisión cruzada: Enzo aprobó según informa Diego (2026-12-13); no hay review registrada en GitHub. Verificación independiente del agente: 4/4 criterios."
     },
     {
       "id": "FIN-037",
@@ -2107,13 +2107,13 @@
       "area": [
         "API"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-12T17:57:53-03:00",
       "startedAt": "2026-12-13T14:38:29-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T15:50:25-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-027"
       ],
@@ -2123,7 +2123,7 @@
         "Las tarifas estimadas existentes no cambian salvo que el equipo lo apruebe; una prueba lo comprueba.",
         "Una prueba compara las horas de cada salida absorbida con las de su portadora."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12 tras el E2E de la Web desplegada (FIN-027)."
+      "evidence": "PR #227 (commit 8ab42d9, merge 6d5a921); desplegado en Railway (api 529de5c5).\nRouteCatalog 472/472 (38 salidas absorbidas contra su portadora; huella de las 34 tarifas sin cambios). Recorrido en producción 2026-12-13: Carmelo 09:20 → Nueva Palmira ≈09:55 (sáb 19/12) y 14:15 → ≈14:50 (dom 20/12), iguales en Horarios y en la búsqueda.\nRevisión cruzada: Enzo aprobó según informa Diego (2026-12-13); no hay review registrada en GitHub."
     },
     {
       "id": "FIN-038",
@@ -2133,13 +2133,13 @@
       "area": [
         "API"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-12T17:57:53-03:00",
       "startedAt": "2026-12-13T14:38:29-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T15:50:25-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-027"
       ],
@@ -2148,7 +2148,7 @@
         "El título no incluye datos personales y el total, la referencia externa y la validación de la orden no cambian.",
         "La prueba del cuerpo exacto de la orden incluye el ítem; un recorrido manual en TEST muestra el título en el checkout."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12 tras el E2E de la Web desplegada (FIN-027)."
+      "evidence": "PR #228 (commit dd689e8, merge 30a869c) y PR #230 (commit 012f68c, merge 4981c7d: fecha con guiones porque Mercado Pago quita las «/»); desplegado en Railway (api 78671d9d).\nPaymentContracts 382/382. Recorrido TEST 2026-12-13 15:49 -03:00: el checkout muestra «Pasaje Berrutti: Ombúes → Colonia, 14-12-2026» y $ 350 igual a la cotización (IC-22, sin pagar).\nRevisión cruzada: Enzo aprobó según informa Diego (2026-12-13); no hay review registrada en GitHub. Verificación independiente del agente aprobada."
     },
     {
       "id": "FIN-039",
