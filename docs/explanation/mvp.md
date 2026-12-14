@@ -74,7 +74,7 @@ Estas dudas no bloquean el prototipo: se usarán datos ficticios y reglas config
 | --- | --- | --- | --- |
 | Pasajero | Sí | Sí | Buscar viajes, comprar, consultar tickets, mostrar QR, consultar abonos/saldos y la información básica de llegada del servicio. |
 | Cobrador | No | Sí | Escanear y validar tickets o abonos del tramo actual. |
-| Administrador | Sí | No | Gestionar rutas, servicios, tarifas, usuarios, abonos y datos ficticios; consultar operaciones. |
+| Administrador | Sí | No | Gestionar rutas, servicios, tarifas, usuarios, abonos y datos ficticios. |
 | Dispositivo o celular embarcado | No | Canal de publicación asociado al servicio | Publicar posiciones básicas desde el ómnibus, sujeto a autorización de la API. |
 
 La aplicación móvil será una sola. Después de iniciar sesión, la navegación y las acciones disponibles dependerán del rol. La API deberá autorizar cada operación; ocultar una pantalla no será considerado seguridad suficiente.
@@ -121,8 +121,7 @@ La aplicación móvil será una sola. Después de iniciar sesión, la navegació
 - Gestionar tarifas por tramo.
 - Consultar y gestionar usuarios y roles de demostración.
 - Asignar o renovar dos abonos relacionados para un itinerario, con la misma cantidad inicial de unidades.
-- Consultar pagos de prueba y validaciones.
-- Registrar quién realizó cambios administrativos relevantes y cuándo.
+- Registrar actor y fecha de las escrituras administrativas relevantes.
 
 ### 5.5 Geolocalización básica de demostración
 

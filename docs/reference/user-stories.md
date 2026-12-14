@@ -136,19 +136,17 @@ Estas historias permiten revisar cada requisito funcional sin reinterpretar el a
 
 ## Operación y trazabilidad
 
-### US-009 — Consultar operaciones administrativas
+### US-009 — Registrar operaciones administrativas
 
 | Campo | Definición |
 | --- | --- |
 | Requisito vinculado | RF-007 |
 | Prioridad | Media |
-| Historia | Como Administrador, quiero consultar pagos de prueba y validaciones para revisar las operaciones de demostración y su auditoría básica. |
+| Historia | Como equipo, quiero que las operaciones administrativas relevantes registren actor y fecha para conservar evidencia de los cambios. |
 
 **Criterios de aceptación**
 
-- **Dado** que se crearon o actualizaron paradas, tramos, servicios, tarifas o usuarios/roles de demostración, o se asignaron, renovaron o suspendieron abonos, **cuando** consulto la auditoría, **entonces** cada una de esas operaciones muestra el actor y la fecha registrados.
-- **Dado** que no hay operaciones para el criterio consultado, **cuando** realizo la consulta, **entonces** veo un resultado vacío comprensible.
-- **Dado** que no estoy autorizado, **cuando** intento consultar operaciones administrativas, **entonces** la API rechaza el acceso.
+- **Dado** que se crea o actualiza una parada, tramo, servicio, tarifa o usuario/rol de demostración, o se asigna, renueva o suspende un abono, **cuando** la operación se guarda, **entonces** se conserva el actor que la realizó y su fecha.
 
 ## Geolocalización básica
 
