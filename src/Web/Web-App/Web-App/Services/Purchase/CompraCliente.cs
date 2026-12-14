@@ -97,8 +97,7 @@ public sealed class CompraCliente
             ? resultado : Ambiguo<SincronizarPagoResponseDto>(resultado.EstadoHttp);
     }
 
-    // FIN-041: cancela el intento (y el pago sin completar) con la API compartida (#233). 204 libera el hold; 409 trae el motivo.
-    // Un resultado desconocido no confirma la liberación: se puede reintentar o consultar el intento pendiente.
+    // FIN-041 S6: cancela el intento (y el pago sin completar). Idempotente: ante un resultado desconocido se puede reintentar.
     public async Task<ResultadoCompra<object>> CancelarIntentoAsync(string intentoId)
     {
         var ruta = Ruta(intentoId, "/cancelacion");
@@ -112,8 +111,9 @@ public sealed class CompraCliente
             404 => Error<object>(404, "No se encontró la compra. Volvé a los itinerarios."),
             409 => Error<object>(409, string.IsNullOrWhiteSpace(respuesta.MotivoApi)
                 ? "No se puede cancelar la compra en su estado actual." : respuesta.MotivoApi),
+            502 => Error<object>(502, "No se pudo confirmar la cancelación con Mercado Pago. Reintentá."),
             null or >= 500 => new(TipoResultadoCompra.Ambiguo, null, respuesta.EstadoHttp,
-                "No se pudo confirmar la cancelación. Reintentá o consultá la compra pendiente antes de iniciar otra."),
+                "No se pudo confirmar la cancelación. Podés reintentarla: cancelar dos veces es seguro."),
             _ => Error<object>(respuesta.EstadoHttp, ErrorSeguro)
         };
     }

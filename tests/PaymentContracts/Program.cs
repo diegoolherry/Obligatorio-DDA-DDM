@@ -1495,16 +1495,9 @@ var confirmationRepositoryType = typeof(IConfirmacionesCompraRepository);
 Check(confirmationRepositoryType.GetMethod("ConsultarAsync") is not null
     && confirmationRepositoryType.GetMethod("ConciliarAsync") is not null,
     "purchase confirmation repository separates owned snapshot reads from transactional reconciliation");
-var snapshotGuard = typeof(ConfirmacionesCompraRepository).GetMethod("SnapshotCoincide", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
 
 var confirmationCreatedUtc = new DateTime(2026, 11, 16, 14, 59, 0, DateTimeKind.Utc);
 var confirmationHoldExpiryUtc = confirmationCreatedUtc.AddMinutes(1);
-var expectedCancelSnapshot = new SnapshotConciliacionPago(EstadoPago.Pendiente, confirmationCreatedUtc, confirmationHoldExpiryUtc);
-var cancelledPaymentSnapshot = CreatePaymentRecord("PG-cancel-race", EstadoPago.Rechazado, confirmationHoldExpiryUtc, null).Pago;
-cancelledPaymentSnapshot.ActualizadoUtc = confirmationCreatedUtc.AddTicks(10);
-Check(snapshotGuard is not null
-    && (bool)snapshotGuard.Invoke(null, [expectedCancelSnapshot, cancelledPaymentSnapshot, confirmationCreatedUtc])! == false,
-    "stale provider approval cannot reconcile over a concurrently confirmed cancellation snapshot");
 var frozenSelection = new[]
 {
     ConfirmationSelection(1, "service-first", "segment-first", "stop-a", "Origin A", "stop-b", "Transfer", 100m, PoliticaAsiento.SinAsiento, null, confirmationCreatedUtc.AddHours(1), confirmationCreatedUtc.AddHours(2)),
@@ -2194,6 +2187,8 @@ Check(typeof(IntentosPendientesController).GetCustomAttributes(typeof(RouteAttri
     && typeof(IntentosPendientesController).GetMethod(nameof(IntentosPendientesController.Consultar))!
         .GetCustomAttributes(typeof(HttpGetAttribute), true).Length == 1,
     "pending-attempt endpoint is an authenticated passenger-only GET at the documented route");
+
+await CancelacionIntentoChecks.RunAsync(Check);
 
 Console.WriteLine($"Checks: {checks}; failures: {failures}");
 return failures == 0 ? 0 : 1;

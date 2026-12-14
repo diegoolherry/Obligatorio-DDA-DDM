@@ -3,7 +3,7 @@ using Web_App.Models.Operational;
 using Web_App.Models.Purchase;
 using Web_App.Services.Purchase;
 
-// FIN-041 S1/S3/S6 (API de #233): cancelar el intento desde Blazor con la API compartida POST /api/intentos-compra/{id}/cancelacion.
+// FIN-041 S1/S3/S6: cancelar el intento desde Blazor con la API compartida POST /api/intentos-compra/{id}/cancelacion.
 internal static class CancelIntentChecks
 {
     public static async Task RunAsync(Action<bool, string> check)
@@ -15,20 +15,24 @@ internal static class CancelIntentChecks
             && ok.Calls[0].Ruta == "/api/intentos-compra/IC-01/cancelacion" && ok.Calls[0].Json is null,
             "cancellation is a bodyless POST to the shared contract route");
 
-        var conflict = new FakeSession(new RespuestaApiAdministracion(false, 409, null, "fail", "No se puede cancelar una compra que tiene un pago en proceso, confirmado o incierto."));
+        var conflict = new FakeSession(new RespuestaApiAdministracion(false, 409, null, "fail", "El intento tiene un pago en curso o aprobado; verificá el pago en lugar de cancelar."));
         var conflicted = await new CompraCliente(conflict).CancelarIntentoAsync("IC-01");
         check(conflicted.Tipo == TipoResultadoCompra.Error && conflicted.EstadoHttp == 409
-            && conflicted.Mensaje == "No se puede cancelar una compra que tiene un pago en proceso, confirmado o incierto.",
+            && conflicted.Mensaje == "El intento tiene un pago en curso o aprobado; verificá el pago en lugar de cancelar.",
             "409 carries the API reason");
         var conflictNoReason = await new CompraCliente(new FakeSession(new RespuestaApiAdministracion(false, 409, null, "fail"))).CancelarIntentoAsync("IC-01");
         check(conflictNoReason.Tipo == TipoResultadoCompra.Error && !string.IsNullOrWhiteSpace(conflictNoReason.Mensaje) && !conflictNoReason.Mensaje.Contains("fail"),
             "409 without reason shows a safe message");
 
+        var unconfirmed = await new CompraCliente(new FakeSession(new RespuestaApiAdministracion(false, 502, null, "fail"))).CancelarIntentoAsync("IC-01");
+        check(unconfirmed.Tipo == TipoResultadoCompra.Error && unconfirmed.EstadoHttp == 502
+            && unconfirmed.Mensaje == "No se pudo confirmar la cancelación con Mercado Pago. Reintentá.",
+            "502 asks to retry the cancellation");
+
         foreach (var response in new RespuestaApiAdministracion?[]
         {
             new(false, null, null, "sin red"),
             new(false, 500, null, "fail"),
-            new(false, 502, null, "fail"),
         })
         {
             var session = new FakeSession(response!);

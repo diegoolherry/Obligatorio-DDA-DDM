@@ -41,27 +41,11 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             new RegistroPago(pago, snapshotIntento.HoldVenceEn, false), compra, pago.Estado == EstadoPago.DevolucionPendiente);
     }
 
-    public Task<ResultadoConciliacionPago> ConciliarAsync(
+    public async Task<ResultadoConciliacionPago> ConciliarAsync(
         string identificadorPublico,
         string pagoId,
         OrdenCheckoutMercadoPago orden,
-        CancellationToken cancellationToken = default) =>
-        ConciliarCoreAsync(identificadorPublico, pagoId, orden, null, cancellationToken);
-
-    public Task<ResultadoConciliacionPago> ConciliarConSnapshotAsync(
-        string identificadorPublico,
-        string pagoId,
-        OrdenCheckoutMercadoPago orden,
-        SnapshotConciliacionPago esperado,
-        CancellationToken cancellationToken = default) =>
-        ConciliarCoreAsync(identificadorPublico, pagoId, orden, esperado, cancellationToken);
-
-    private async Task<ResultadoConciliacionPago> ConciliarCoreAsync(
-        string identificadorPublico,
-        string pagoId,
-        OrdenCheckoutMercadoPago orden,
-        SnapshotConciliacionPago? esperado,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(orden);
         if (contexto.ChangeTracker.Entries<Pago>().Any(e => e.Entity.Id == pagoId))
@@ -97,12 +81,6 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             pago = await contexto.Set<Pago>().AsNoTracking().SingleAsync(p => p.Id == pagoId && p.IntentoId == intento.Id, cancellationToken);
             seleccion = await contexto.Set<TramoIntentoCompra>().AsNoTracking()
                 .Where(t => t.IntentoId == intento.Id).OrderBy(t => t.Orden).ToListAsync(cancellationToken);
-            if (esperado is not null && !SnapshotCoincide(esperado, pago, snapshotIntento.HoldVenceEn))
-            {
-                var compraActual = await CompraActualAsync(intento.Id, cancellationToken);
-                await tx.CommitAsync(cancellationToken);
-                return Resultado(pago, snapshotIntento.HoldVenceEn, compraActual, pago.Estado == EstadoPago.DevolucionPendiente);
-            }
             var precios = await contexto.Set<TramoPago>().AsNoTracking()
                 .Where(t => t.PagoId == pago.Id && t.IntentoId == intento.Id).OrderBy(t => t.Orden).ToListAsync(cancellationToken);
 
@@ -351,9 +329,6 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             orden.ImportePagado < 0 || orden.ImportePagado > orden.Importe || !Enum.IsDefined(orden.Estado))
             throw new InvalidOperationException("La respuesta de checkout no coincide con el pago reservado.");
     }
-
-    internal static bool SnapshotCoincide(SnapshotConciliacionPago esperado, Pago actual, DateTime holdVenceUtc) =>
-        actual.Estado == esperado.Estado && actual.ActualizadoUtc == esperado.ActualizadoUtc && holdVenceUtc == esperado.HoldVenceUtc;
 
     private static EstadoPago EstadoConciliado(EstadoPago actual, EstadoPago reportado) => actual switch
     {

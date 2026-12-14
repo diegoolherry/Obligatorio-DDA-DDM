@@ -2203,10 +2203,11 @@
     },
     {
       "id": "FIN-041",
-      "name": "Botón «Cancelar compra» en Blazor",
-      "description": "Al iniciar una compra, el pasajero tiene que esperar el hold de 15 minutos para hacer otra. Diego: agregar en Blazor un botón para cancelar la compra iniciada. La API `POST /api/intentos-compra/{intentoId}/cancelacion` ya viene del PR #233 (Enzo); esta tarea es solo la Web.",
+      "name": "Cancelar un intento de compra en curso desde Blazor",
+      "description": "Al iniciar una compra, el pasajero tiene que esperar el hold de 15 minutos para hacer otra. Diego: agregar un botón en Blazor para cancelar la compra iniciada, también con un pago iniciado sin aprobar.",
       "priority": "media",
       "area": [
+        "API",
         "Web"
       ],
       "status": "in_progress",
@@ -2222,12 +2223,12 @@
         "FIN-004"
       ],
       "acceptanceCriteria": [
-        "La Web ofrece un botón «Cancelar compra» con confirmación en línea antes de llamar a la API.",
-        "Si la API responde 204, se cierra el panel y el pasajero puede elegir otro itinerario de inmediato.",
-        "Ante 409 o un resultado ambiguo, la Web muestra el mensaje y conserva el intento sin cerrar el panel.",
-        "Las verificaciones WebPurchase cubren el cliente y el panel, y el PR describe el recorrido manual."
+        "El pasajero dueño puede cancelar su intento sin compra: el hold vence en ese momento, el asiento queda libre y la Web permite elegir otro itinerario de inmediato.",
+        "Si hay una orden de Mercado Pago pendiente sin monto pagado, se cancela en el proveedor y el pago queda Rechazado antes de liberar el hold; con compra, pago Aprobado, devolución o monto pagado, la cancelación se rechaza sin cambiar datos.",
+        "La cancelación se serializa con la confirmación del pago (lock sobre intento_compra) y tiene pruebas automáticas de pagos y concurrencia.",
+        "La Web pide confirmación antes de cancelar y, al aceptar, cierra el panel y vuelve a la búsqueda."
       ],
-      "evidence": "PR #235. API de cancelación: PR #233.\nWebPurchase y compilación de Web-App: pendientes de registrar con el PR.\nRevisión cruzada pendiente (Enzo)."
+      "evidence": "Rama feat/fin-cancelar-intento (commits 0009ad8..a0428f6); PR #234.\nPaymentContracts 432/432, WebPurchase 301/301; MySqlPurchase --prepare/--run sobre base recreada: todo PASS (Diego, 2026-12-13); recorrido manual con ego-browser 2026-12-13 (API y Web locales): cancelar sin pago libera y permite otra compra al instante, y con pago pendiente cancela la orden en Mercado Pago TEST (POST /v1/orders/{id}/cancel → 200).\nRevisión cruzada pendiente (Enzo); verificación independiente del agente: S1-S3, S5-S6 aprobadas."
     }
   ]
 }
