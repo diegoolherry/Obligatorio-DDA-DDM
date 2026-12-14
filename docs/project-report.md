@@ -190,7 +190,7 @@ Las correcciones surgidas del recorrido (orden recién creada sin `status_detail
 | **MVP-007** | Ver [`tasks.json`](tasks.json). | MVP-002, MVP-004, MVP-006 |
 | **MVP-008** | Ver [`tasks.json`](tasks.json). | MVP-005, MVP-006, MVP-007 |
 | **FIN-013** | Invalidar los tickets de una compra cuyo pago fue devuelto (decisión de Diego del 2026-11-19). | MVP-004, MVP-005 |
-| FIN-002, FIN-003, FIN-004, FIN-007, FIN-009 | Configuraciones de vehículos, disponibilidad por intervalo, selección web de asientos y mejoras en Mobile. | Ver [`tasks.json`](tasks.json). |
+| FIN-002, FIN-003, FIN-004, FIN-009 | Configuraciones de vehículos, disponibilidad por intervalo, selección web de asientos y mejoras en Mobile. | Ver [`tasks.json`](tasks.json). |
 
 No hay fecha final confirmada en este informe.
 

@@ -772,7 +772,7 @@
       "createdAt": "2026-11-10T23:36:22-03:00",
       "completedAt": "2026-11-11T02:25:59-03:00",
       "completedBy": "Diego",
-      "evidence": "(1) PR #74 mergeado en main (f996cad); commits e302d45 (pedidos autenticados y LocationService), be4bd28 (pantallas, expo-location ~58.0.20), fc01fda, 7fc3de3 y d6832bf (correcciones tras verificación y prueba en iPhone).\n(2) node --test Mobile 39/39; npm run typecheck OK; check de convenciones sin advertencias; expo config introspect solo When In Use; prueba en iPhone con Expo Go: permiso rechazado/concedido, publicaciones aceptadas, Detener, segundo plano corta, cambio de pestaña sigue, pasajero ve llegada y demora; verificación independiente PASS (5 pasadas). Segundo plano derivado a FIN-007.\n(3) Revisión cruzada de Enzo según reporte del usuario (2026-11-11).",
+      "evidence": "(1) PR #74 mergeado en main (f996cad); commits e302d45 (pedidos autenticados y LocationService), be4bd28 (pantallas, expo-location ~58.0.20), fc01fda, 7fc3de3 y d6832bf (correcciones tras verificación y prueba en iPhone).\n(2) node --test Mobile 39/39; npm run typecheck OK; check de convenciones sin advertencias; expo config introspect solo When In Use; prueba en iPhone con Expo Go: permiso rechazado/concedido, publicaciones aceptadas, Detener, segundo plano corta, cambio de pestaña sigue, pasajero ve llegada y demora; verificación independiente PASS (5 pasadas).\n(3) Revisión cruzada de Enzo según reporte del usuario (2026-11-11).",
       "area": [
         "Mobile"
       ],
@@ -812,32 +812,6 @@
         "Llegada aproximada y estado de demora se muestran solo cuando la API los informa; sin datos o con error se comunica con opción de reintento.",
         "La página identifica los datos como ficticios y aproximados y muestra los parámetros académicos usados."
       ]
-    },
-    {
-      "id": "FIN-007",
-      "name": "Envío de ubicación del cobrador en segundo plano",
-      "description": "Pedido de Diego durante la prueba de MVP-009-02 (2026-11-11): que el celular del cobrador siga publicando con la app minimizada o la pantalla bloqueada. Requiere el permiso «Siempre» como segundo paso tras el de primer plano (material de clase: «solo si es esencial»), expo-task-manager, UIBackgroundModes de ubicación y un build de desarrollo, porque Expo Go en iOS no lo soporta.",
-      "priority": "baja",
-      "area": [
-        "Mobile",
-        "Docs"
-      ],
-      "status": "pending",
-      "assignee": "Diego",
-      "reviewer": "Enzo",
-      "createdAt": "2026-11-11T02:15:38-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
-      "dependencies": [
-        "MVP-009"
-      ],
-      "acceptanceCriteria": [
-        "El permiso de segundo plano se pide solo después del de primer plano, con explicación previa y sin bloquear el uso en primer plano si se rechaza.",
-        "Con el permiso concedido, las publicaciones continúan con la app en segundo plano respetando la periodicidad configurada, y se detienen con «Detener» o al cerrar la sesión.",
-        "La prueba se hace en un build de desarrollo en iPhone y queda documentada; Expo Go sigue funcionando en primer plano."
-      ],
-      "evidence": null
     },
     {
       "id": "FIN-008",
@@ -951,13 +925,13 @@
       "area": [
         "Mobile"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Enzo",
       "reviewer": "Diego",
       "createdAt": "2026-11-12T17:36:21-03:00",
       "startedAt": "2026-12-06T18:05:42-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T21:34:48-03:00",
+      "completedBy": "Enzo",
       "dependencies": [
         "MVP-005"
       ],
@@ -966,7 +940,7 @@
         "Desde la copia guardada se puede mostrar el QR del ticket; la validación del cobrador sigue requiriendo la API (SUP-02).",
         "Las pantallas que dependen de la API distinguen «Sin conexión» de otros errores y ofrecen reintento; no se guardan tokens ni datos de pago en el dispositivo."
       ],
-      "evidence": "(1) PR #178 (667d9ec) y PR #179 (3f8582d) mergeados en main.\n(2) En #179 se reportaron `node --test` (55/55) y `npm run typecheck` PASS; recorrido manual en dispositivo sin red pendiente.\n(3) Implementó Enzo y revisó Diego (aprobó #178 y mergeó #179), confirmado por Diego el 2026-12-11; recorrido manual en dispositivo sin red y cierre pendientes."
+      "evidence": "PR #178 (667d9ec) y PR #179 (3f8582d) mergeados en main.\nEn #179: `node --test` 55/55 y `npm run typecheck` PASS.\nCerrada por Diego el 2026-12-13: trabajo completo con los PRs mergeados."
     },
     {
       "id": "FIN-010",
@@ -1937,13 +1911,13 @@
       "area": [
         "Mobile"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-11T14:50:33-03:00",
       "startedAt": "2026-12-12T11:05:55-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T21:34:48-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-003"
       ],
@@ -1952,7 +1926,7 @@
         "La pantalla comunica carga, vacío, error, sin conexión, conflicto de asiento, cambio de configuración y pago pendiente/rechazado/no verificado sin depender solo del color, con objetivos táctiles accesibles, y no presenta la selección como reserva ni venta.",
         "Pruebas de cliente cubren la construcción de la solicitud con asientos elegidos, el conflicto 409 con reintento y los estados de error; un recorrido manual en dispositivo acredita la compra con asiento elegido."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-11 (decisión de alcance informada por Diego, con acuerdo de Enzo): amplía la selección de asiento a Mobile. En curso desde 2026-12-12 en la rama feature/fin-030-asiento-mobile."
+      "evidence": "PR #219 (1e03325) mergeado en main.\nComandos y recorrido manual descritos en el PR.\nCerrada por Diego el 2026-12-13: trabajo completo con los PRs mergeados."
     },
     {
       "id": "FIN-031",
@@ -1978,31 +1952,6 @@
       "evidence": "(1) PR #215 mergeado en main (8a6be3d; commits 4cd3329, 18f3758, 1b23db4): sin cambios de código ni de esquema; causa documentada en docs/how-to/troubleshooting.md: «OmbÃºes» lo producía la decodificación de curl.exe en Windows PowerShell 5.1, no la base.\n(2) 2026-12-12 en Railway: GET /api/paradas devuelve 11 paradas con «Ombúes» en UTF-8 (4f6d62c3ba6573, charset=utf-8); POST 201 y PUT 200 de una parada de prueba con Ñ/ú/Ó/é se leen con los mismos bytes; DELETE 204 y el total vuelve a 11.\n(3) Implementó Diego; revisión cruzada de Enzo, confirmada por Diego el 2026-12-12."
     },
     {
-      "id": "FIN-032",
-      "name": "Fijar utf8mb4 en las columnas de texto del catálogo",
-      "description": "Riesgo latente detectado en la verificación de FIN-031 (2026-12-12): parada.nombre (BerrutiDbContext.cs:112) y los nombres de ruta, bloque_horario y feriado no declaran charset ni collation, a diferencia de usuario y rol (utf8mb4/utf8mb4_bin). Toman el valor por defecto de la base; si en Railway fuera latin1, los caracteres fuera de latin1 (por ejemplo, emoji) se perderían. Hoy no hay falla observada.",
-      "priority": "baja",
-      "area": [
-        "API"
-      ],
-      "status": "pending",
-      "assignee": null,
-      "reviewer": null,
-      "createdAt": "2026-12-12T10:38:34-03:00",
-      "startedAt": null,
-      "completedAt": null,
-      "completedBy": null,
-      "dependencies": [
-        "FIN-031"
-      ],
-      "acceptanceCriteria": [
-        "Se consulta information_schema en Railway y se documenta el charset y la collation reales de las columnas de texto del catálogo.",
-        "Si alguna no es utf8mb4, una migración de EF Core con su script en scripts/database/ la convierte sin perder datos ni identificadores, con respaldo previo en producción.",
-        "Una parada con un carácter fuera de latin1 se guarda y se lee correctamente en producción."
-      ],
-      "evidence": ""
-    },
-    {
       "id": "FIN-033",
       "name": "Elegir la fecha con calendario nativo en Mobile",
       "description": "En «Buscar viaje» la fecha se escribe como texto en formato AAAA-MM-DD. Reemplazarla por el selector de fecha nativo (@react-native-community/datetimepicker) y mostrarla en formato DD/MM/AAAA, sin cambiar el contrato de GET /api/itinerarios.",
@@ -2010,13 +1959,13 @@
       "area": [
         "Mobile"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-12T12:12:05-03:00",
       "startedAt": "2026-12-12T12:13:43-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T21:34:48-03:00",
+      "completedBy": "Diego",
       "dependencies": [],
       "acceptanceCriteria": [
         "La fecha se elige con el selector nativo de iOS y Android y se muestra como DD/MM/AAAA; la API sigue recibiendo yyyy-MM-dd.",
@@ -2024,7 +1973,7 @@
         "La dependencia se instala con npx expo install (versión compatible con el SDK y Expo Go) y la aprobación del equipo queda registrada en el PR.",
         "Pruebas de cliente cubren la conversión de fecha a yyyy-MM-dd sin corrimiento de zona horaria; un recorrido manual en iOS y Android acredita la búsqueda."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-030 en iPhone: escribir la fecha como texto y al revés (AAAA-MM-DD) es incómodo. Diego eligió el calendario nativo. En curso desde 2026-12-12 en la rama feature/fin-033-fecha-nativa."
+      "evidence": "PR #220 (887b26f) mergeado en main.\nComandos y recorrido manual descritos en el PR.\nCerrada por Diego el 2026-12-13: trabajo completo con los PRs mergeados."
     },
     {
       "id": "FIN-034",
@@ -2034,20 +1983,20 @@
       "area": [
         "Mobile"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-12T12:12:05-03:00",
       "startedAt": "2026-12-12T12:13:45-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T21:34:48-03:00",
+      "completedBy": "Diego",
       "dependencies": [],
       "acceptanceCriteria": [
         "Elegir un servicio abre un detalle con el servicio elegido y la acción de validar visible sin desplazarse; «Cambiar servicio» vuelve a la lista.",
         "Se conservan el flujo de validación, sus estados (carga, error, sin conexión, permiso de cámara, resultado) y el idValidacion por escaneo; no cambia el contrato de la API.",
         "Pruebas de cliente existentes de TicketValidation siguen pasando; un recorrido manual en dispositivo con un cobrador acredita la validación."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12: con muchos servicios hay que bajar mucho para tocar «Validar». Diego eligió copiar el patrón de «Ubicación del servicio». Planificada, no iniciada."
+      "evidence": "PR #221 (e492a63) mergeado en main.\nComandos y recorrido manual descritos en el PR.\nCerrada por Diego el 2026-12-13: trabajo completo con los PRs mergeados."
     },
     {
       "id": "FIN-035",
@@ -2057,20 +2006,20 @@
       "area": [
         "Mobile"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-12T12:40:42-03:00",
       "startedAt": "2026-12-12T12:40:55-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T21:34:48-03:00",
+      "completedBy": "Diego",
       "dependencies": [],
       "acceptanceCriteria": [
         "El aviso «Sin conexión» no ocupa todo el ancho y tiene una cruz arriba a la derecha, con etiqueta accesible y objetivo táctil de 48 dp.",
         "Al cerrarlo, mientras siga sin conexión queda un indicador mínimo «Sin conexión» con texto, no solo color; al volver la conexión desaparece y un corte nuevo vuelve a mostrar el aviso completo.",
         "Pruebas de cliente cubren la secuencia sin conexión → cerrado → indicador → reconexión → nuevo corte; un recorrido manual en dispositivo acredita el comportamiento."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-12 tras probar FIN-034 en iPhone: el cartel debería poder cerrarse con una cruz y no ocupar todo el ancho. Diego eligió que, al cerrarlo, quede un indicador mínimo. En curso desde 2026-12-12 en la rama feature/fin-035-aviso-offline."
+      "evidence": "PR #222 (029318f) mergeado en main.\nComandos y recorrido manual descritos en el PR.\nCerrada por Diego el 2026-12-13: trabajo completo con los PRs mergeados."
     },
     {
       "id": "FIN-036",
@@ -2158,13 +2107,13 @@
       "area": [
         "Web"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-13T15:55:12-03:00",
       "startedAt": "2026-12-13T15:55:12-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T21:34:48-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-027"
       ],
@@ -2173,7 +2122,7 @@
         "Una prueba con reloj/zona fija cubre la conversión de un instante UTC a hora de Uruguay, incluido el cambio de día.",
         "Recorrido en la Web desplegada: la hora mostrada coincide con la hora de Uruguay más la duración del hold."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-13 tras el recorrido de FIN-038 en producción (IC-22)."
+      "evidence": "PR #232 (802acf7) mergeado en main.\nComandos y recorrido manual descritos en el PR.\nCerrada por Diego el 2026-12-13: trabajo completo con los PRs mergeados."
     },
     {
       "id": "FIN-040",
@@ -2183,13 +2132,13 @@
       "area": [
         "Web"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-13T20:53:22-03:00",
       "startedAt": "2026-12-13T20:53:22-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T21:34:48-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "FIN-027"
       ],
@@ -2199,7 +2148,7 @@
         "El mismo comportamiento vale para tramos, servicios y tarifas.",
         "Recorrido en la Web desplegada con un administrador."
       ],
-      "evidence": "Creada a pedido de Diego el 2026-12-13."
+      "evidence": "PR #236 (810dcb9) mergeado en main.\nComandos y recorrido manual descritos en el PR.\nCerrada por Diego el 2026-12-13: trabajo completo con los PRs mergeados."
     },
     {
       "id": "FIN-041",
@@ -2210,13 +2159,13 @@
         "API",
         "Web"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Diego",
       "reviewer": "Enzo",
       "createdAt": "2026-12-13T16:13:52-03:00",
       "startedAt": "2026-12-13T16:13:52-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-13T21:34:48-03:00",
+      "completedBy": "Diego",
       "dependencies": [
         "MVP-004",
         "FIN-003",
