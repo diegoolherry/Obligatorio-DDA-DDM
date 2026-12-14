@@ -85,8 +85,6 @@ builder.Services.AddScoped<IUsuariosAdministracionRepository, UsuariosAdministra
 builder.Services.AddScoped<IUsuariosAdministracionService, UsuariosAdministracionService>();
 builder.Services.AddScoped<IAuditoriaAdministrativaRepository, AuditoriaAdministrativaRepository>();
 builder.Services.AddScoped<IAuditoriaAdministrativaService, AuditoriaAdministrativaService>();
-builder.Services.AddScoped<IValidacionesAdministracionRepository, ValidacionesAdministracionRepository>();
-builder.Services.AddScoped<IValidacionesAdministracionService, ValidacionesAdministracionService>();
 // EF diagnostics can include provider details; keep authentication failures sanitized.
 builder.Logging.AddFilter("Microsoft.EntityFrameworkCore", LogLevel.None);
 
