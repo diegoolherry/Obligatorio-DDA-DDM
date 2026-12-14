@@ -290,12 +290,6 @@ La verificación previa observó HTTP 200 y cinco registros en `/weatherforecast
 
 La auditoría registra actor, fecha UTC, acción, recurso, identidad pública objetivo y detalle seguro del rol nuevo. No almacena hashes, tokens ni valores secretos. La prueba usa metadatos del modelo y dobles deterministas; no se ejecutó contra MySQL.
 
-## Consulta administrativa de validaciones registradas (MVP-007-05)
-
-`GET /api/administracion/validaciones` requiere el rol `Administrador` y devuelve los registros ya persistidos en `validacion_procesada`, ordenados por fecha UTC descendente. Incluye la identidad pública del cobrador, la fecha de registro, el tipo y el resultado de ticket o abono; para abonos también muestra el saldo inicial y el restante registrados. No expone `idValidacion`, IDs internos, QR ni el JSON de respuesta.
-
-La clave de idempotencia es opcional en el flujo de validación: solo se guarda una fila cuando la solicitud incluye `idValidacion`. Las solicitudes sin ella no están representadas ni se pueden reconstruir. Esta consulta no enumera todos los escaneos o consumos y no es una auditoría histórica completa. Si la respuesta persistida es malformada, incompleta o contiene un resultado desconocido, la API informa “No disponible”; nunca infiere un resultado exitoso.
-
 ## Registro de operaciones administrativas de abonos (MVP-007-04)
 
 Las rutas existentes de administración que asignan, renuevan, suspenden o reactivan abonos registran esos cambios en `auditoria_administrativa`. El actor proviene del claim `ClaimTypes.NameIdentifier` de la identidad autenticada, y la fecha se obtiene del reloj UTC del servidor. El objetivo usa la identidad pública del pasajero; el detalle registra solo generación, cantidad/unidades o el nuevo estado. No se almacenan QR ni credenciales. Las solicitudes sin actor válido reciben 401; fallos y solicitudes que no cambian el estado no generan evento. Este corte registra eventos, pero no agrega una consulta de historial.
@@ -314,4 +308,4 @@ Las rutas existentes `POST`, `PUT` y `DELETE` de tramos, servicios y tarifas tam
 
 Las operaciones de `CatalogoAdministracionController` sobre feriados, excepciones y salidas (`POST`, `PUT` y `DELETE`) registran, con el cambio y en la misma transacción, un evento con actor autenticado (claim `NameIdentifier`) y fecha UTC del reloj del servidor, nunca del cuerpo de la solicitud. `accion` es `crear`, `actualizar` o `eliminar`; `recurso` es `feriado`, `excepcion` o `salida`; el objetivo es la fecha `yyyy-MM-dd` del feriado o el `id` de la excepción o la salida. La baja lógica de una salida registra `eliminar`. Una actualización con los mismos valores guardados no escribe ni audita, y borrar una salida ya dada de baja sigue respondiendo `404` sin evento. Sin claim de actor responde `401` antes de llamar al servicio; un actor inexistente responde `401` sin cambiar datos ni auditar. Los `400`, `404` y `409` existentes conservan sus mensajes. Los bloques y las rutas de este controlador no se auditan. Pruebas: `tests/RouteCatalog` (controlador y servicio con dobles) y el caso (k) de `tests/MySqlAdministration` (repositorio real; su ejecución contra MySQL se informa aparte).
 
-Si dos asignaciones de rol compiten por la membresía única, el conflicto específico se responde con 409 sin detalle de base de datos; otros errores no se convierten en ese conflicto. En la consulta de validaciones, `sinSaldo` se muestra solo si el saldo almacenado es cero; los datos inconsistentes quedan como no disponibles.
+Si dos asignaciones de rol compiten por la membresía única, el conflicto específico se responde con 409 sin detalle de base de datos; otros errores no se convierten en ese conflicto.
