@@ -290,12 +290,6 @@ La verificación previa observó HTTP 200 y cinco registros en `/weatherforecast
 
 La auditoría registra actor, fecha UTC, acción, recurso, identidad pública objetivo y detalle seguro del rol nuevo. No almacena hashes, tokens ni valores secretos. La prueba usa metadatos del modelo y dobles deterministas; no se ejecutó contra MySQL.
 
-## Consultas administrativas de pagos TEST (MVP-007-03)
-
-`GET /api/administracion/consultas-operativas/pagos` requiere el rol `Administrador` y devuelve en orden descendente los pagos TEST existentes asociados a su pasajero comprador. Cada resumen incluye la identidad pública del pasajero, estado, importes, moneda, fechas de creación/actualización y las fechas de verificación o devolución cuando existen. No devuelve claves internas, enlaces de checkout, identificadores del proveedor, credenciales ni datos de tarjeta. La integración vigente exige una credencial de cuenta TEST confirmada y verifica esa identidad con Mercado Pago antes de operar.
-
-Esta consulta enumera todos los registros de pago existentes y no es una auditoría de acciones administrativas: el actor que muestra es el pasajero comprador, no quien administró el panel. Los resultados de validación no forman parte de este corte. El trabajo futuro consultará exclusivamente filas de `validacion_procesada` con `idValidacion` persistido; las llamadas de validación sin esa clave no se guardaron y no se pueden reconstruir. No se afirma cobertura histórica completa.
-
 ## Consulta administrativa de validaciones registradas (MVP-007-05)
 
 `GET /api/administracion/validaciones` requiere el rol `Administrador` y devuelve los registros ya persistidos en `validacion_procesada`, ordenados por fecha UTC descendente. Incluye la identidad pública del cobrador, la fecha de registro, el tipo y el resultado de ticket o abono; para abonos también muestra el saldo inicial y el restante registrados. No expone `idValidacion`, IDs internos, QR ni el JSON de respuesta.
