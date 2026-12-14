@@ -97,7 +97,7 @@ public sealed class CompraCliente
             ? resultado : Ambiguo<SincronizarPagoResponseDto>(resultado.EstadoHttp);
     }
 
-    // FIN-040: cancela el intento (y el pago sin completar) con la API compartida (#233). 204 libera el hold; 409 trae el motivo.
+    // FIN-041: cancela el intento (y el pago sin completar) con la API compartida (#233). 204 libera el hold; 409 trae el motivo.
     // Un resultado desconocido no confirma la liberación: se puede reintentar o consultar el intento pendiente.
     public async Task<ResultadoCompra<object>> CancelarIntentoAsync(string intentoId)
     {
