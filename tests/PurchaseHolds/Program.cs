@@ -167,7 +167,8 @@ Check("production departure mapping/date guard runs before counter allocation", 
 Check("production hold availability reads the parent deadline strictly after server UTC", repositorySource.Contains("intento.HoldVenceUtc > ahoraUtc"));
 Check("production ownership lookup requires active user and passenger role", repositorySource.Contains("cuenta.Activo && rol.Nombre == \"Pasajero\""));
 Check("production seat conflict uses same-seat half-open interval overlap", repositorySource.Contains("DisponibilidadAsientos.Ocupados(salidaId, ocupaciones, embarque, desembarque)") && repositorySource.Contains("firstBoarding < secondAlighting && secondBoarding < firstAlighting"));
-Check("production repository snapshots quote data and does not store pending payment state", repositorySource.Contains("Importe = cotizado.Importe") && !repositorySource.Contains("EstadoPago"));
+var createRepositorySource = repositorySource[repositorySource.IndexOf("public async Task<CreacionIntento> CrearAsync", StringComparison.Ordinal)..repositorySource.IndexOf("public async Task<IniciarIntentoCompraResponseDto> ConsultarAsync", StringComparison.Ordinal)];
+Check("attempt creation snapshots quote data without embedding payment state", createRepositorySource.Contains("Importe = cotizado.Importe") && !createRepositorySource.Contains("EstadoPago"));
 
 var salidaGuard = typeof(IntentosCompraRepository).GetMethod("ValidarSalidasYFechasBloqueadas", BindingFlags.Static | BindingFlags.NonPublic);
 Check("production departure mapping/date guard exists as an executable pure guard", salidaGuard is not null);

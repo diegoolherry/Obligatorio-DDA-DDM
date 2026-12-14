@@ -220,7 +220,7 @@
     private bool Vencio => _intento is not null && DateTime.UtcNow >= AUtc(_intento.HoldVenceEn);
     private bool CheckoutSeguro => Uri.TryCreate(_pago?.CheckoutUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps && string.IsNullOrEmpty(uri.UserInfo);
     private static DateTime AUtc(DateTime fecha) => fecha.Kind == DateTimeKind.Utc ? fecha : DateTime.SpecifyKind(fecha, DateTimeKind.Utc);
-    private static string MostrarFecha(DateTime fecha) => AUtc(fecha).ToLocalTime().ToString("dd/MM/yyyy HH:mm", CultureInfo.GetCultureInfo("es-UY"));
+    private static string MostrarFecha(DateTime fecha) => FechasCompra.MostrarUruguay(fecha);
     private static string Precio(decimal valor) => "$ " + valor.ToString("N2", CultureInfo.GetCultureInfo("es-UY"));
     private static string Politica(PoliticaAsiento valor) => valor switch
     {

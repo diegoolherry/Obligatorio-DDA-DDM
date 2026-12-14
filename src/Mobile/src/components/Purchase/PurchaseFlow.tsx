@@ -1,4 +1,4 @@
-﻿import { Linking, Text, View } from 'react-native';
+﻿import { Alert, Linking, Text, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import { buildSeatSelection, canFinishPurchase } from '../../services/Purchase/PurchaseService';
@@ -17,7 +17,7 @@ import type { SeatPlanLoad } from './SeatPicker';
 // seatConflict (FIN-030): the API rejected the chosen seats (409); the plan is reloaded and every leg confirmed again.
 type FlowState = 'idle' | 'seatConflict' | 'creatingAttempt' | 'loadingQuote' | 'consent' | 'startingPayment' | 'pending'
   | 'unknown' | 'syncing' | 'rejected' | 'refundPending' | 'refunded' | 'confirmed' | 'expired'
-  | 'uncertainCreate' | 'error';
+  | 'uncertainCreate' | 'canceling' | 'error';
 
 // The API sends local wall-clock times; read HH:mm from the text to avoid time-zone shifts.
 const hour = (value: string) => /T(\d{2}):(\d{2})/.exec(value)?.slice(1, 3).join(':') ?? '--:--';
@@ -36,9 +36,9 @@ const deadline = (value: string) => {
     : 'no disponible';
 };
 
-export function PurchaseFlow({ itinerary, authentication, service, onClose, onFinalize, pending, onDiscard }: {
+export function PurchaseFlow({ itinerary, authentication, service, onClose, onFinalize, pending, onDiscard, onAttemptReady, onCancel }: {
   itinerary: ItinerarioDto; authentication: IAuthenticationService; service: PurchaseService; onClose: () => void;
-  onFinalize: (reason: PurchaseFinalization) => void;
+  onFinalize: (reason: PurchaseFinalization) => void; onCancel?: () => void; onAttemptReady?: (id: string) => void;
   // Attempt recovered from the API for the current session: the flow resumes it instead of creating another one.
   pending?: IntentoPendienteResponseDto;
   // Leaves a dead end (uncertain create or error without attempt) and goes back to the results list.
@@ -64,7 +64,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
     // Like the Web, any failed plan blocks the start until it is retried: the seat cannot be validated without it.
     return !load || load.state !== 'ready' || (mustConfirmSeats && !confirmedLegs[leg.orden]);
   });
-  const busy = state === 'creatingAttempt' || state === 'loadingQuote' || state === 'startingPayment' || state === 'syncing';
+  const busy = state === 'creatingAttempt' || state === 'loadingQuote' || state === 'startingPayment' || state === 'syncing' || state === 'canceling';
   const holdUntil = attempt?.holdVenceEn ?? quote?.holdVenceEn;
   const expired = holdUntil !== undefined && new Date(holdUntil).getTime() <= Date.now();
   const link = safeCheckoutUrl(payment?.checkoutUrl);
@@ -154,6 +154,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
     }
     setCreation(undefined);
     setAttempt(result.data);
+    onAttemptReady?.(result.data.intentoId);
     setState('idle');
     await loadQuote(result.data.intentoId);
   }
@@ -216,6 +217,24 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
     }
   }
 
+  function requestCancellation() {
+    if (!attempt || busy) return;
+    Alert.alert('Cancelar compra', 'Se cancelará el intento y se liberarán los asientos solo cuando la API confirme la cancelación.', [
+      { text: 'Seguir con la compra', style: 'cancel' },
+      { text: 'Cancelar compra', style: 'destructive', onPress: () => { void cancelAttempt(); } },
+    ]);
+  }
+
+  async function cancelAttempt() {
+    if (!attempt || busy) return;
+    const previousState = state;
+    setMessage(''); setState('canceling');
+    const result = await service.cancelAttempt(attempt.intentoId);
+    if (!result.ok) { setState(previousState); setMessage(result.message); return; }
+    onCancel?.();
+    if (!onCancel) onFinalize('expired');
+  }
+
   async function openCheckout(url: string) {
     const safe = safeCheckoutUrl(url);
     if (!safe) { setMessage('La API no devolvió una dirección HTTPS de checkout válida.'); return; }
@@ -274,6 +293,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
         </View>
       )}
       {state === 'syncing' && <Text accessibilityLiveRegion="polite" className="text-base text-ink-900">Verificando el pago con la API…</Text>}
+      {state === 'canceling' && <Text accessibilityLiveRegion="polite" className="text-base text-ink-900">Confirmando la cancelación…</Text>}
       {state === 'rejected' && <View className="gap-2"><Banner kind="error">El pago fue rechazado; no se emitieron tickets. Puede reintentar solo dentro del hold original.</Banner><Button label="Revisar cotización para reintentar" disabled={expired || busy} onPress={() => void loadQuote()} /></View>}
       {state === 'refundPending' && <Banner kind="warning">La aprobación requiere una devolución pendiente; todavía no se confirmó la compra ni se emitieron tickets.</Banner>}
       {state === 'refundPending' && <Button label="Verificar devolución" disabled={busy} onPress={() => void syncPayment()} />}
@@ -306,6 +326,9 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           onFinalize(reason);
         }} />
       ) : <Button label="Volver a itinerarios" variant="secondary" disabled={busy} onPress={onClose} />}
+      {attempt && !['confirmed', 'refundPending', 'refunded', 'canceling'].includes(state) && (
+        <Button label="Cancelar compra" variant="secondary" disabled={busy} onPress={requestCancellation} />
+      )}
     </View>
   );
 }

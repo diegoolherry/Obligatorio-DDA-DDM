@@ -92,4 +92,21 @@ public class IntentosCompraController : ControllerBase
             return StatusCode(StatusCodes.Status500InternalServerError, "Error interno del servidor");
         }
     }
+
+    [HttpPost("{intentoId}/cancelacion")]
+    public async Task<IActionResult> Cancelar(string intentoId, CancellationToken cancellationToken = default)
+    {
+        var identificadorPublico = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(identificadorPublico)) return Unauthorized();
+        try
+        {
+            return await _service.CancelarAsync(identificadorPublico, intentoId, cancellationToken)
+                ? NoContent()
+                : Conflict("No se puede cancelar una compra que tiene un pago en proceso, confirmado o incierto.");
+        }
+        catch (ArgumentException exception) { return BadRequest(exception.Message); }
+        catch (KeyNotFoundException) { return NotFound(); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception) { return StatusCode(StatusCodes.Status500InternalServerError, "Error interno del servidor"); }
+    }
 }

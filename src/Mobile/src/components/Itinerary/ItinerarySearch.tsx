@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, View,
+  ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, View,
 } from 'react-native';
 import type {
   BusquedaItinerarioRequest, ItinerarioDto, ParadaDto, PoliticaAsiento, TramoItinerarioDto,
@@ -67,28 +67,67 @@ export function ItinerarySearch({ service, authentication, purchase, sessionEpoc
   const [purchaseVisible, setPurchaseVisible] = useState(true);
   const [pendingPurchase, setPendingPurchase] = useState<{ epoch: number; data: IntentoPendienteResponseDto }>();
   const [pendingMessage, setPendingMessage] = useState('');
+  const [cancelingPending, setCancelingPending] = useState(false);
+  const [cancelPendingMessage, setCancelPendingMessage] = useState('');
+  const [localAttemptId, setLocalAttemptId] = useState<string>();
   const pendingLookup = useRef(0);
+  const cancelRequest = useRef(0);
+  const sessionEpochRef = useRef(sessionEpoch);
+  sessionEpochRef.current = sessionEpoch;
   const lastRequest = useRef<BusquedaItinerarioRequest | undefined>(undefined);
   const active = useRef<AbortController | undefined>(undefined);
   const searchCounter = useRef(0);
+
+  function confirmCancelHiddenAttempt(intentoId: string) {
+    if (cancelingPending) return;
+    Alert.alert('Cancelar compra', 'La compra pendiente se cerrará y sus asientos se liberarán solo cuando la API confirme la cancelación.', [
+      { text: 'Seguir con la compra', style: 'cancel' },
+      { text: 'Cancelar compra', style: 'destructive', onPress: () => { void cancelHiddenAttempt(intentoId); } },
+    ]);
+  }
+
+  async function cancelHiddenAttempt(intentoId: string) {
+    const epoch = sessionEpoch;
+    const request = ++cancelRequest.current;
+    setCancelPendingMessage(''); setCancelingPending(true);
+    const result = await purchase.cancelAttempt(intentoId);
+    if (sessionEpochRef.current !== epoch || cancelRequest.current !== request) return;
+    setCancelingPending(false);
+    if (!result.ok) { setCancelPendingMessage(result.message); return; }
+    pendingLookup.current += 1;
+    setPendingPurchase(undefined);
+    setPurchaseItinerary(undefined);
+    setPurchaseVisible(true);
+    setLocalAttemptId(undefined);
+    setCancelPendingMessage('');
+  }
 
   useEffect(() => {
     setPurchaseItinerary(undefined);
     setPurchaseSessionEpoch(sessionEpoch);
     setPurchaseVisible(true);
+    setLocalAttemptId(undefined);
+    setCancelPendingMessage('');
+    setCancelingPending(false);
+    pendingLookup.current += 1;
+    cancelRequest.current += 1;
   }, [sessionEpoch]);
 
   // Asks the API for the current passenger's pending attempt. Only the current session is used and
   // an answer that arrives after the session changed is ignored, so one passenger never sees another's attempt.
   const lookupPending = useCallback(() => {
     const lookup = ++pendingLookup.current;
+    const lookupEpoch = sessionEpoch;
     setPendingPurchase(undefined);
     setPendingMessage('');
     if (!authentication.getState().authenticated) return;
     void purchase.getPendingAttempt().then(result => {
-      if (lookup !== pendingLookup.current) return;
+      if (lookup !== pendingLookup.current || sessionEpochRef.current !== lookupEpoch) return;
       if (!result.ok) { setPendingMessage(result.message); return; }
-      if (result.data) setPendingPurchase({ epoch: sessionEpoch, data: result.data });
+      if (result.data) {
+        setPendingPurchase({ epoch: sessionEpoch, data: result.data });
+        setLocalAttemptId(result.data.intento.intentoId);
+      }
     });
   }, [authentication, purchase, sessionEpoch]);
 
@@ -193,8 +232,11 @@ export function ItinerarySearch({ service, authentication, purchase, sessionEpoc
         <View className={purchaseVisible ? '' : 'hidden'}>
           <PurchaseFlow key={`pendiente:${sessionEpoch}:${activePending.intento.intentoId}`} itinerary={activePending.intento.itinerario}
             authentication={authentication} service={purchase} pending={activePending}
+            onCancel={() => { pendingLookup.current += 1; setPendingPurchase(undefined); setLocalAttemptId(undefined); setPurchaseVisible(true); }}
+            onAttemptReady={id => { if (sessionEpochRef.current === sessionEpoch) setLocalAttemptId(id); }}
             onClose={() => setPurchaseVisible(false)} onFinalize={(_reason: PurchaseFinalization) => {
               setPendingPurchase(undefined);
+              setLocalAttemptId(undefined);
               setPurchaseVisible(false);
             }} />
         </View>
@@ -202,6 +244,9 @@ export function ItinerarySearch({ service, authentication, purchase, sessionEpoc
           <View className="gap-2">
             <Text className="text-base text-ink-900" accessibilityLiveRegion="polite">Hay una compra pendiente de verificación.</Text>
             <Button label="Volver a la compra pendiente" onPress={() => setPurchaseVisible(true)} />
+            <Button label={cancelingPending ? 'Cancelando…' : 'Cancelar compra'} loading={cancelingPending} disabled={cancelingPending} variant="secondary"
+              onPress={() => confirmCancelHiddenAttempt(activePending.intento.intentoId)} />
+            {cancelPendingMessage !== '' && <Banner kind="error" actionLabel="Reintentar" onAction={() => confirmCancelHiddenAttempt(activePending.intento.intentoId)}>{cancelPendingMessage}</Banner>}
           </View>
         )}
       </View>
@@ -211,12 +256,16 @@ export function ItinerarySearch({ service, authentication, purchase, sessionEpoc
       <View className="gap-3">
         <View className={purchaseVisible ? '' : 'hidden'}>
           <PurchaseFlow key={purchaseFlowInstanceKey(sessionEpoch, purchaseRevision)} itinerary={activePurchaseItinerary} authentication={authentication} service={purchase}
+            onCancel={() => { setPurchaseItinerary(undefined); setLocalAttemptId(undefined); pendingLookup.current += 1; setPurchaseVisible(true); lookupPending(); }}
+            onAttemptReady={id => { if (sessionEpochRef.current === sessionEpoch) setLocalAttemptId(id); }}
             onClose={() => setPurchaseVisible(false)} onFinalize={(_reason: PurchaseFinalization) => {
               setPurchaseItinerary(undefined);
+              setLocalAttemptId(undefined);
               setPurchaseVisible(false);
             }} onDiscard={() => {
               // The create may have succeeded without an answer: look the attempt up instead of creating another one.
               setPurchaseItinerary(undefined);
+              setLocalAttemptId(undefined);
               setPurchaseVisible(true);
               lookupPending();
             }} />
@@ -225,6 +274,9 @@ export function ItinerarySearch({ service, authentication, purchase, sessionEpoc
           <View className="gap-2">
             <Text className="text-base text-ink-900" accessibilityLiveRegion="polite">Hay una compra en curso en esta aplicación.</Text>
             <Button label="Volver a la compra en curso" onPress={() => setPurchaseVisible(true)} />
+            {localAttemptId && <Button label={cancelingPending ? 'Cancelando…' : 'Cancelar compra'} loading={cancelingPending} disabled={cancelingPending} variant="secondary"
+              onPress={() => confirmCancelHiddenAttempt(localAttemptId)} />}
+            {cancelPendingMessage !== '' && <Banner kind="error" actionLabel="Reintentar" onAction={() => localAttemptId && confirmCancelHiddenAttempt(localAttemptId)}>{cancelPendingMessage}</Banner>}
           </View>
         )}
       </View>
