@@ -2189,13 +2189,13 @@
         "Web",
         "Docs"
       ],
-      "status": "in_progress",
+      "status": "done",
       "assignee": "Enzo",
       "reviewer": "Diego",
       "createdAt": "2026-12-13T21:53:35-03:00",
       "startedAt": "2026-12-13T21:53:35-03:00",
-      "completedAt": null,
-      "completedBy": null,
+      "completedAt": "2026-12-14T09:54:31-03:00",
+      "completedBy": "Enzo",
       "dependencies": [
         "MVP-007"
       ],
@@ -2206,7 +2206,7 @@
         "Se preservan las escrituras de auditoría, entidad, esquema y migraciones; la documentación vigente deja de prometer las pantallas retiradas y mantiene la obligación de registrar actor y fecha.",
         "La tarea permanece en progreso hasta completar verificaciones y revisión cruzada de Diego."
       ],
-      "evidence": "(1) Implementación local en rama chore/fin-042-quitar-consultas-admin; commit y PR pendientes.\n(2) Verificación de builds, coincidencias residuales y checks de convenciones pendientes.\n(3) Revisión cruzada de Diego pendiente."
+      "evidence": "(1) PR #238, #239 y #240 fusionados en main 753f0c93290f9c72532d06649c49eb52dda4f7ed (commits fb8ac2f, 6d6992f, a286a2b).\n(2) Sobre main aislado: build API y Web 0 advertencias/0 errores; 32 proyectos de tests exit 0 (incl. AuthenticationSessions 122/122, DemoAdministratorPreparation 55/55, MySqlPersistence --unit); R3-001 descartado por inspección: #239 solo borra la consulta de lectura y su DI, sin tocar la validación. Pendiente explícito: pruebas MySql* contra MySQL real (sin credenciales de prueba).\n(3) Revisor Diego: revisión cruzada confirmada y recorrido Mobile realizado (2026-12-14)."
     }
   ]
 }
