@@ -44,6 +44,8 @@ internal static class CancelIntentChecks
         var expired = await new CompraCliente(new FakeSession(new RespuestaApiAdministracion(false, 401, null, "x"))).CancelarIntentoAsync("IC-01");
         check(expired.Tipo == TipoResultadoCompra.Error && expired.Mensaje == "La sesión venció. Ingresá nuevamente.",
             "401 shows the session message");
+        var badRequest = await new CompraCliente(new FakeSession(new RespuestaApiAdministracion(false, 400, null, "x"))).CancelarIntentoAsync("IC-01");
+        check(badRequest.Tipo == TipoResultadoCompra.Error && badRequest.EstadoHttp == 400 && badRequest.Mensaje != "x" && !string.IsNullOrWhiteSpace(badRequest.Mensaje), "400 is a typed error with a safe message");
         var notFound = await new CompraCliente(new FakeSession(new RespuestaApiAdministracion(false, 404, null, "x"))).CancelarIntentoAsync("IC-01");
         check(notFound.Tipo == TipoResultadoCompra.Error && notFound.EstadoHttp == 404, "404 is a typed error");
 
