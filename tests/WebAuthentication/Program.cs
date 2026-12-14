@@ -521,6 +521,14 @@ Check(adminSource.Contains("HayError ? TipoAviso.Error : TipoAviso.Info"), "admi
     Check(rejectedDay != null, "admin services list surfaces an API rejection as an error");
 }
 string adminPageDay = WebSource("Components/Pages/Admin/AdministracionOperativa.razor");
+// FIN-040: la confirmación de eliminar vive dentro de cada sección, no solo al final de la página.
+foreach (var (sec, next, tipo) in new[] { ("titulo-paradas", "titulo-tramos", "paradas"), ("titulo-tramos", "titulo-servicios", "tramos"), ("titulo-servicios", "titulo-tarifas", "servicios"), ("titulo-tarifas", "@code", "tarifas") })
+{
+    int a = adminPageDay.IndexOf($"id=\"{sec}\"", StringComparison.Ordinal);
+    int b = adminPageDay.IndexOf(next == "@code" ? next : $"id=\"{next}\"", a, StringComparison.Ordinal);
+    Check(a >= 0 && b > a && adminPageDay[a..b].Contains($"@ConfirmacionEliminar(\"{tipo}\")"), $"admin {tipo} section renders its delete confirmation inline");
+}
+Check(adminPageDay.Contains("pendiente.Tipo == tipo") && adminPageDay.Contains("@ConfirmacionEliminar(\"paradas\")"), "admin delete confirmation is filtered by pending type");
 Check(adminPageDay.Contains("<label for=\"servicios-fecha\">Fecha</label>") && adminPageDay.Contains("type=\"date\"")
     && adminPageDay.Contains("@onchange=\"CambiarFechaServiciosAsync\"") && adminPageDay.Contains("Cliente.ListarServiciosAsync(FechaServicios)")
     && adminPageDay.Contains("@inject TimeProvider Reloj") && adminPageDay.Contains("Reloj.GetLocalNow()")

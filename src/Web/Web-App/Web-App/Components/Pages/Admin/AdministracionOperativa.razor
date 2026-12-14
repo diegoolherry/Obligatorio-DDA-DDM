@@ -30,7 +30,10 @@ else if (!Autorizado)
 }
 else
 {
-    <Alerta Tipo="@(HayError ? TipoAviso.Error : TipoAviso.Info)">@Mensaje</Alerta>
+    @if (_resultadoEliminar == null)
+    {
+        <Alerta Tipo="@(HayError ? TipoAviso.Error : TipoAviso.Info)">@Mensaje</Alerta>
+    }
     <section class="card mb-section" aria-labelledby="titulo-paradas">
         <h2 id="titulo-paradas">Paradas</h2>
         <EditForm @ref="_formParada" Model="ParadaForm" OnValidSubmit="GuardarParadaAsync">
@@ -73,6 +76,7 @@ else
                     <button type="button" class="btn btn-link btn-danger-text" disabled="@Ocupado" @onclick="() => SolicitarEliminarParada(parada)">Eliminar</button></span></li>
             }
         </ul>
+        @ConfirmacionEliminar("paradas")
     </section>
     <section class="card mb-section" aria-labelledby="titulo-tramos">
         <h2 id="titulo-tramos">Tramos</h2>
@@ -104,6 +108,7 @@ else
                     <button type="button" class="btn btn-link btn-danger-text" disabled="@Ocupado" @onclick="() => SolicitarEliminarTramo(tramo)">Eliminar</button></span></li>
             }
         </ul>
+        @ConfirmacionEliminar("tramos")
     </section>
     <section class="card mb-section" aria-labelledby="titulo-servicios">
         <h2 id="titulo-servicios">Servicios</h2>
@@ -230,6 +235,7 @@ else
             }
         </ul>
         }
+        @ConfirmacionEliminar("servicios")
     </section>
     <section class="card mb-section" aria-labelledby="titulo-tarifas">
         <h2 id="titulo-tarifas">Tarifas</h2>
@@ -283,17 +289,8 @@ else
                 </li>
             }
         </ul>
+        @ConfirmacionEliminar("tarifas")
     </section>
-    @if (_eliminacionPendiente is { } pendiente)
-    {
-        <Alerta Tipo="TipoAviso.Advertencia" Titulo="Eliminar pendiente" aria-label="Confirmar eliminación" aria-busy="@Ocupado.ToString().ToLowerInvariant()">
-            <p>¿Confirmás eliminar la @pendiente.Nombre seleccionada?</p>
-            <div class="cluster">
-                <button type="button" class="btn btn-danger" disabled="@Ocupado" @onclick="ConfirmarEliminarAsync">Confirmar</button>
-                <button type="button" class="btn btn-secondary" disabled="@Ocupado" @onclick="CancelarEliminar">Cancelar</button>
-            </div>
-        </Alerta>
-    }
 }
 
 @code {
@@ -330,7 +327,7 @@ else
         Ocupado = false;
         if (Autorizado) await RecargarAsync();
     }
-    private void Informar(string? error, string exito) { HayError = error != null; Mensaje = error ?? exito; }
+    private void Informar(string? error, string exito) { _resultadoEliminar = null; HayError = error != null; Mensaje = error ?? exito; }
     private async Task RecargarAsync()
     {
         var paradas = await Cliente.ListarParadasAsync();
@@ -458,6 +455,25 @@ else
         TarifaForm.VigenteDesde = null; TarifaForm.VigenteHasta = null; TarifaForm.Estimada = false;
     }
     private (string Tipo, string Id, string Nombre)? _eliminacionPendiente;
+    private string? _resultadoEliminar;
+    // FIN-040: la confirmación y su resultado se muestran en la sección del elemento, no al final de la página.
+    private RenderFragment ConfirmacionEliminar(string tipo) =>
+        @<div>
+            @if (_eliminacionPendiente is { } pendiente && pendiente.Tipo == tipo)
+            {
+                <Alerta Tipo="TipoAviso.Advertencia" Titulo="Eliminar pendiente" aria-label="Confirmar eliminación" aria-busy="@Ocupado.ToString().ToLowerInvariant()">
+                    <p>¿Confirmás eliminar la @pendiente.Nombre seleccionada?</p>
+                    <div class="cluster">
+                        <button type="button" class="btn btn-danger" disabled="@Ocupado" @onclick="ConfirmarEliminarAsync">Confirmar</button>
+                        <button type="button" class="btn btn-secondary" disabled="@Ocupado" @onclick="CancelarEliminar">Cancelar</button>
+                    </div>
+                </Alerta>
+            }
+            else if (_resultadoEliminar == tipo)
+            {
+                <Alerta Tipo="@(HayError ? TipoAviso.Error : TipoAviso.Info)">@Mensaje</Alerta>
+            }
+        </div>;
     private void SolicitarEliminarParada(ParadaDto p) => SolicitarEliminar("paradas", p.Id, "parada");
     private void SolicitarEliminarTramo(TramoDto t) => SolicitarEliminar("tramos", t.Id, "tramo");
     private void SolicitarEliminarServicio(ServicioDto s) => SolicitarEliminar("servicios", s.Id, "servicio");
@@ -478,7 +494,7 @@ else
         try
         {
             var error = await Cliente.EliminarAsync(pending.Tipo, pending.Id);
-            await RecargarAsync(); Informar(error, EtiquetasAdministracion.MensajeEliminado(pending.Nombre));
+            await RecargarAsync(); Informar(error, EtiquetasAdministracion.MensajeEliminado(pending.Nombre)); _resultadoEliminar = pending.Tipo;
             _eliminacionPendiente = null;
         }
         finally { Ocupado = false; }
