@@ -64,7 +64,7 @@ Trazabilidad requisito → tarea, según la [tabla de requisitos](reference/requ
 | RF-007 actor y fecha de operaciones administrativas | MVP-007 | `done`; FIN-042 retira solo las consultas de lectura | [#158](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/158)–[#166](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/166), [#196](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/196), [#198](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/198)–[#201](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/201), [#238](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/238)–[#240](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/240) |
 | RF-008 y RF-009 ubicación y llegada aproximada | MVP-009, FIN-016, FIN-020, FIN-029 | `done` | [#72](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/72)–[#74](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/74), [#182](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/182), [#170](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/170), [#195](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/195) |
 
-**Pendiente:** la matriz final requisito → historia → tarea → **prueba** (RNF-008) no está armada; esta tabla enlaza tareas y PR, no prueba por prueba. Los requisitos e historias se escribieron antes de FIN-042: sus menciones de consultas de pagos, validaciones y auditoría deben leerse junto con ese retiro (la obligación de registrar actor y fecha se mantiene).
+**Pendiente:** la matriz final requisito → historia → tarea → **prueba** (RNF-008) no está armada; esta tabla enlaza tareas y PR, no prueba por prueba.
 
 ## 4. Solución y decisiones tecnológicas
 

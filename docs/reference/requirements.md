@@ -14,7 +14,7 @@ Este documento convierte el alcance preliminar en requisitos verificables para e
 | --- | --- | --- |
 | Pasajero | Buscar, comprar con pago TEST de Mercado Pago, consultar sus tickets/abonos y su información básica de llegada. | Blazor y aplicación móvil. |
 | Cobrador | Seleccionar el tramo actual y validar QR de ticket o abono. | Aplicación móvil. |
-| Administrador | Configurar datos ficticios, abonos y consultar operaciones. | Blazor. |
+| Administrador | Configurar datos ficticios, abonos y usuarios de demostración. | Blazor. |
 | Dispositivo o celular embarcado | Publicar posiciones básicas desde el ómnibus para el servicio de demostración al que está asociado. | Dispositivo/celular transportado en el ómnibus. |
 | API | Autorizar, aplicar reglas y persistir resultados consistentes. | Servicio interno. |
 
