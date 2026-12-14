@@ -6,7 +6,7 @@ La entrega completa conserva el [MVP](../explanation/mvp.md) y agrega mejoras el
 
 | Corte | Objetivo planificado | Fuente |
 | --- | --- | --- |
-| Primeras semanas de octubre: MVP | Demo Ombúes–Radial–Colonia, asiento automático en el segundo servicio, tickets/abonos y pagos TEST | [MVP vigente](../explanation/mvp.md) |
+| Primeras semanas de octubre: MVP | Demo Ombúes–Radial–Colonia, asiento automático en el segundo servicio, tickets/abonos y pagos en modo TEST | [MVP vigente](../explanation/mvp.md) |
 | Entrega final completa | MVP más las ampliaciones de este documento; sin fecha final confirmada aquí | [Backlog del proyecto completo](../tasks.json), tareas FIN |
 
 El [modelo complementario](../explanation/data-model.md#5-modelo-conceptual-complementario-de-la-entrega-final) no reemplaza el UML/ER MVP ni resuelve sus preguntas abiertas. No se amplían pagos a producción, reglas comerciales, tarifas ni telemetría por esta planificación. La selección de asiento se amplió a Mobile en FIN-030 por decisión del equipo informada por Diego el 2026-12-11; no se agregan otros canales.

@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Agregar una identificación visible y consistente que distinga los datos ficticios y los pagos TEST de la operación oficial, en las interfaces Web y Mobile, y documentar su alcance en el primer arranque local.
+Agregar una identificación visible y consistente que distinga los datos ficticios y los pagos en modo TEST de la operación oficial, en las interfaces Web y Mobile, y documentar su alcance en el primer arranque local.
 
 ## Problema y motivo
 
