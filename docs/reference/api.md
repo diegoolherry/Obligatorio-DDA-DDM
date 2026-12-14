@@ -294,13 +294,7 @@ La auditoría registra actor, fecha UTC, acción, recurso, identidad pública ob
 
 Las rutas existentes de administración que asignan, renuevan, suspenden o reactivan abonos registran esos cambios en `auditoria_administrativa`. El actor proviene del claim `ClaimTypes.NameIdentifier` de la identidad autenticada, y la fecha se obtiene del reloj UTC del servidor. El objetivo usa la identidad pública del pasajero; el detalle registra solo generación, cantidad/unidades o el nuevo estado. No se almacenan QR ni credenciales. Las solicitudes sin actor válido reciben 401; fallos y solicitudes que no cambian el estado no generan evento. Este corte registra eventos, pero no agrega una consulta de historial.
 
-## Consulta del historial de auditoría (MVP-007-06)
-
-`GET /api/administracion/auditoria` requiere el rol `Administrador` y lista los eventos ya guardados en `auditoria_administrativa`, del más reciente al más antiguo (fecha UTC e ID estable). Incluye la identidad pública del actor obtenida de su registro, fecha UTC, acción, recurso, identidad pública objetivo y detalle seguro. No filtra actores por su rol o estado actual, ni expone IDs internos, credenciales, tokens, QR o contenido crudo.
-
-La consulta cubre únicamente eventos existentes desde que se incorporó el registro administrativo. No reconstruye cambios previos ni afirma ser un historial completo de toda operación pasada. No agrega filtros ni paginación.
-
-## Auditoría administrativa del catálogo (MVP-007-07/08)
+## Registro de auditoría del catálogo (MVP-007-07/08)
 
 Las rutas existentes `POST` y `PUT` de `/api/administracion/paradas` requieren el rol `Administrador`. En las altas y actualizaciones, el actor proviene del claim autenticado y la fecha es UTC; cada cambio y su evento de auditoría se guardan juntos. Las bajas conservan su comportamiento y no generan eventos. Esta ampliación no agrega endpoints CRUD.
 
