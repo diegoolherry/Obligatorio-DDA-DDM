@@ -194,4 +194,18 @@ export class PurchaseService {
       ? { ok: true, data: reply.body, status: reply.status }
       : { ok: false, kind: 'error', message: genericMessage, status: reply.status };
   }
+
+  async cancelAttempt(id: string): Promise<PurchaseResult<null>> {
+    const base = attemptPath(id);
+    if (!base) return { ok: false, kind: 'error', message: genericMessage };
+    const reply = await this.authentication.authorizedRequest({ method: 'POST', path: `${base}/cancelacion` });
+    if (reply.outcome === 'network' || reply.outcome === 'cancelled' || reply.outcome === 'invalidResponse')
+      return { ok: false, kind: 'unknown', message: 'No se pudo confirmar la cancelación. Verifique el estado antes de iniciar otra compra.', status: reply.status };
+    if (reply.outcome !== 'response') return { ok: false, kind: 'error', message: reply.outcome === 'unauthenticated' ? unauthenticatedMessage : genericMessage, status: reply.status };
+    if (reply.status === 204) return { ok: true, data: null, status: 204 };
+    if (reply.status === undefined || reply.status >= 500)
+      return { ok: false, kind: 'unknown', message: 'No se pudo confirmar la cancelación. Verifique el estado antes de iniciar otra compra.', status: reply.status };
+    return { ok: false, kind: 'error', message: reply.status === 409
+      ? 'No se puede cancelar porque el pago puede estar en proceso. Verifique el mismo intento.' : genericMessage, status: reply.status };
+  }
 }

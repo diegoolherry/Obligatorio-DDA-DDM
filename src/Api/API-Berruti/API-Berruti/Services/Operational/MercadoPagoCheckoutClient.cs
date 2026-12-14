@@ -176,6 +176,8 @@ public sealed class MercadoPagoCheckoutClient : IMercadoPagoCheckoutClient
         {
             var (ordenActual, estadoActual) = LeerOrdenConEstadoProveedor(
                 actual.RootElement, ordenId, referenciaExternaEsperada, importeEsperado);
+            if (string.Equals(estadoActual, "canceled", StringComparison.Ordinal) && ordenActual.ImportePagado == 0m)
+                return ordenActual with { Estado = EstadoPago.Rechazado, CheckoutUrl = null };
             if (!string.Equals(estadoActual, "created", StringComparison.Ordinal) || ordenActual.ImportePagado != 0m)
                 throw ErrorProveedor();
         }
