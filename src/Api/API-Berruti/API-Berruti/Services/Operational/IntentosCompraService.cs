@@ -9,14 +9,6 @@ public class IntentosCompraService : IIntentosCompraService
 {
     private readonly IIntentosCompraRepository _repository;
     private readonly IItinerariosService _itinerarios;
-    private readonly IMercadoPagoCheckoutClient? _checkout;
-
-    public IntentosCompraService(IIntentosCompraRepository repository, IItinerariosService itinerarios, IMercadoPagoCheckoutClient checkout)
-    {
-        _repository = repository;
-        _itinerarios = itinerarios;
-        _checkout = checkout;
-    }
 
     public IntentosCompraService(IIntentosCompraRepository repository, IItinerariosService itinerarios)
     {
@@ -72,18 +64,6 @@ public class IntentosCompraService : IIntentosCompraService
         if (string.IsNullOrWhiteSpace(intentoId))
             throw new ArgumentException("El identificador del intento es obligatorio.", nameof(intentoId));
         return _repository.ConsultarAsync(identificadorPublico, intentoId, cancellationToken);
-    }
-
-    public Task<bool> CancelarAsync(string identificadorPublico, string intentoId, CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(identificadorPublico))
-            throw new ArgumentException("La identidad pública del pasajero es obligatoria.", nameof(identificadorPublico));
-        if (string.IsNullOrWhiteSpace(intentoId))
-            throw new ArgumentException("El identificador del intento es obligatorio.", nameof(intentoId));
-        var checkout = _checkout ?? throw new InvalidOperationException("El cliente de checkout no está configurado.");
-        return _repository.CancelarAsync(identificadorPublico, intentoId, (pago, ct) => checkout.CancelarOrdenAsync(
-            pago.OrdenProveedorId!, ConciliacionesPagoService.ClaveCancelacion(pago.ClaveCreacion),
-            pago.ReferenciaExterna, pago.ImporteEsperado, ct), cancellationToken);
     }
 
     private static void ValidarSolicitud(string identificadorPublico, IniciarIntentoCompraRequestDto solicitud)
