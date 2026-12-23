@@ -68,7 +68,8 @@ static class RecuperacionContrasenaChecks
     {
         var reloj = new RelojPrueba(new DateTimeOffset(DateTime.UtcNow.Ticks / 10 * 10, TimeSpan.Zero));
         var fallo = new FalloDespuesDeGuardar();
-        await using var api = await Api.CrearAsync(conexion, "Development", reloj, fallo);
+        var commits = new ContadorCommits();
+        await using var api = await Api.CrearAsync(conexion, "Development", reloj, null, fallo, commits);
 
         // ---------- Registro, ingreso y roles existentes; tokens sin versión (anteriores al cambio) siguen valiendo ----------
         var marca = Guid.NewGuid().ToString("N");
@@ -150,13 +151,34 @@ static class RecuperacionContrasenaChecks
         reloj.Definir(filaSegunda!.Creado.AddMinutes(2));
         fallo.Armado = true;
         var pedidoFallido = await api.PostAsync(Recuperacion, new { correo = cuenta.Correo });
-        Verificar(fallo.Disparos == 2 && pedidoFallido.Estado == 500 && consola.Enlaces.IsEmpty &&
+        Verificar(fallo.Disparos == 2 && pedidoFallido == (202, CuerpoAceptado, "no-store") && consola.Enlaces.IsEmpty &&
             await LeerFilaAsync(conexion, cuenta) == filaSegunda,
-            "recovery: a failure injected after writing a new token keeps the previous one and delivers no link");
+            "recovery: a failure injected after writing a new token answers the same 202, keeps the previous one and delivers no link");
+        Verificar(api.Registros.Any(m => m.Contains(nameof(IOException))) &&
+            !api.Registros.Any(m => m.Contains("Falla inyectada") || m.Contains(cuenta.Correo)),
+            "recovery: that failed save logs the exception type without its message or the email");
+
+        // ---------- S6: una entrega que falla tampoco cambia la respuesta ni deja datos en los registros ----------
+        var envioCaido = new EnvioQueFalla();
+        await using (var sinEnvio = await Api.CrearAsync(conexion, "Development", reloj, envioCaido))
+        {
+            var sinEntrega = await CrearCuentaAsync(conexion, contrasena, RolIngreso.Pasajero);
+            var respuesta = await sinEnvio.PostAsync(Recuperacion, new { correo = sinEntrega.Correo });
+            var enlace = envioCaido.Enlace?.AbsoluteUri ?? "";
+            var tokenPerdido = enlace.Split("?token=")[^1];
+            Verificar(respuesta == (202, CuerpoAceptado, "no-store") && tokenPerdido.Length == 43,
+                "recovery: a failing delivery answers the same 202, body and no-store");
+            Verificar(sinEnvio.Registros.Any(m => m.Contains(nameof(InvalidOperationException))) &&
+                !sinEnvio.Registros.Any(m => m.Contains(tokenPerdido) || m.Contains(enlace) || m.Contains(sinEntrega.Correo)) &&
+                !consola.Resto.Contains(tokenPerdido) && !consola.Resto.Contains(sinEntrega.Correo),
+                "recovery: that failed delivery logs the exception type and no token, link or email");
+        }
 
         // ---------- S5 + S8: restablecimiento un microsegundo antes de vencer; sesiones cerradas ----------
         reloj.Definir(filaSegunda.Vence.AddTicks(-10));
+        commits.Reiniciar();
         Verificar(await RestablecerAsync(api, segundo!, "clave-nueva-1") == (204, ""), "recovery: one microsecond before 30 minutes the reset answers 204");
+        Verificar(commits.UnaSolaTransaccion, "recovery: a successful reset writes in one transaction with exactly one commit");
         var despues = await LeerUsuarioAsync(conexion, cuenta);
         Verificar(despues.Hash != antes.Hash && !despues.Hash.Contains("clave-nueva-1") && despues.Version == antes.Version + 1 &&
             (await LeerFilaAsync(conexion, cuenta))!.Usado is not null, "recovery: the hash changes, the version increments once and the token is consumed");
@@ -189,7 +211,9 @@ static class RecuperacionContrasenaChecks
             Verificar(await RestablecerAsync(api, tokenRol, "clave-inactiva") == (400, CuerpoEnlaceInvalido) &&
                 await LeerUsuarioAsync(conexion, deRol) == previo, $"recovery: a {rol} deactivated after requesting cannot reset");
             await ActivarAsync(conexion, deRol, true);
-            Verificar(await RestablecerAsync(api, tokenRol, "clave-de-rol-1") == (204, ""), $"recovery: a {rol} can reset the password");
+            commits.Reiniciar();
+            Verificar(await RestablecerAsync(api, tokenRol, "clave-de-rol-1") == (204, "") && commits.UnaSolaTransaccion,
+                $"recovery: a {rol} can reset the password, with exactly one commit");
             var ingreso = await IngresarAsync(api, deRol.Correo, "clave-de-rol-1");
             var sonda = await api.GetAsync("/api/autenticacion/prueba-" + rol.ToString().ToLowerInvariant(), ingreso);
             Verificar(sonda == (200, ""), $"recovery: the new {rol} session keeps its role");
@@ -213,8 +237,10 @@ static class RecuperacionContrasenaChecks
                 else
                 {
                     var previa = await LeerUsuarioAsync(conexion, paralela);
+                    commits.Reiniciar();
                     var resultados = await Task.WhenAll(Enumerable.Range(0, 8)
                         .Select(i => RestablecerAsync(api, unico!, $"clave-paralela-{i}")));
+                    Verificar(commits.UnaSolaTransaccion, $"recovery round {ronda}: those 8 resets commit exactly once");
                     var ganadora = Array.FindIndex(resultados, r => r == (204, ""));
                     Verificar(resultados.Count(r => r == (204, "")) == 1 && resultados.Count(r => r == (400, CuerpoEnlaceInvalido)) == 7 &&
                         (await LeerUsuarioAsync(conexion, paralela)).Version == previa.Version + 1,
@@ -223,6 +249,32 @@ static class RecuperacionContrasenaChecks
                 }
             }
         }
+
+        // ---------- S8: ingresos con la contraseña anterior mientras se restablece; ningún token obtenido sobrevive ----------
+        var ingresosAceptados = 0;
+        for (var ronda = 0; ronda < 10; ronda++)
+        {
+            var carrera = await CrearCuentaAsync(conexion, contrasena, RolIngreso.Pasajero);
+            consola.Enlaces.Clear();
+            await api.PostAsync(Recuperacion, new { correo = carrera.Correo });
+            var tokenCarrera = consola.TomarToken()!;
+            var ingresos = Enumerable.Range(0, 8).Select(async i =>
+            {
+                await Task.Delay(i * 12);
+                return await api.PostAsync("/api/autenticacion/ingreso", new { correo = carrera.Correo, contrasena });
+            }).ToArray();
+            var cambio = RestablecerAsync(api, tokenCarrera, "clave-carrera-1");
+            var respuestas = await Task.WhenAll(ingresos);
+            var cambiado = await cambio;
+            var tokens = respuestas.Where(r => r.Estado == 200)
+                .Select(r => JsonDocument.Parse(r.Cuerpo).RootElement.GetProperty("token").GetString()!).ToArray();
+            var identidades = await Task.WhenAll(tokens.Select(api.IdentidadAsync));
+            ingresosAceptados += tokens.Length;
+            Verificar(cambiado == (204, "") && respuestas.All(r => r.Estado is 200 or 401) &&
+                identidades.All(r => r == (401, "Bearer")),
+                $"recovery race round {ronda}: every old-password login that answered 200 has its token rejected after the reset");
+        }
+        Verificar(ingresosAceptados > 0, "recovery: the race rounds did issue tokens with the old password");
 
         // ---------- S7: el token crudo no queda en la base, en los registros ni en otra salida ----------
         await using (var contexto = Crear(conexion))
@@ -235,7 +287,7 @@ static class RecuperacionContrasenaChecks
         foreach (var entorno in new[] { "Production", "PurchaseTests", "Staging" })
         {
             var comandos = new ContadorComandos();
-            await using var externa = await Api.CrearAsync(conexion, entorno, reloj, comandos);
+            await using var externa = await Api.CrearAsync(conexion, entorno, reloj, null, comandos);
             consola.Enlaces.Clear();
             var pedido = await externa.PostAsync(Recuperacion, new { correo = cuenta.Correo });
             var cambio = await externa.PostAsync(Restablecimiento, new { token = segundo, contrasenaNueva = "clave-fuera-1" });
@@ -349,7 +401,8 @@ static class RecuperacionContrasenaChecks
             _http = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
         }
 
-        public static async Task<Api> CrearAsync(string conexion, string entorno, TimeProvider reloj, params IInterceptor[] interceptores)
+        public static async Task<Api> CrearAsync(string conexion, string entorno, TimeProvider reloj, IEnvioRecuperacion? envio,
+            params IInterceptor[] interceptores)
         {
             var registros = new ConcurrentQueue<string>();
             var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = entorno });
@@ -366,6 +419,7 @@ static class RecuperacionContrasenaChecks
             builder.Services.AgregarAutenticacionLocal(builder.Configuration, new EntornoBase());
             builder.Services.AddSingleton(ParametrosCorreos.Desde(builder.Configuration));
             builder.Services.AddSingleton(reloj);
+            if (envio is not null) builder.Services.AddSingleton(envio);
             if (interceptores.Length > 0)
                 builder.Services.ConfigureDbContext<BerrutiDbContext>(o => o.AddInterceptors(interceptores));
             builder.Services.AddControllers().AddApplicationPart(typeof(AuthenticationController).Assembly)
@@ -482,6 +536,63 @@ static class RecuperacionContrasenaChecks
             Armado = false;
             Disparos++;
             throw new IOException("Falla inyectada después de guardar y antes del commit.");
+        }
+    }
+
+    // Falla con el destinatario y el enlace en el mensaje: ninguno puede llegar a los registros.
+    private sealed class EnvioQueFalla : IEnvioRecuperacion
+    {
+        public Uri? Enlace { get; private set; }
+
+        public Task EnviarAsync(string destinatario, Uri enlace)
+        {
+            Enlace = enlace;
+            throw new InvalidOperationException($"{destinatario} {enlace.AbsoluteUri}");
+        }
+    }
+
+    // Un restablecimiento partido en dos transacciones deja dos commits, o una escritura confirmada por su cuenta.
+    private sealed class ContadorCommits : DbCommandInterceptor, IDbTransactionInterceptor
+    {
+        private int _commits;
+        private int _sueltas;
+        public bool UnaSolaTransaccion => Volatile.Read(ref _commits) == 1 && Volatile.Read(ref _sueltas) == 0;
+
+        public void Reiniciar()
+        {
+            _commits = 0;
+            _sueltas = 0;
+        }
+
+        public void TransactionCommitted(DbTransaction transaccion, TransactionEndEventData datos) =>
+            Interlocked.Increment(ref _commits);
+
+        public Task TransactionCommittedAsync(DbTransaction transaccion, TransactionEndEventData datos,
+            CancellationToken cancelacion = default)
+        {
+            Interlocked.Increment(ref _commits);
+            return Task.CompletedTask;
+        }
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand comando, CommandEventData datos,
+            InterceptionResult<DbDataReader> resultado, CancellationToken cancelacion = default)
+        {
+            Revisar(comando);
+            return new(resultado);
+        }
+
+        public override ValueTask<InterceptionResult<int>> NonQueryExecutingAsync(DbCommand comando, CommandEventData datos,
+            InterceptionResult<int> resultado, CancellationToken cancelacion = default)
+        {
+            Revisar(comando);
+            return new(resultado);
+        }
+
+        private void Revisar(DbCommand comando)
+        {
+            if (comando.Transaction is null &&
+                Regex.IsMatch(comando.CommandText, @"^\s*(INSERT|UPDATE|DELETE)\b", RegexOptions.Multiline))
+                Interlocked.Increment(ref _sueltas);
         }
     }
 

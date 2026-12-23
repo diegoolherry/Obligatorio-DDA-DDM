@@ -844,6 +844,7 @@ Prueba("FIN-023 el CuentasRepository real guarda la contraseña solo como hash d
         hasherReal.VerifyHashedPassword(guardado, guardado.Contrasena, plana + "x") == PasswordVerificationResult.Failed;
 });
 await RecuperacionChecks.HttpSinBaseAsync((ok, nombre) => Prueba(nombre, () => ok), configuracion);
+await RecuperacionChecks.FallosDelPedidoAsync((ok, nombre) => Prueba(nombre, () => ok));
 // FIN-044 S8: la versión de credencial del token se compara con la de la base en cada solicitud autenticada.
 string Versionado(string sub = "publico-opaco", params string[] valores) => "Bearer " +
     Forjar(ClavePrueba, EmisorPrueba, AudienciaPrueba, new[] { "Pasajero" }, DateTime.UtcNow.AddHours(1), sub, valores);

@@ -2,7 +2,12 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using API_Berruti.Controllers;
+using API_Berruti.DTOs.Authentication;
+using API_Berruti.Models.Authentication;
+using API_Berruti.Repositories.Authentication;
 using API_Berruti.Security.Authentication;
+using API_Berruti.Services.Authentication;
+using API_Berruti.Services.Correos;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
@@ -14,6 +19,77 @@ using Microsoft.Extensions.Logging;
 // a la base terminaría en 500, así que un 503 o un 400 demuestran que no se la tocó.
 static class RecuperacionChecks
 {
+    // S6: un fallo al guardar o entregar solo puede ocurrir con una cuenta existente, así que no cambia la respuesta. La
+    // búsqueda de la cuenta queda fuera: si la base entera no responde, falla igual para cualquier correo.
+    public static async Task FallosDelPedidoAsync(Action<bool, string> prueba)
+    {
+        const string correo = "persona@example.invalid";
+        foreach (var fallo in new[] { "busqueda", "guardado", "entrega" })
+        {
+            var doble = new DobleRecuperacion(correo, fallo);
+            var registros = new List<string>();
+            var servicios = new ServiceCollection().AddSingleton<ICuentasRepository>(doble)
+                .AddSingleton<IRecuperacionRepository>(doble).AddSingleton<IEnvioRecuperacion>(doble)
+                .AddSingleton(ParametrosCorreos.Desde(new ConfigurationBuilder().Build())).AddSingleton(TimeProvider.System)
+                .AddLogging(l => l.AddProvider(new Registro(registros)));
+            await using var proveedor = servicios.BuildServiceProvider();
+            var servicio = ActivatorUtilities.CreateInstance<RecuperacionService>(proveedor);
+            Exception? propagado = null;
+            try { await servicio.SolicitarAsync(new SolicitudRecuperacionDto { Correo = correo }); }
+            catch (Exception error) { propagado = error; }
+            if (fallo == "busqueda")
+                prueba(propagado is IOException && registros.Count == 0, "FIN-044 pedido: un fallo al buscar la cuenta se propaga");
+            else
+                prueba(propagado is null && registros.Count == 1 && registros[0].Contains(nameof(IOException)) &&
+                    !registros[0].Contains("secreto") && !registros[0].Contains(correo) && !registros[0].Contains("token="),
+                    $"FIN-044 pedido: un fallo de {fallo} no se propaga y solo registra el tipo de la excepción");
+        }
+    }
+
+    private sealed class DobleRecuperacion(string correo, string fallo)
+        : ICuentasRepository, IRecuperacionRepository, IEnvioRecuperacion
+    {
+        private void Fallar(string paso, string detalle = "")
+        {
+            if (fallo == paso) throw new IOException($"secreto {correo} {detalle}");
+        }
+
+        public Task<Usuario?> BuscarPorCorreoAsync(string buscado)
+        {
+            Fallar("busqueda");
+            return Task.FromResult<Usuario?>(new Usuario { Identificador = "US-1", Correo = correo, Activo = true });
+        }
+
+        public Task<bool> GuardarAsync(string usuarioId, string tokenHash, DateTime ahoraUtc, TimeSpan vigencia, TimeSpan intervalo)
+        {
+            Fallar("guardado", tokenHash);
+            return Task.FromResult(true);
+        }
+
+        public Task EnviarAsync(string destinatario, Uri enlace)
+        {
+            Fallar("entrega", enlace.AbsoluteUri);
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> RestablecerAsync(string tokenHash, string contrasenaNueva, DateTime ahoraUtc) => throw new NotSupportedException();
+        public Task<Rol> CrearRolAsync(RolIngreso nombre) => throw new NotSupportedException();
+        public Task<Rol?> BuscarRolAsync(RolIngreso nombre) => throw new NotSupportedException();
+        public Task<Usuario> CrearUsuarioAsync(string nombre, string correo, string contrasena, string rolId) => throw new NotSupportedException();
+        public Task<Usuario?> BuscarPorIdAsync(string usuarioId) => throw new NotSupportedException();
+        public Task<string[]> ConsultarRolesAsync(string usuarioId) => throw new NotSupportedException();
+    }
+
+    private sealed class Registro(List<string> registros) : ILoggerProvider, ILogger
+    {
+        public ILogger CreateLogger(string categoria) => this;
+        public IDisposable? BeginScope<TState>(TState estado) where TState : notnull => null;
+        public bool IsEnabled(LogLevel nivel) => true;
+        public void Log<TState>(LogLevel nivel, EventId evento, TState estado, Exception? error, Func<TState, Exception?, string> formato) =>
+            registros.Add(formato(estado, error) + error);
+        public void Dispose() { }
+    }
+
     public static async Task HttpSinBaseAsync(Action<bool, string> prueba, IConfiguration configuracion)
     {
         const string noDisponible = "{\"codigo\":\"recuperacionNoDisponible\",\"mensaje\":\"La recuperación de contraseña no está disponible en este entorno.\"}";
