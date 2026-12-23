@@ -1,5 +1,5 @@
 ---
-title: Abonos: datos
+title: Abonos — datos
 owner: TBD
 sources:
   - src/Api/API-Berruti/API-Berruti/Data/BerrutiDbContext.cs

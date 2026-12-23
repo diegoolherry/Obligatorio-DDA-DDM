@@ -1,5 +1,5 @@
 ---
-title: Tickets y validación: datos
+title: Tickets y validación — datos
 owner: TBD
 sources:
   - src/Api/API-Berruti/API-Berruti/Data/BerrutiDbContext.cs

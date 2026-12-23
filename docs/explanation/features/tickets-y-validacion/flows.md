@@ -1,5 +1,5 @@
 ---
-title: Tickets y validación: flujos
+title: Tickets y validación — flujos
 owner: TBD
 sources:
   - src/Api/API-Berruti/API-Berruti/Controllers/Operational/TicketsController.cs

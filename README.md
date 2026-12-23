@@ -1,6 +1,8 @@
 # Obligatorio Berruti
 
-Proyecto académico de pasajes y abonos por tramo, inspirado en una operativa observada: **no es un sistema oficial ni afiliado a la empresa**. API .NET, Web Blazor y Mobile Expo tienen autenticación JWT, búsqueda de itinerarios y compra de pasajes con Mercado Pago (modo TEST, sin cobros reales). La compra se ejecutó de punta a punta desde la Web el 2026-11-19 ([PR #130](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/130)); el código de compra Mobile no se ejecutó en ese E2E. Faltan QR, validación y abonos (ver el [backlog](docs/tasks.json)).
+Proyecto académico de pasajes y abonos por tramo, inspirado en una operativa observada: **no es un sistema oficial ni afiliado a la empresa**. API .NET, Web Blazor y Mobile Expo tienen autenticación JWT, búsqueda de itinerarios, compra de pasajes con Mercado Pago (modo TEST, sin cobros reales), tickets con QR y abonos; el cobrador valida los QR desde Mobile. La compra se ejecutó de punta a punta desde la Web el 2026-11-19 ([PR #130](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/130)); para Mobile, el [informe §7](docs/project-report.md#7-calidad-pruebas-y-gestión-de-configuración) registra compra y tickets en el APK según reporte del equipo. Lo que sigue pendiente está en el [informe §8](docs/project-report.md#8-riesgos-y-pendientes) y el [backlog](docs/tasks.json).
+
+Toda la documentación está enlazada en el [mapa de la documentación](docs/README.md).
 
 ## Elegí tu recorrido
 

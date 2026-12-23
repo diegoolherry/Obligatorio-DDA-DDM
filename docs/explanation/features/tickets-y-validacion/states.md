@@ -1,5 +1,5 @@
 ---
-title: Tickets y validación: estados
+title: Tickets y validación — estados
 owner: TBD
 sources:
   - src/Api/API-Berruti/API-Berruti/Services/Operational/TicketsService.cs
