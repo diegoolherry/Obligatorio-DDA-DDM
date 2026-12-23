@@ -16,6 +16,7 @@ builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ISesionCliente, SesionCliente>();
 builder.Services.AddScoped<RegistroCliente>();
 builder.Services.AddScoped<RegistroPendiente>();
+builder.Services.AddScoped<RecuperacionCliente>();
 builder.Services.AddScoped<AdministracionOperativaCliente>();
 builder.Services.AddScoped<BusquedaItinerariosCliente>();
 builder.Services.AddScoped<CatalogoCliente>();

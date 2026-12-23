@@ -1,0 +1,114 @@
+@page "/restablecer-contrasena"
+@using Web_App.Models.Authentication
+@using Web_App.Services.Authentication
+@inject RecuperacionCliente Cliente
+@inject ISesionCliente Sesion
+@inject NavigationManager Navegacion
+
+<PageTitle>Nueva contraseña · Berrutti</PageTitle>
+<HeadContent><meta name="referrer" content="no-referrer" /></HeadContent>
+
+<div class="split split-login">
+    <div>
+        <h1>Nueva contraseña</h1>
+        <p class="lead">Elegí una contraseña nueva para tu cuenta. Al cambiarla se cierran todas las sesiones abiertas.</p>
+    </div>
+
+    <Tarjeta aria-busy="@Ocupada.ToString().ToLowerInvariant()">
+        @if (_cambiada)
+        {
+            <h2 class="h3">Contraseña cambiada</h2>
+            <Alerta Tipo="TipoAviso.Exito">Tu contraseña se cambió. Se cerraron todas las sesiones abiertas de tu cuenta.</Alerta>
+            <a class="btn btn-primary" href="ingreso">Ingresar</a>
+        }
+        else if (_token == null)
+        {
+            <h2 class="h3">Enlace no válido</h2>
+            <Alerta Tipo="TipoAviso.Error">El enlace no es válido o ya venció. Pedí uno nuevo.</Alerta>
+            <a class="btn btn-primary" href="recuperar-contrasena">Pedir un enlace nuevo</a>
+        }
+        else
+        {
+            <h2 class="h3">Datos de tu cuenta</h2>
+            @if (_mensaje != null)
+            {
+                <Alerta Tipo="_tipo" Titulo="@(_tipo == TipoAviso.Error ? "No pudimos cambiar la contraseña" : null)" id="estado-restablecimiento">@_mensaje</Alerta>
+            }
+            @* action explícita: sin ella, el prerenderizado copia en el formulario la URL actual, con el token. *@
+            <EditForm Model="_formulario" OnValidSubmit="CambiarAsync" FormName="restablecimiento" action="restablecer-contrasena">
+                <DataAnnotationsValidator />
+                <ResumenValidacion />
+                <fieldset disabled="@(Ocupada || !RendererInfo.IsInteractive)">
+                    <div class="field">
+                        <label for="contrasena-nueva">Contraseña nueva</label>
+                        <InputText id="contrasena-nueva" type="password" autocomplete="new-password"
+                                   aria-describedby="ayuda-contrasena" @bind-Value="_formulario.Contrasena" />
+                        <p id="ayuda-contrasena" class="field-hint">Entre 8 y 255 caracteres.</p>
+                        <ValidationMessage For="() => _formulario.Contrasena" />
+                    </div>
+                    <div class="field">
+                        <label for="confirmacion">Repetir contraseña</label>
+                        <InputText id="confirmacion" type="password" autocomplete="new-password" @bind-Value="_formulario.Confirmacion" />
+                        <ValidationMessage For="() => _formulario.Confirmacion" />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-lg btn-block">@(Ocupada ? "Cambiando…" : "Cambiar contraseña")</button>
+                </fieldset>
+                <p class="field-hint mb-hint">Las contraseñas se borran del formulario después de cada envío.</p>
+            </EditForm>
+        }
+    </Tarjeta>
+</div>
+
+@code {
+    [CascadingParameter] private MainLayout? Layout { get; set; }
+    [SupplyParameterFromQuery(Name = "token")] private string? TokenEnUrl { get; set; }
+
+    // El token queda solo en la memoria del circuito: no se muestra, no se guarda ni se registra.
+    private string? _token;
+    private FormularioRestablecimiento _formulario = new();
+    private string? _mensaje;
+    private TipoAviso _tipo = TipoAviso.Info;
+    private bool _enviando;
+    private bool _cambiada;
+    private bool Ocupada => _enviando;
+
+    protected override void OnParametersSet()
+    {
+        if (string.IsNullOrEmpty(TokenEnUrl) || TokenEnUrl == _token) return;
+        _token = TokenEnUrl;
+        _formulario = new();
+        _mensaje = null;
+        _cambiada = false;
+    }
+
+    // Ya con el circuito activo, saca el token de la barra de direcciones y del historial.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!string.IsNullOrEmpty(TokenEnUrl)) Navegacion.NavigateTo("restablecer-contrasena", replace: true);
+    }
+
+    private async Task CambiarAsync()
+    {
+        if (Ocupada || _token == null) return;
+        _enviando = true;
+        Informar("Cambiando tu contraseña…", TipoAviso.Info);
+        var envio = new SolicitudRestablecimientoDto { Token = _token, ContrasenaNueva = _formulario.Contrasena };
+        _formulario = new();
+        ResultadoAutenticacion resultado;
+        try { resultado = await Cliente.RestablecerAsync(envio); }
+        finally { envio.ContrasenaNueva = string.Empty; _enviando = false; }
+        if (resultado.Exito)
+        {
+            _cambiada = true;
+            _token = null;
+            // La API invalidó los JWT anteriores: se descarta el que tuviera este navegador.
+            Sesion.Descartar();
+            Layout?.Actualizar();
+            return;
+        }
+        if (resultado.Codigo == "enlaceInvalido") _token = null;
+        Informar(resultado.Mensaje, TipoAviso.Error);
+    }
+
+    private void Informar(string mensaje, TipoAviso tipo) { _mensaje = mensaje; _tipo = tipo; }
+}
