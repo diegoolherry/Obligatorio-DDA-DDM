@@ -1,11 +1,15 @@
+using System.Globalization;
+using System.Security.Claims;
 using API_Berruti.Data;
 using API_Berruti.Models.Authentication;
 using API_Berruti.Repositories.Authentication;
 using API_Berruti.Services.Authentication;
+using API_Berruti.Services.Correos;
 using API_Berruti.Services.Identifiers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.IdentityModel.Tokens;
 using MySql.Data.MySqlClient;
 
@@ -65,6 +69,12 @@ public static class ConfiguracionAutenticacion
         servicios.AddSingleton<IPasswordHasher<Usuario>, PasswordHasher<Usuario>>();
         servicios.AddSingleton(new EmisorJwt(configuracion));
         servicios.AddScoped<IAutenticacionService, AutenticacionService>();
+        // FIN-044: recuperación de contraseña e invalidación de sesiones.
+        servicios.AddScoped<IVersionesCredencialRepository, VersionesCredencialRepository>();
+        servicios.AddScoped<IRecuperacionRepository, RecuperacionRepository>();
+        servicios.AddScoped<IRecuperacionService, RecuperacionService>();
+        servicios.TryAddSingleton(_ => ParametrosCorreos.Desde(configuracion));
+        servicios.AddSingleton<IEnvioRecuperacion>(sp => new EnvioRecuperacionConsola(sp.GetRequiredService<IHostEnvironment>()));
         servicios.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(opciones =>
             {
@@ -81,6 +91,7 @@ public static class ConfiguracionAutenticacion
                 };
                 opciones.Events = new JwtBearerEvents
                 {
+                    OnTokenValidated = ValidarVersionAsync,
                     // Mismo 401 que antes para ausente, inválido o vencido, sin revelar el motivo.
                     OnChallenge = contexto =>
                     {
@@ -93,5 +104,23 @@ public static class ConfiguracionAutenticacion
             });
         servicios.AddAuthorization();
         return servicios;
+    }
+
+    // FIN-044: un token firmado solo vale si su versión de credencial coincide con la de la base. Un fallo al consultarla
+    // se propaga como error (500 sanitizado); nunca autentica.
+    private static async Task ValidarVersionAsync(TokenValidatedContext contexto)
+    {
+        var sujeto = contexto.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+        var claims = contexto.Principal?.FindAll(EmisorJwt.ClaimVersion).ToArray() ?? [];
+        var version = 0;
+        if (sujeto == null || claims.Length > 1 || claims.Length == 1 &&
+            !int.TryParse(claims[0].Value, NumberStyles.None, CultureInfo.InvariantCulture, out version))
+        {
+            contexto.Fail("Token sin identidad o versión de credencial válida.");
+            return;
+        }
+        var actual = await contexto.HttpContext.RequestServices.GetRequiredService<IVersionesCredencialRepository>()
+            .ConsultarAsync(sujeto, contexto.HttpContext.RequestAborted);
+        if (actual != version) contexto.Fail("La versión de credencial del token ya no es la vigente.");
     }
 }

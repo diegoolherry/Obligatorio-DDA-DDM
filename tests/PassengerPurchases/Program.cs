@@ -133,6 +133,7 @@ await Caso("http", async () =>
     builder.Logging.ClearProviders();
     builder.Configuration.AddInMemoryCollection(configuracion);
     builder.Services.AgregarAutenticacionLocal(builder.Configuration, builder.Environment);
+    builder.Services.AddSingleton<API_Berruti.Repositories.Authentication.IVersionesCredencialRepository>(new VersionesSinCambios());
     builder.Services.AddControllers().AddApplicationPart(typeof(ComprasController).Assembly)
         .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false)));
     builder.Services.AddSingleton<TimeProvider>(new RelojPrueba(ahora));
@@ -262,4 +263,10 @@ sealed class FakeComprasRepository : IComprasPasajeroRepository
             _compras.Where(c => c.Propietario == identificadorPublico).Select(c => c.Compra).ToList(),
             _tickets.Where(t => t.Propietario == identificadorPublico).Select(t => t.Ticket).ToList()));
     }
+}
+
+// FIN-044: la autenticación consulta la versión de credencial; estas cuentas ficticias nunca restablecieron su contraseña.
+sealed class VersionesSinCambios : API_Berruti.Repositories.Authentication.IVersionesCredencialRepository
+{
+    public Task<int?> ConsultarAsync(string identificadorPublico, CancellationToken cancellationToken) => Task.FromResult<int?>(0);
 }

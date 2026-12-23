@@ -139,7 +139,9 @@ Prueba("S10 contratos específicos implementados y consumidos", () =>
 {
     var assembly = typeof(PoliticaSesion).Assembly;
     foreach (var nombre in new[] { "Repositories.Authentication.CuentasRepository", "Repositories.Authentication.ContadoresRepository",
-        "Services.Identifiers.Correlativo", "Services.Authentication.AutenticacionService" })
+        "Services.Identifiers.Correlativo", "Services.Authentication.AutenticacionService",
+        "Repositories.Authentication.RecuperacionRepository", "Repositories.Authentication.VersionesCredencialRepository",
+        "Services.Authentication.RecuperacionService" })
     {
         var clase = assembly.GetType("API_Berruti." + nombre);
         var contrato = assembly.GetType("API_Berruti." + nombre.Insert(nombre.LastIndexOf('.') + 1, "I"));
@@ -402,7 +404,7 @@ Prueba("T2 JWT: HS256, sub = identificador público, un claim de rol, jti Guid y
 {
     var jwt = new JwtSecurityTokenHandler().ReadJwtToken(ingreso!.Token);
     var claves = jwt.Payload.Keys.OrderBy(k => k).ToArray();
-    var esperadas = new[] { "aud", "exp", "iss", "jti", "sub", ClaimTypes.Role }.OrderBy(k => k).ToArray();
+    var esperadas = new[] { "aud", "exp", "iss", "jti", "sub", "ver_credencial", ClaimTypes.Role }.OrderBy(k => k).ToArray();
     var cargaUtil = ingreso.Token.Split('.')[1];
     var carga = Encoding.UTF8.GetString(Convert.FromBase64String(cargaUtil.Replace('-', '+').Replace('_', '/')
         .PadRight((cargaUtil.Length + 3) / 4 * 4, '=')));
@@ -479,6 +481,7 @@ Prueba("T1 controlador: cualquier rechazo produce el mismo 401, cuerpo y WWW-Aut
 });
 
 // Pipeline real: LimiteAutenticacion + UseAuthentication + UseAuthorization con el esquema JwtBearer registrado.
+var versiones = new VersionesFicticias(cuentas.Usuario);
 using var proveedorPipeline = ConstruirProveedor(configuracion);
 ServiceProvider ConstruirProveedor(IConfiguration config)
 {
@@ -486,6 +489,7 @@ ServiceProvider ConstruirProveedor(IConfiguration config)
     coleccion.AddLogging();
     coleccion.AddRouting();
     coleccion.AgregarAutenticacionLocal(config, new Entorno());
+    coleccion.AddSingleton<IVersionesCredencialRepository>(versiones);
     return coleccion.BuildServiceProvider();
 }
 (int Estado, string Autenticar, string Cache, string Cuerpo, int Invocaciones) Pipeline(
@@ -527,9 +531,12 @@ ServiceProvider ConstruirProveedor(IConfiguration config)
     return (ctx.Response.StatusCode, ctx.Response.Headers.WWWAuthenticate.ToString(),
         ctx.Response.Headers.CacheControl.ToString(), new StreamReader(ctx.Response.Body).ReadToEnd(), invocaciones);
 }
-string Forjar(string clave, string emisor, string audiencia, string[] roles, DateTime vence, string sub = "publico-opaco")
+// Sin `versionesToken` el token tiene la forma anterior a FIN-044 (sin claim de versión).
+string Forjar(string clave, string emisor, string audiencia, string[] roles, DateTime vence, string sub = "publico-opaco",
+    params string[] versionesToken)
 {
     var claims = new List<Claim> { new(JwtRegisteredClaimNames.Sub, sub), new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()) };
+    claims.AddRange(versionesToken.Select(v => new Claim("ver_credencial", v)));
     claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
     var credenciales = new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(clave)), SecurityAlgorithms.HmacSha256);
     return new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(emisor, audiencia, claims, null, vence, credenciales));
@@ -836,6 +843,75 @@ Prueba("FIN-023 el CuentasRepository real guarda la contraseña solo como hash d
         hasherReal.VerifyHashedPassword(guardado, guardado.Contrasena, plana) == PasswordVerificationResult.Success &&
         hasherReal.VerifyHashedPassword(guardado, guardado.Contrasena, plana + "x") == PasswordVerificationResult.Failed;
 });
+await RecuperacionChecks.HttpSinBaseAsync((ok, nombre) => Prueba(nombre, () => ok), configuracion);
+// FIN-044 S8: la versión de credencial del token se compara con la de la base en cada solicitud autenticada.
+string Versionado(string sub = "publico-opaco", params string[] valores) => "Bearer " +
+    Forjar(ClavePrueba, EmisorPrueba, AudienciaPrueba, new[] { "Pasajero" }, DateTime.UtcNow.AddHours(1), sub, valores);
+(int Estado, string Autenticar, string Cache, string Cuerpo, int Invocaciones) Sonda(string token) =>
+    Pipeline("PruebaPasajero", "prueba-pasajero", "GET", token);
+var rechazo = (401, "Bearer", "no-store", "", 0);
+Prueba("FIN-044 versión 0: vale un token sin claim (anterior al cambio) o con 0; no vale con 1", () =>
+    Sonda(Versionado()).Estado == 200 && Sonda(Versionado(valores: "0")).Estado == 200 && Sonda(Versionado(valores: "1")) == rechazo);
+Prueba("FIN-044 tras un restablecimiento: 401 para tokens sin claim o con la versión anterior; 200 con la nueva", () =>
+{
+    var emitidoAntes = "Bearer " + TokenEmitido("Pasajero");
+    cuentas.Usuario.VersionCredencial = 1;
+    try
+    {
+        return Sonda(Versionado()) == rechazo && Sonda(emitidoAntes) == rechazo &&
+            Sonda("Bearer " + TokenEmitido("Pasajero")).Estado == 200 && Sonda(Versionado(valores: "1")).Estado == 200;
+    }
+    finally { cuentas.Usuario.VersionCredencial = 0; }
+});
+foreach (var (nombre, valores) in new (string, string[])[] { ("texto", ["abc"]), ("vacío", [""]), ("negativo", ["-0"]),
+    ("decimal", ["0.0"]), ("con espacios", [" 0"]), ("fuera de rango", ["99999999999"]), ("repetido", ["0", "0"]) })
+    Prueba($"FIN-044 claim de versión {nombre}: se rechaza", () => Sonda(Versionado(valores: valores)) == rechazo);
+Prueba("FIN-044 sujeto sin usuario en la base: 401", () => Sonda(Versionado("sin-usuario")) == rechazo);
+Prueba("FIN-044 un fallo al consultar la versión no autentica: 500 sanitizado sin ejecutar la acción", () =>
+{
+    var token = Versionado();
+    versiones.Falla = true;
+    try
+    {
+        var r = Sonda(token);
+        return r.Estado == 500 && r.Invocaciones == 0 && r.Cuerpo.Contains("autenticacionNoDisponible") && !r.Cuerpo.Contains("detalle-privado");
+    }
+    finally { versiones.Falla = false; }
+});
+Prueba("FIN-044 carrera ingreso/restablecimiento: el token emitido lleva la versión leída con la contraseña, no la nueva", () =>
+{
+    // El repositorio real lee la fila sin seguimiento: el ingreso ve una copia anterior al restablecimiento.
+    cuentas.CopiarAlLeer = true;
+    cuentas.AlConsultarRoles = () => cuentas.Usuario.VersionCredencial = 1;
+    try
+    {
+        var token = Ingresar(servicio, cuentas.Usuario.Correo, "x")!.Token;
+        return new JwtSecurityTokenHandler().ReadJwtToken(token).Claims.Single(c => c.Type == "ver_credencial").Value == "0" &&
+            Sonda("Bearer " + token) == rechazo;
+    }
+    finally { cuentas.CopiarAlLeer = false; cuentas.AlConsultarRoles = null; cuentas.Usuario.VersionCredencial = 0; }
+});
+Prueba("FIN-044 enlace: <Correos:UrlWeb>/restablecer-contrasena?token=, con la Web local por defecto", () =>
+{
+    Uri Enlace(string? url) => API_Berruti.Services.Correos.ParametrosCorreos.Desde(new ConfigurationBuilder()
+        .AddInMemoryCollection(new Dictionary<string, string?> { ["Correos:UrlWeb"] = url }).Build()).Restablecimiento("abc-_1");
+    return Enlace(null).AbsoluteUri == "https://localhost:7054/restablecer-contrasena?token=abc-_1" &&
+        Enlace("https://web.example.test/base/").AbsoluteUri == "https://web.example.test/base/restablecer-contrasena?token=abc-_1";
+});
+foreach (var (entorno, escribe) in new[] { ("Development", true), ("Production", false), ("AuthenticationTests", false) })
+    Prueba($"FIN-044 envío simulado en {entorno}: {(escribe ? "escribe" : "no escribe")} el enlace en consola", () =>
+    {
+        var original = Console.Out;
+        var escrito = new StringWriter();
+        Console.SetOut(escrito);
+        try
+        {
+            new API_Berruti.Services.Correos.EnvioRecuperacionConsola(new Entorno { EnvironmentName = entorno })
+                .EnviarAsync("a@example.invalid", new Uri("https://web.example.test/enlace")).GetAwaiter().GetResult();
+        }
+        finally { Console.SetOut(original); }
+        return escribe ? escrito.ToString().Contains("https://web.example.test/enlace") : escrito.ToString() == "";
+    });
 // FIN-024 S8: inicialización del despliegue (sin base: los rechazos ocurren antes de resolver el DbContext).
 await DeployInitChecks.RunAsync((ok, nombre) => Prueba(nombre, () => ok));
 Console.WriteLine($"{pruebas - fallos}/{pruebas} comprobaciones unitarias PASS. No demuestra HTTP público ni MySQL.");
@@ -906,12 +982,25 @@ class CuentasFicticias : ICuentasRepository
     }
     public Usuario Usuario { get; }
     public string[] Roles { get; set; } = new[] { "Pasajero" };
-    public Task<Usuario?> BuscarPorCorreoAsync(string correo) => Task.FromResult<Usuario?>(correo.Equals(Usuario.Correo, StringComparison.OrdinalIgnoreCase) ? Usuario : null);
+    public bool CopiarAlLeer { get; set; }
+    public Action? AlConsultarRoles { get; set; }
+    public Task<Usuario?> BuscarPorCorreoAsync(string correo) => Task.FromResult<Usuario?>(
+        !correo.Equals(Usuario.Correo, StringComparison.OrdinalIgnoreCase) ? null
+        : !CopiarAlLeer ? Usuario : new Usuario { Identificador = Usuario.Identificador, IdentificadorPublico = Usuario.IdentificadorPublico,
+            Correo = Usuario.Correo, Contrasena = Usuario.Contrasena, Activo = Usuario.Activo, VersionCredencial = Usuario.VersionCredencial });
     public Task<Usuario?> BuscarPorIdAsync(string id) => Task.FromResult<Usuario?>(id == Usuario.Identificador ? Usuario : null);
-    public Task<string[]> ConsultarRolesAsync(string id) => Task.FromResult(Roles);
+    public Task<string[]> ConsultarRolesAsync(string id) { AlConsultarRoles?.Invoke(); return Task.FromResult(Roles); }
     public Task<Rol> CrearRolAsync(RolIngreso nombre) => throw new NotSupportedException();
     public Task<Rol?> BuscarRolAsync(RolIngreso nombre) => throw new NotSupportedException();
     public Task<Usuario> CrearUsuarioAsync(string nombre, string correo, string contrasena, string rolId) => throw new NotSupportedException();
+}
+
+class VersionesFicticias(Usuario usuario) : IVersionesCredencialRepository
+{
+    public bool Falla { get; set; }
+    public Task<int?> ConsultarAsync(string identificadorPublico, CancellationToken cancellationToken) =>
+        Falla ? throw new InvalidOperationException("detalle-privado")
+        : Task.FromResult<int?>(identificadorPublico == usuario.IdentificadorPublico ? usuario.VersionCredencial : null);
 }
 
 // Doble del repositorio para el alta: registra lo pedido sin hashear (el hash lo hace el repositorio real; ver MySqlPersistence).
