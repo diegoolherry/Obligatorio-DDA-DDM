@@ -1,4 +1,4 @@
-import type { SolicitudIngresoDto, SolicitudRegistroDto } from '../../contracts/authentication';
+import type { SolicitudIngresoDto, SolicitudRecuperacionDto, SolicitudRegistroDto } from '../../contracts/authentication';
 import type { RolIngreso } from '../../contracts/authentication';
 import type {
   AuthenticationResult, AuthorizedRequest, AuthorizedResult, SessionState,
@@ -13,6 +13,8 @@ export interface IAuthenticationService {
   login(request: SolicitudIngresoDto): Promise<AuthenticationResult>;
   /** Anonymous sign-up; never stores, replaces or clears a session. */
   register(request: SolicitudRegistroDto): Promise<AuthenticationResult>;
+  /** Anonymous request for a password reset link; never stores, replaces or clears a session. */
+  requestRecovery(request: SolicitudRecuperacionDto): Promise<AuthenticationResult>;
   logout(): Promise<AuthenticationResult>;
   checkPassenger(): Promise<AuthenticationResult>;
   checkCollector(): Promise<AuthenticationResult>;

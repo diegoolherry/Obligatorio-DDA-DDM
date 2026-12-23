@@ -7,6 +7,7 @@ import { Button } from '../ui/Button';
 import { StatusBadge } from '../ui/StatusBadge';
 import { TextField } from '../ui/TextField';
 import { PassengerRegistration } from './PassengerRegistration';
+import { PasswordRecovery } from './PasswordRecovery';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { AuthenticationOutcome, AuthenticationResult } from '../../contracts/session';
 
@@ -49,6 +50,7 @@ export function PassengerLogin({ service, onSessionChanged }: {
   const [progress, setProgress] = useState('');
   const [feedback, setFeedback] = useState<Feedback | null>(null);
   const [registering, setRegistering] = useState(false);
+  const [recovering, setRecovering] = useState(false);
   const mounted = useRef(false);
   const submitting = useRef(false);
   const focusPassword = useRef(false);
@@ -155,7 +157,7 @@ export function PassengerLogin({ service, onSessionChanged }: {
   return (
     <KeyboardAvoidingView className="flex-1" behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView contentContainerClassName="flex-grow gap-4 p-6" keyboardShouldPersistTaps="handled">
-        {!(registering && !signedIn) && <View className="gap-1">
+        {!((registering || recovering) && !signedIn) && <View className="gap-1">
           <Text className="text-3xl font-bold text-ink-900" accessibilityRole="header">{signedIn ? 'Tu sesión' : 'Ingresá a tu cuenta'}</Text>
           {!signedIn && <Text className="text-base text-ink-500">Usá el correo con el que te registraste.</Text>}
         </View>}
@@ -164,6 +166,8 @@ export function PassengerLogin({ service, onSessionChanged }: {
             service={service} initialCorreo={correo}
             onRegistered={finishRegistration} onCancel={() => setRegistering(false)}
           />
+        ) : !signedIn && recovering ? (
+          <PasswordRecovery service={service} initialCorreo={correo} onCancel={() => setRecovering(false)} />
         ) : !signedIn ? (
           <View className="gap-2">
             {renderFeedback()}
@@ -183,6 +187,7 @@ export function PassengerLogin({ service, onSessionChanged }: {
               returnKeyType="go" onSubmitEditing={login}
             />
             <Button label={busy ? 'Ingresando…' : 'Ingresar'} loading={busy} onPress={login} />
+            <Button label="Olvidé mi contraseña" variant="secondary" disabled={busy} onPress={() => { setFeedback(null); setRecovering(true); }} />
             <Text className="mt-2 text-base text-ink-500">¿No tenés cuenta?</Text>
             <Button label="Crear cuenta" variant="secondary" disabled={busy} onPress={() => { setFeedback(null); setRegistering(true); }} />
           </View>
