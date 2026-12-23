@@ -155,6 +155,10 @@ El usuario aprobó una re-cotización autoritativa de la API antes de iniciar ca
 
 `correo_saliente` (migración `CorreoSaliente`, script `scripts/database/20261223025042_CorreoSaliente.sql`) registra los correos simulados: PK `correo_saliente_id` autonumérica, `tipo` (`Compra` o `Devolucion`), `pago_id` (FK `pago`, `RESTRICT`), `destinatario`, `asunto`, `cuerpo`, `estado` (solo `Simulado`) y `creado_utc`. El índice único (`tipo`, `pago_id`) respalda «uno por tipo y compra/pago» (cada compra tiene un único pago). La fila se guarda en la transacción de confirmación de la compra o de la devolución. No guarda QR, tokens ni datos de la credencial de pago.
 
+### Recuperación de contraseña (FIN-044)
+
+La migración `RecuperacionContrasena` (script `scripts/database/20261223031851_RecuperacionContrasena.sql`) agrega `usuario.version_credencial` (`int`, `0` para las cuentas existentes) y la tabla `recuperacion_contrasena`: PK y FK `usuario_id` (`RESTRICT`, a lo sumo una por usuario), `token_hash` (SHA-256 en hexadecimal, único), `creado_utc`, `vence_utc` y `usado_utc`. No se guarda el token ni el enlace. Pedir y restablecer bloquean primero la fila de `usuario`; el restablecimiento cambia el hash de la contraseña, incrementa la versión y consume el token en una sola transacción.
+
 ### Identificadores de las entidades
 
 **Formato acordado por el usuario:** los IDs propios son valores reales de tipo `string`, no códigos decorativos sobre otra PK. Se usan abreviaturas de dos letras seguidas de un guion y un correlativo, como `PA-1`. Las tres posiciones iniciales son el prefijo completo (`PA-`), por lo que `Substring(3)` extrae el sufijo (`1`). El corte MVP-004 mantiene este formato para `Salida` e incorpora el prefijo `IC-` aprobado para intentos; no generaliza la asignación al resto de las identidades candidatas.

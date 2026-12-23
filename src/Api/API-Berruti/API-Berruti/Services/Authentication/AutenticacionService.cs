@@ -35,7 +35,9 @@ public class AutenticacionService : IAutenticacionService
         if (string.IsNullOrWhiteSpace(usuario.IdentificadorPublico)) throw new InvalidOperationException();
         // El rol sale de la base de datos del servidor, nunca de la solicitud.
         var rol = PoliticaSesion.Rol(await _cuentas.ConsultarRolesAsync(usuario.Identificador));
-        var (token, vence) = _emisor.Emitir(usuario.IdentificadorPublico, rol, PoliticaSesion.AhoraUtc(_reloj));
+        // La versión sale de la misma lectura que la contraseña verificada: un restablecimiento simultáneo no la alcanza.
+        var (token, vence) = _emisor.Emitir(usuario.IdentificadorPublico, rol, PoliticaSesion.AhoraUtc(_reloj),
+            usuario.VersionCredencial);
         return new RespuestaIngresoDto { IdentificadorUsuario = usuario.IdentificadorPublico, Rol = rol,
             Token = token, VenceEnUtc = vence.ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'", CultureInfo.InvariantCulture) };
     }

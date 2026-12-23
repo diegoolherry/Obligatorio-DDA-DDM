@@ -44,6 +44,7 @@ public class BerrutiDbContext : DbContext
     public DbSet<MensajeAsistente> MensajesAsistente => Set<MensajeAsistente>();
     public DbSet<AuditoriaAdministrativa> AuditoriasAdministrativas => Set<AuditoriaAdministrativa>();
     public DbSet<CorreoSaliente> CorreosSalientes => Set<CorreoSaliente>();
+    public DbSet<RecuperacionContrasena> RecuperacionesContrasena => Set<RecuperacionContrasena>();
 
     // Mismas restricciones que el esquema aprobado en scripts/database/create-auth-demo.sql.
     private const string Ascii = "ascii_bin";
@@ -68,6 +69,19 @@ public class BerrutiDbContext : DbContext
         usuario.HasIndex(u => u.Correo).IsUnique().HasDatabaseName("uq_usuario_correo");
         usuario.Property(u => u.Contrasena).HasColumnName("contrasena").HasMaxLength(255).ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation(Utf8).IsRequired();
         usuario.Property(u => u.Activo).HasColumnName("activo");
+        usuario.Property(u => u.VersionCredencial).HasColumnName("version_credencial");
+
+        var recuperacion = modelo.Entity<RecuperacionContrasena>();
+        recuperacion.ToTable("recuperacion_contrasena");
+        recuperacion.HasKey(r => r.UsuarioId);
+        recuperacion.Property(r => r.UsuarioId).HasColumnName("usuario_id").HasMaxLength(8).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
+        recuperacion.Property(r => r.TokenHash).HasColumnName("token_hash").HasMaxLength(64).IsFixedLength().ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        recuperacion.HasIndex(r => r.TokenHash).IsUnique().HasDatabaseName("uq_recuperacion_contrasena_token");
+        recuperacion.Property(r => r.CreadoUtc).HasColumnName("creado_utc").HasColumnType("datetime(6)");
+        recuperacion.Property(r => r.VenceUtc).HasColumnName("vence_utc").HasColumnType("datetime(6)");
+        recuperacion.Property(r => r.UsadoUtc).HasColumnName("usado_utc").HasColumnType("datetime(6)");
+        recuperacion.HasOne<Usuario>().WithOne().HasForeignKey<RecuperacionContrasena>(r => r.UsuarioId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_recuperacion_contrasena_usuario");
 
         var rol = modelo.Entity<Rol>();
         rol.ToTable("rol", t =>

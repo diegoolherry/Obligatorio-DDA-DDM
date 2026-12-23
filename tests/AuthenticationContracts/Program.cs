@@ -159,5 +159,25 @@ foreach (var surface in surfaces)
         { "El correo es obligatorio.", "La contraseña es obligatoria." }),
         $"{surface.Assembly}: defaults preserve both required messages");
 }
+// FIN-044: request contracts of password recovery (API only; the Web adds its own in T4).
+foreach (var (typeName, json, expected) in new (string, string, string[])[]
+{
+    ("SolicitudRecuperacionDto", "{\"correo\":\"prueba@example.invalid\"}", []),
+    ("SolicitudRecuperacionDto", "{}", ["El correo es obligatorio."]),
+    ("SolicitudRecuperacionDto", "{\"correo\":\"no-es-correo\"}", ["El correo no es válido."]),
+    ("SolicitudRestablecimientoDto", "{\"token\":\"t\",\"contrasenaNueva\":\"12345678\"}", []),
+    ("SolicitudRestablecimientoDto", "{}", ["El token es obligatorio.", "La contraseña es obligatoria."]),
+    ("SolicitudRestablecimientoDto", "{\"token\":\"t\",\"contrasenaNueva\":\"1234567\"}", ["La contraseña debe tener entre 8 y 255 caracteres."]),
+    ("SolicitudRestablecimientoDto", "{\"token\":\"t\",\"contrasenaNueva\":\"" + new string('c', 255) + "\"}", []),
+    ("SolicitudRestablecimientoDto", "{\"token\":\"t\",\"contrasenaNueva\":\"" + new string('c', 256) + "\"}", ["La contraseña debe tener entre 8 y 255 caracteres."])
+})
+{
+    var type = Assembly.Load("API-Berruti").GetType("API_Berruti.DTOs.Authentication." + typeName)!;
+    var instance = JsonSerializer.Deserialize(json, type, options)!;
+    var errors = new List<ValidationResult>();
+    Validator.TryValidateObject(instance, new ValidationContext(instance), errors, true);
+    Check(errors.Select(e => e.ErrorMessage!).Order().SequenceEqual(expected.Order()),
+        $"API-Berruti: {typeName} validation ({string.Join(" ", expected)})");
+}
 Console.WriteLine($"{checks - failures}/{checks} checks passed");
 return failures == 0 ? 0 : 1;
