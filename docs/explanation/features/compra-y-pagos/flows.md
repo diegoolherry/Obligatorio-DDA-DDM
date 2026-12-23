@@ -1,0 +1,187 @@
+---
+title: Compra y pagos — flujos
+owner: TBD
+sources:
+  - src/Api/API-Berruti/API-Berruti/Services/Operational/IntentosCompraService.cs
+  - src/Api/API-Berruti/API-Berruti/Services/Operational/CotizacionesCompraService.cs
+  - src/Api/API-Berruti/API-Berruti/Services/Operational/PagosService.cs
+  - src/Api/API-Berruti/API-Berruti/Services/Operational/ConciliacionesPagoService.cs
+  - src/Api/API-Berruti/API-Berruti/Services/Operational/CancelacionesIntentoService.cs
+  - src/Api/API-Berruti/API-Berruti/Repositories/Operational/IntentosCompraRepository.cs
+  - src/Api/API-Berruti/API-Berruti/Repositories/Operational/PagosRepository.cs
+  - src/Api/API-Berruti/API-Berruti/Repositories/Operational/ConfirmacionesCompraRepository.cs
+  - src/Api/API-Berruti/API-Berruti/Repositories/Operational/CancelacionesIntentoRepository.cs
+  - src/Api/API-Berruti/API-Berruti/Services/Operational/MercadoPagoCheckoutClient.cs
+  - src/Web/Web-App/Web-App/Components/Purchase/CompraItinerario.razor
+  - src/Mobile/src/components/Purchase/PurchaseFlow.tsx
+verified: 6422ca7
+status: current
+---
+
+# Flujos
+
+Todas las transacciones de estos flujos son `READ COMMITTED`. Ninguna queda abierta durante una llamada a Mercado Pago. `Cliente` es Web o Mobile.
+
+| Transacción | Locks `SELECT ... FOR UPDATE`, en orden |
+| --- | --- |
+| Crear intento | `salida` de cada tramo con asiento (orden ordinal); luego contador `IC-` |
+| Reservar pago | `intento_compra`; luego contador `PG-` |
+| Registrar orden, rechazar sin orden | `intento_compra` |
+| Conciliar y confirmar | `intento_compra`, `salida` (orden ordinal); luego contadores `CO-`, `CS-`, `TI-` |
+| Vencer el hold al cancelar | `intento_compra` |
+
+## Compra exitosa: reserva
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant API
+    participant DB as MySQL
+    C->>API: GET /api/itinerarios
+    API-->>C: itinerarios ofrecidos
+    C->>API: GET /api/servicios/{id}/asientos
+    API-->>C: disponibilidad, no reserva
+    C->>API: POST /api/intentos-compra con claveCreacion
+    API->>DB: BEGIN y lock de salida
+    API->>DB: buscar la clave y revalidar servicios y asientos
+    alt clave ya usada con la misma selección
+        API-->>C: 200 intento guardado
+    else asiento ocupado
+        API->>DB: ROLLBACK
+        API-->>C: 409
+    else reserva válida
+        API->>DB: insertar intento, tramos y holds, COMMIT
+        API-->>C: 201 con holdVenceEn
+    end
+    C->>API: GET .../cotizacion
+    API-->>C: precio vigente y huella
+```
+
+Si la respuesta de la creación se pierde, el cliente repite la misma solicitud con la misma clave. Dos creaciones simultáneas con la misma clave se resuelven por el índice único.
+
+## Compra exitosa: pago y confirmación
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant API
+    participant DB as MySQL
+    participant MP as Mercado Pago
+    C->>API: POST .../pagos con la huella
+    API->>DB: tx con lock del intento, insertar pago Desconocido y tramos, COMMIT
+    API->>MP: GET /users/me y POST /v1/orders (X-Idempotency-Key)
+    MP-->>API: orden created y checkout_url
+    API->>DB: tx con lock del intento, guardar orden y estado Pendiente
+    API-->>C: 200 con checkoutUrl
+    C->>MP: paga en Checkout Pro
+    C->>API: POST .../pagos/sincronizar
+    API->>MP: GET /v1/orders/{id}
+    MP-->>API: processed/accredited
+    API->>DB: tx con locks de intento y salidas
+    API->>DB: revalidar disponibilidad y plazo
+    API->>DB: SAVEPOINT antes_contadores_compra y pedir contadores
+    API->>DB: revalidar otra vez, insertar compra, servicios y tickets, COMMIT
+    API-->>C: 200 con pago Aprobado, compra y tickets
+```
+
+- Si ya hay un pago no rechazado, `POST .../pagos` lo devuelve sin crear otra orden.
+- Si la huella no coincide, responde `409` con la cotización actual y el pasajero vuelve a aceptar.
+- Si la compra ya existe, sincronizar la devuelve sin duplicar tickets.
+
+## Resultado incierto del proveedor y reconciliación
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant API
+    participant DB as MySQL
+    participant MP as Mercado Pago
+    C->>API: POST .../pagos
+    API->>DB: insertar pago Desconocido, COMMIT
+    API->>MP: POST /v1/orders
+    Note over API,MP: timeout, error de red o respuesta ilegible
+    API-->>C: 202 pago Desconocido
+    C->>API: POST .../pagos/sincronizar
+    alt sin id de orden
+        API->>MP: buscar por external_reference desde creado_utc menos 5 min
+    else con id de orden
+        API->>MP: GET /v1/orders/{id}
+    end
+    alt fallo o búsqueda vacía
+        API-->>C: se devuelve el pago guardado sin cambios
+    else orden única y coincidente
+        API->>DB: conciliar bajo locks
+        API-->>C: 200, o 202 si sigue Desconocido
+    end
+```
+
+Un fallo anterior al envío (datos inválidos o verificación TEST) no es incierto: el pago queda `Rechazado`, la API responde `500` y se puede reintentar dentro del hold. No hay reintentos automáticos en la API. Ver [hallazgos 3 y 4](states.md#hallazgos).
+
+## Aprobación tardía o sin lugar: devolución
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant API
+    participant DB as MySQL
+    participant MP as Mercado Pago
+    C->>API: POST .../pagos/sincronizar
+    API->>MP: leer orden
+    MP-->>API: aprobada
+    API->>DB: bajo locks, hold vencido o asiento tomado
+    API->>DB: DevolucionPendiente y clave_devolucion, COMMIT
+    API->>MP: POST /v1/orders/{id}/refund (X-Idempotency-Key)
+    alt pedido aceptado
+        API->>MP: GET /v1/orders/{id}
+        API->>DB: conciliar, Devuelto si lo informa
+    else fallo
+        Note over API: queda DevolucionPendiente
+    end
+    API-->>C: estado del pago, sin compra ni tickets
+    C->>API: sincronizar de nuevo mientras siga pendiente
+    API->>MP: repite el pedido con la misma clave
+```
+
+Si el savepoint ya pidió contadores y la segunda validación falla, se vuelve a `antes_contadores_compra` y se confirma solo el cambio del pago.
+
+## Cancelación concurrente con la confirmación
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant Canc as Cancelacion
+    participant Conf as Sincronizacion
+    participant DB as MySQL
+    participant MP as Mercado Pago
+    C->>Canc: POST .../cancelacion
+    Canc->>MP: leer orden del pago Pendiente o Desconocido
+    alt no verificable
+        Canc-->>C: 502, el hold se mantiene
+    else con importe pagado o en proceso
+        Canc-->>C: 409
+    else created sin pago
+        Canc->>MP: cancelar con clave UUID v5
+        Canc->>DB: conciliar como Rechazado
+    end
+    Note over Canc,Conf: el lock de intento_compra serializa las dos transacciones
+    alt confirma primero
+        Conf->>DB: inserta la compra, COMMIT
+        Canc->>DB: lock, ve la compra
+        Canc-->>C: 409
+    else cancela primero
+        Canc->>DB: lock, sin compra ni pago vivo, vence el hold, COMMIT
+        Conf->>DB: lock, relee el plazo vencido
+        Conf->>DB: una aprobación pasa a DevolucionPendiente
+        Canc-->>C: 204
+    end
+```
+
+- El lock no cubre las llamadas al proveedor: por eso `ExpirarHoldAsync` revalida compra y pagos.
+- Un pago nuevo creado mientras se cancelaba da `409`; si llega después, `ReservarAsync` encuentra el hold vencido.
+- Repetir la cancelación de un intento ya vencido y sin pago vivo responde `204`.
+- Si el proveedor canceló pero la conciliación local falló, el pago sigue `Pendiente` hasta otra sincronización ([contrato](../../../reference/api.md#intentos-de-compra-corte-http)).
