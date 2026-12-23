@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.HttpsPolicy;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Web_App.Security;
@@ -880,6 +881,163 @@ int firstRestore = dockerfile.IndexOf("dotnet restore", StringComparison.Ordinal
 int publish = dockerfile.IndexOf("dotnet publish", StringComparison.Ordinal);
 Check(copySources >= 0 && publish > copySources && (firstRestore < 0 || firstRestore > copySources),
     "Dockerfile restores after copying the .razor sources so blazor.web.js is published (source check)");
+// FIN-044: password recovery pages (guard, typed client, rendering without the secret token).
+foreach (var page in new[] { "/recuperar-contrasena", "/restablecer-contrasena", "/ReStAbLeCeR-Contrasena/", "/recuperar-contrasena/continuacion" })
+{
+    var insecure = await FirstHop("http", "GET", page);
+    Check(insecure.Context.Response.StatusCode == 400 && insecure.NextCalls == 0 && insecure.Body == httpGuardBody
+        && insecure.Context.Response.Headers.CacheControl == "no-store" && !insecure.Context.Response.Headers.ContainsKey("Location"),
+        $"FIN-044 HTTP {page} rejects like /ingreso");
+    var secure = await FirstHop("https", "GET", page);
+    Check(secure.NextCalls == 1 && secure.Context.Response.StatusCode == 200 && secure.Context.Response.Headers.CacheControl == "no-store"
+        && secure.Context.Response.Headers["Referrer-Policy"] == "no-referrer", $"FIN-044 HTTPS {page} continues with no-store and no-referrer");
+}
+foreach (var page in new[] { "/recuperar-contrasenas", "/restablecer-contrasenax" })
+    Check((await FirstHop("http", "GET", page)).NextCalls == 1, $"FIN-044 sibling HTTP {page} is not guarded");
+Check(!secureIngreso.Context.Response.Headers.ContainsKey("Referrer-Policy") && !secureIngreso.Context.Response.Headers.ContainsKey("Cache-Control"),
+    "FIN-044 preserves HTTPS ingreso headers");
+
+const string secreto = "tokenSecretoDePrueba_abc-123";
+const string constante = "Si el correo corresponde a una cuenta, vas a recibir un enlace para restablecer la contraseña.";
+const string enlaceMalo = "El enlace no es válido o ya venció. Pedí uno nuevo.";
+ServiceProvider RecoveryProvider(FakeHandler handler, string? url = "https://api.example.invalid/")
+{
+    var services = new ServiceCollection();
+    services.AddSingleton<IConfiguration>(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Api:BaseUrl"] = url }).Build());
+    services.AddSingleton<TimeProvider>(new TestClock());
+    services.AddHttpClient("Autenticacion").ConfigurePrimaryHttpMessageHandler(() => handler);
+    services.AddScoped<RecuperacionCliente>();
+    return services.BuildServiceProvider();
+}
+SolicitudRecuperacionDto Pedido() => new() { Correo = "prueba@example.invalid" };
+SolicitudRestablecimientoDto Cambio() => new() { Token = secreto, ContrasenaNueva = "ficticia-nueva" };
+var recFake = new FakeHandler();
+using (var recProvider = RecoveryProvider(recFake))
+using (var recScope = recProvider.CreateScope())
+{
+    var rec = recScope.ServiceProvider.GetRequiredService<RecuperacionCliente>();
+    recFake.Reply = _ => Task.FromResult(Response(202, $"{{\"mensaje\":\"{constante}\"}}"));
+    var asked = await rec.SolicitarAsync(Pedido());
+    Check(asked == new ResultadoAutenticacion(true, 202, "pedidoRecibido", constante), "recovery request 202 shows the API constant message");
+    Check(recFake.LastMethod == "POST" && recFake.LastPath == "/api/autenticacion/recuperacion" && recFake.LastQuery == "" && recFake.LastBearer == null
+        && recFake.LastBody == "{\"correo\":\"prueba@example.invalid\"}", "recovery request exact anonymous POST");
+
+    recFake.Reply = _ => Task.FromResult(Response(204));
+    var changed = await rec.RestablecerAsync(Cambio());
+    Check(changed.Exito && changed.EstadoHttp == 204 && changed.Codigo == "contrasenaCambiada", "reset 204 maps to success");
+    Check(recFake.LastMethod == "POST" && recFake.LastPath == "/api/autenticacion/restablecimiento" && recFake.LastQuery == "" && recFake.LastBearer == null
+        && recFake.LastBody == $"{{\"token\":\"{secreto}\",\"contrasenaNueva\":\"ficticia-nueva\"}}", "reset sends the token only in the body to the API");
+
+    recFake.Reply = _ => Task.FromResult(Response(400, $"{{\"codigo\":\"enlaceInvalido\",\"mensaje\":\"{enlaceMalo}\"}}"));
+    var badLink = await rec.RestablecerAsync(Cambio());
+    Check(badLink == new ResultadoAutenticacion(false, 400, "enlaceInvalido", enlaceMalo), "reset 400 enlaceInvalido is recognised");
+    recFake.Reply = _ => Task.FromResult(Response(400, "{\"errors\":{\"ContrasenaNueva\":[\"La contraseña debe tener entre 8 y 255 caracteres.\"]}}"));
+    var weak = await rec.RestablecerAsync(Cambio());
+    Check(weak.Codigo == "validacion" && weak.Mensaje == "La contraseña debe tener entre 8 y 255 caracteres.", "reset validation message is shown");
+    recFake.Reply = _ => Task.FromResult(Response(400, $"{{\"errors\":{{\"Token\":[\"{secreto}\"]}}}}"));
+    var echo = await rec.RestablecerAsync(Cambio());
+    Check(echo.Codigo == "respuestaInvalida" && !echo.Mensaje.Contains(secreto), "reset unknown 400 body is never echoed");
+
+    const string unavailable = "La recuperación de contraseña no está disponible en este entorno.";
+    foreach (var send in new (string Name, Func<Task<ResultadoAutenticacion>> Call)[] {
+        ("request", () => rec.SolicitarAsync(Pedido())), ("reset", () => rec.RestablecerAsync(Cambio())) })
+    {
+        recFake.Reply = _ => Task.FromResult(Response(503, $"{{\"codigo\":\"recuperacionNoDisponible\",\"mensaje\":\"{unavailable}\"}}"));
+        var off = await send.Call();
+        Check(off == new ResultadoAutenticacion(false, 503, "recuperacionNoDisponible", unavailable), $"{send.Name} 503 recuperacionNoDisponible is explained");
+        recFake.Reply = _ => Task.FromResult(Response(500, "stack secreto"));
+        var server = await send.Call();
+        Check(!server.Exito && server.Codigo == "servidor" && !server.Mensaje.Contains("secreto"), $"{send.Name} 500 is sanitized");
+        recFake.Reply = _ => throw new HttpRequestException("private " + secreto);
+        var offline = await send.Call();
+        Check(offline.Codigo == "red" && !offline.Mensaje.Contains(secreto), $"{send.Name} connection failure is sanitized");
+        recFake.Reply = _ => Task.FromResult(Response(200, "no es json"));
+        Check((await send.Call()).Codigo == "respuestaInvalida", $"{send.Name} unexpected status is rejected");
+    }
+    recFake.Reply = _ => throw new TaskCanceledException();
+    var askTimeout = await rec.SolicitarAsync(Pedido());
+    Check(askTimeout.Codigo == "tiempoAgotado" && askTimeout.Mensaje.Contains("No sabemos si el pedido llegó"), "request timeout is reported as ambiguous");
+    var resetTimeout = await rec.RestablecerAsync(Cambio());
+    Check(resetTimeout.Codigo == "tiempoAgotado" && resetTimeout.Mensaje.Contains("No sabemos si la contraseña se cambió"), "reset timeout is reported as ambiguous");
+
+    int before = recFake.Calls;
+    Check((await rec.SolicitarAsync(new() { Correo = "x" })).Codigo == "validacion"
+        && (await rec.RestablecerAsync(new() { Token = secreto, ContrasenaNueva = new string('a', 7) })).Codigo == "validacion"
+        && (await rec.RestablecerAsync(new() { Token = secreto, ContrasenaNueva = new string('a', 256) })).Codigo == "validacion"
+        && recFake.Calls == before, "recovery inputs are validated before sending");
+    recFake.Reply = _ => Task.FromResult(Response(204));
+    Check((await rec.RestablecerAsync(new() { Token = secreto, ContrasenaNueva = new string('a', 8) })).Exito
+        && (await rec.RestablecerAsync(new() { Token = secreto, ContrasenaNueva = new string('a', 255) })).Exito, "8 and 255 characters are accepted");
+
+    var gate = new TaskCompletionSource<HttpResponseMessage>();
+    recFake.Reply = _ => gate.Task;
+    before = recFake.Calls;
+    var enCurso = rec.RestablecerAsync(Cambio());
+    var repetido = await rec.RestablecerAsync(Cambio());
+    Check(repetido.Codigo == "ocupado" && recFake.Calls == before + 1, "recovery blocks duplicate concurrent submissions");
+    gate.SetResult(Response(204));
+    await enCurso;
+}
+{
+    var transport = new FakeHandler();
+    using var p = RecoveryProvider(transport, "http://api.example.invalid");
+    using var s = p.CreateScope();
+    var r = await s.ServiceProvider.GetRequiredService<RecuperacionCliente>().RestablecerAsync(Cambio());
+    Check(r.Codigo == "configuracion" && transport.Calls == 0, "recovery unsafe URL fails before transport");
+}
+var mismatch = new List<System.ComponentModel.DataAnnotations.ValidationResult>();
+var formulario = new FormularioRestablecimiento { Contrasena = "ficticia-nueva", Confirmacion = "otra-distinta" };
+Check(!System.ComponentModel.DataAnnotations.Validator.TryValidateObject(formulario, new(formulario), mismatch, true)
+    && mismatch.Single().ErrorMessage == "Las contraseñas no coinciden.", "reset form requires matching confirmation");
+
+// Static rendering through the real components: the token never reaches the markup.
+async Task<(string Html, int Calls)> Render<TPage>(string uri) where TPage : Microsoft.AspNetCore.Components.IComponent
+{
+    var transport = new FakeHandler();
+    var builder = WebApplication.CreateBuilder();
+    builder.Logging.ClearProviders();
+    var services = builder.Services;
+    services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+    services.AddSingleton<TimeProvider>(new TestClock());
+    services.AddHttpClient("Autenticacion").ConfigurePrimaryHttpMessageHandler(() => transport);
+    services.AddScoped<ISesionCliente, SesionCliente>();
+    services.AddScoped<RecuperacionCliente>();
+    services.AddScoped<Microsoft.AspNetCore.Components.NavigationManager>(_ => new TestNavigation(uri));
+    services.AddScoped<Microsoft.AspNetCore.Components.Forms.AntiforgeryStateProvider, TestAntiforgery>();
+    services.AddRazorComponents();
+    await using var app = builder.Build();
+    await using var s = app.Services.CreateAsyncScope();
+    await using var renderer = new Microsoft.AspNetCore.Components.Web.HtmlRenderer(s.ServiceProvider, NullLoggerFactory.Instance);
+    var html = await renderer.Dispatcher.InvokeAsync(async () => (await renderer.RenderComponentAsync<TPage>()).ToHtmlString());
+    return (WebUtility.HtmlDecode(html), transport.Calls);
+}
+var conToken = await Render<Web_App.Components.Pages.RestablecerContrasena>("https://web.example.invalid/restablecer-contrasena?token=" + secreto);
+Check(conToken.Html.Contains("id=\"contrasena-nueva\"") && conToken.Html.Contains("id=\"confirmacion\"") && conToken.Html.Contains("autocomplete=\"new-password\"")
+    && !conToken.Html.Contains(secreto) && conToken.Calls == 0, "reset page with a token renders the form and never the token");
+var sinToken = await Render<Web_App.Components.Pages.RestablecerContrasena>("https://web.example.invalid/restablecer-contrasena");
+Check(sinToken.Html.Contains(enlaceMalo) && sinToken.Html.Contains("href=\"recuperar-contrasena\"") && !sinToken.Html.Contains("type=\"password\"")
+    && sinToken.Calls == 0, "reset page without a token shows the invalid-link state without calling the API");
+var pedidoPagina = await Render<Web_App.Components.Pages.RecuperarContrasena>("https://web.example.invalid/recuperar-contrasena");
+Check(pedidoPagina.Html.Contains("<label for=\"correo\">") && pedidoPagina.Html.Contains("href=\"ingreso\""), "request page renders a labelled email form");
+
+var enlaceReset = Web_App.Components.Layout.MainLayout.EnlaceContenidoPara("https://web.example.invalid/restablecer-contrasena?token=" + secreto);
+Check(enlaceReset == "https://web.example.invalid/restablecer-contrasena#contenido", "skip link drops the token on the reset page");
+Check(Web_App.Components.Layout.MainLayout.EnlaceContenidoPara("https://web.example.invalid/ReStablecer-Contrasena/?token=" + secreto) is var variante && !variante.Contains(secreto),
+    "skip link drops the token regardless of casing");
+Check(Web_App.Components.Layout.MainLayout.EnlaceContenidoPara("https://web.example.invalid/itinerarios?origen=a#x") == "https://web.example.invalid/itinerarios?origen=a#contenido",
+    "skip link keeps the query on other pages");
+
+string resetPage = WebSource("Components/Pages/RestablecerContrasena.razor"), askPage = WebSource("Components/Pages/RecuperarContrasena.razor");
+Check(resetPage.Contains("NavigateTo(\"restablecer-contrasena\", replace: true)") && resetPage.Contains("Sesion.Descartar()") && resetPage.Contains("Layout?.Actualizar()")
+    && resetPage.Contains("Se cerraron todas las sesiones") && resetPage.Contains("name=\"referrer\" content=\"no-referrer\"")
+    && resetPage.Contains("if (Ocupada") && !resetPage.Contains("localStorage") && !resetPage.Contains("ILogger"),
+    "reset page removes the token from the URL, discards the local session and guards resubmits (source check)");
+Check(askPage.Contains("@page \"/recuperar-contrasena\"") && askPage.Contains("<ResumenValidacion />") && askPage.Contains("<fieldset disabled=")
+    && askPage.Contains("aria-busy=") && askPage.Contains("if (Ocupada) return;"), "request page follows the form pattern (source check)");
+Check(WebSource("Components/Pages/Login.razor").Contains("<a href=\"recuperar-contrasena\">Olvidé mi contraseña</a>"), "login links to password recovery (source check)");
+Check(source.Contains("AddScoped<RecuperacionCliente>()"), "recovery client is scoped per circuit (source check)");
+foreach (var settings in new[] { "appsettings.json", "appsettings.Development.json" })
+    Check(WebSource(settings).Contains("\"Microsoft.AspNetCore\": \"Warning\""), $"{settings} keeps request query logging off (source check)");
 Console.WriteLine($"{checks - failures}/{checks} PASS");
 return failures == 0 ? 0 : 1;
 
@@ -904,6 +1062,16 @@ class FakeHandler : HttpMessageHandler
         LastBody = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         return await Reply(request);
     }
+}
+
+class TestNavigation : Microsoft.AspNetCore.Components.NavigationManager
+{
+    public TestNavigation(string uri) => Initialize(new Uri(uri).GetLeftPart(UriPartial.Authority) + "/", uri);
+}
+
+class TestAntiforgery : Microsoft.AspNetCore.Components.Forms.AntiforgeryStateProvider
+{
+    public override Microsoft.AspNetCore.Components.Forms.AntiforgeryRequestToken? GetAntiforgeryToken() => null;
 }
 
 class ProxyTestEnvironment : Microsoft.Extensions.Hosting.IHostEnvironment

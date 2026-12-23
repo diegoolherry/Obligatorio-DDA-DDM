@@ -1,0 +1,58 @@
+@page "/recuperar-contrasena"
+@using Web_App.Models.Authentication
+@using Web_App.Services.Authentication
+@inject RecuperacionCliente Cliente
+
+<PageTitle>Recuperar contraseña · Berrutti</PageTitle>
+<HeadContent><meta name="referrer" content="no-referrer" /></HeadContent>
+
+<div class="split split-login">
+    <div>
+        <h1>Recuperar contraseña</h1>
+        <p class="lead">Escribí el correo de tu cuenta y te enviamos un enlace para elegir una contraseña nueva. El enlace vence a los 30 minutos y sirve una sola vez.</p>
+    </div>
+
+    <Tarjeta aria-busy="@Ocupada.ToString().ToLowerInvariant()">
+        <h2 class="h3">Tu correo</h2>
+        @if (_mensaje != null)
+        {
+            <Alerta Tipo="_tipo" Titulo="@(_tipo == TipoAviso.Error ? "No pudimos enviar el pedido" : null)" id="estado-recuperacion">@_mensaje</Alerta>
+        }
+        <EditForm Model="_solicitud" OnValidSubmit="SolicitarAsync" FormName="recuperacion">
+            <DataAnnotationsValidator />
+            <ResumenValidacion />
+            <fieldset disabled="@(Ocupada || !RendererInfo.IsInteractive)">
+                <div class="field">
+                    <label for="correo">Correo</label>
+                    <InputText id="correo" type="email" autocomplete="email" @bind-Value="_solicitud.Correo" />
+                    <ValidationMessage For="() => _solicitud.Correo" />
+                </div>
+                <button type="submit" class="btn btn-primary btn-lg btn-block">@(Ocupada ? "Enviando…" : "Enviar enlace")</button>
+            </fieldset>
+        </EditForm>
+        <p class="mb-hint"><a href="ingreso">Volver a ingresar</a></p>
+    </Tarjeta>
+</div>
+
+@code {
+    private SolicitudRecuperacionDto _solicitud = new();
+    private string? _mensaje;
+    private TipoAviso _tipo = TipoAviso.Info;
+    private bool _enviando;
+    private bool Ocupada => _enviando;
+
+    private async Task SolicitarAsync()
+    {
+        if (Ocupada) return;
+        _enviando = true;
+        Informar("Enviando tu pedido…", TipoAviso.Info);
+        try
+        {
+            var resultado = await Cliente.SolicitarAsync(new SolicitudRecuperacionDto { Correo = _solicitud.Correo });
+            Informar(resultado.Mensaje, resultado.Exito ? TipoAviso.Exito : TipoAviso.Error);
+        }
+        finally { _enviando = false; }
+    }
+
+    private void Informar(string mensaje, TipoAviso tipo) { _mensaje = mensaje; _tipo = tipo; }
+}

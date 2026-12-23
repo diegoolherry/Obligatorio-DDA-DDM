@@ -10,6 +10,10 @@ Sesión → cerrar sesión → ocupado → anónimo tras la salida confirmada (`
 
 La pestaña «Ingreso» ofrece «¿No tenés cuenta? Crear cuenta» (sin pestaña nueva). El formulario pide nombre, correo y contraseña (8 a 255 caracteres), valida en el cliente con los mismos mensajes de la API y llama a `AuthenticationService.register()` → `POST /api/autenticacion/registro` (anónimo, sin Bearer). `201` no trae token ni abre sesión: la app vuelve al ingreso con el correo cargado y el aviso «Cuenta creada. Ingresá con tu correo y contraseña.». `409` se muestra en el campo correo; red/servidor permiten reintentar. La contraseña se borra tras cada envío y el correo no viaja en ninguna URL.
 
+## Olvidé mi contraseña (FIN-044)
+
+La pestaña «Ingreso» ofrece «Olvidé mi contraseña» (sin pestaña ni ruta nueva) y «Volver al ingreso». El formulario pide solo el correo, valida que esté y tenga formato válido, y llama a `AuthenticationService.requestRecovery()` → `POST /api/autenticacion/recuperacion` (anónimo, sin Bearer; no toca la sesión). Con `202` muestra el mensaje de la API y aclara que el enlace se abre en el navegador: la contraseña se cambia en la Web. La respuesta es la misma exista o no la cuenta. `503 recuperacionNoDisponible` (fuera de Development) muestra el mensaje de la API sin reintento; sin conexión, tiempo agotado y otros errores del servidor permiten reintentar. El correo no se registra ni viaja en la URL. En desarrollo el enlace aparece solo en la consola de la API.
+
 ## Configuración y límites
 
 `src/context/AppServicesContext.tsx` consume `process.env.EXPO_PUBLIC_API_URL` y la pasa al servicio por instancia; el layout raíz de Expo Router (`src/app/_layout.tsx`) comparte esos servicios con todas las pestañas. Es una URL pública HTTPS de la raíz de API, no un secreto; no incluir usuario/contraseña, query ni fragmento. Configuración ausente o inválida muestra un error local accionable sin enviar solicitudes. No se escriben `.env`, configuración Expo ni almacenamiento persistente. No se normalizan credenciales ni se inventa política de contraseña.
