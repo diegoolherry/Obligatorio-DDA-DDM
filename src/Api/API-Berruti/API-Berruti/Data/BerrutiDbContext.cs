@@ -43,6 +43,7 @@ public class BerrutiDbContext : DbContext
     public DbSet<Vehiculo> Vehiculos => Set<Vehiculo>();
     public DbSet<MensajeAsistente> MensajesAsistente => Set<MensajeAsistente>();
     public DbSet<AuditoriaAdministrativa> AuditoriasAdministrativas => Set<AuditoriaAdministrativa>();
+    public DbSet<CorreoSaliente> CorreosSalientes => Set<CorreoSaliente>();
 
     // Mismas restricciones que el esquema aprobado en scripts/database/create-auth-demo.sql.
     private const string Ascii = "ascii_bin";
@@ -646,6 +647,26 @@ public class BerrutiDbContext : DbContext
             .HasConstraintName("fk_ticket_compra_servicio");
         ticket.HasIndex(t => t.CompraServicioId).IsUnique().HasDatabaseName("uq_ticket_compra_servicio");
         ticket.HasIndex(t => t.QrOpaco).IsUnique().HasDatabaseName("uq_ticket_qr_opaco");
+
+        // FIN-043: registro de correos salientes (envío simulado). El índice único respalda «uno por tipo y pago».
+        var correo = modelo.Entity<CorreoSaliente>();
+        correo.ToTable("correo_saliente", t =>
+        {
+            t.HasCheckConstraint("ck_correo_saliente_tipo", "tipo IN ('Compra', 'Devolucion')");
+            t.HasCheckConstraint("ck_correo_saliente_estado", "estado IN ('Simulado')");
+        });
+        correo.HasKey(c => c.Id);
+        correo.Property(c => c.Id).HasColumnName("correo_saliente_id").ValueGeneratedOnAdd();
+        correo.Property(c => c.Tipo).HasColumnName("tipo").HasConversion<string>().HasMaxLength(16).IsRequired();
+        correo.Property(c => c.PagoId).HasColumnName("pago_id").HasMaxLength(8).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        correo.Property(c => c.Destinatario).HasColumnName("destinatario").HasMaxLength(254).ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation(Utf8).IsRequired();
+        correo.Property(c => c.Asunto).HasColumnName("asunto").HasMaxLength(150).ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation(Utf8).IsRequired();
+        correo.Property(c => c.Cuerpo).HasColumnName("cuerpo").HasColumnType("text").ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation(Utf8).IsRequired();
+        correo.Property(c => c.Estado).HasColumnName("estado").HasConversion<string>().HasMaxLength(16).IsRequired();
+        ConfigurarUtc(correo.Property(c => c.CreadoUtc).HasColumnName("creado_utc").HasColumnType("datetime(6)").IsRequired());
+        correo.HasOne<Pago>().WithMany().HasForeignKey(c => c.PagoId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_correo_saliente_pago");
+        correo.HasIndex(c => new { c.Tipo, c.PagoId }).IsUnique().HasDatabaseName("uq_correo_saliente_tipo_pago");
     }
 
     private static void ConfigurarUtc(Microsoft.EntityFrameworkCore.Metadata.Builders.PropertyBuilder<DateTime> property) =>

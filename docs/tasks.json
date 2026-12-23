@@ -2207,6 +2207,66 @@
         "La tarea permanece en progreso hasta completar verificaciones y revisión cruzada de Diego."
       ],
       "evidence": "(1) PR #238, #239 y #240 fusionados en main 753f0c93290f9c72532d06649c49eb52dda4f7ed (commits fb8ac2f, 6d6992f, a286a2b).\n(2) Sobre main aislado: build API y Web 0 advertencias/0 errores; 32 proyectos de tests exit 0 (incl. AuthenticationSessions 122/122, DemoAdministratorPreparation 55/55, MySqlPersistence --unit); R3-001 descartado por inspección: #239 solo borra la consulta de lectura y su DI, sin tocar la validación. Pendiente explícito: pruebas MySql* contra MySQL real (sin credenciales de prueba).\n(3) Revisor Diego: revisión cruzada confirmada y recorrido Mobile realizado (2026-12-14)."
+    },
+    {
+      "id": "FIN-043",
+      "name": "Registrar correos simulados de compra confirmada y devolución",
+      "description": "Registrar un correo al confirmarse una compra o una devolución, con envío simulado y sin proveedor externo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-22T23:47:44-03:00",
+      "startedAt": "2026-12-22T23:47:44-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-003",
+        "FIN-004"
+      ],
+      "acceptanceCriteria": [
+        "Al confirmarse una compra queda registrado un único correo para su pasajero con recorrido, horarios, asientos, importe y enlace a «Mis compras», sin incluir códigos QR.",
+        "Al confirmarse una devolución queda registrado un único correo de aviso para su pasajero.",
+        "El correo se guarda en la misma transacción que la compra o la devolución: reintentos y sincronizaciones concurrentes no lo duplican, y una reversión no deja correo.",
+        "El envío es simulado: el registro queda en estado Simulado y no se contacta a ningún proveedor.",
+        "Pruebas automatizadas cubren unicidad, reversión y concurrencia; la migración incluye su script SQL generado."
+      ],
+      "evidence": "Rama feat/fin-043-correos-compra. Diseño aprobado por Diego (2026): registro de correos salientes con envío simulado."
+    },
+    {
+      "id": "FIN-044",
+      "name": "Recuperar la contraseña con un enlace de un solo uso",
+      "description": "Permitir pedir la recuperación desde Web y Mobile y cambiar la contraseña desde la Web, con correo simulado.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Mobile",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Enzo",
+      "createdAt": "2026-12-22T23:47:44-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-043",
+        "FIN-023"
+      ],
+      "acceptanceCriteria": [
+        "Desde Web y Mobile se puede pedir la recuperación; la respuesta es la misma exista o no la cuenta.",
+        "El enlace abre la Web, vence a los 30 minutos y sirve una sola vez; pedir otro anula el anterior y hay un mínimo de 1 minuto entre pedidos.",
+        "La base guarda solo el hash del token. El enlace aparece en la consola de la API únicamente en desarrollo; en producción la recuperación queda deshabilitada hasta tener un proveedor real.",
+        "Cambiar la contraseña cierra todas las sesiones abiertas de la cuenta: los JWT anteriores son rechazados.",
+        "Pruebas automatizadas cubren vencimiento, reutilización, uso concurrente, cuenta inexistente y rechazo de JWT anteriores."
+      ],
+      "evidence": ""
     }
   ]
 }
