@@ -66,6 +66,7 @@ Se cargan en el servicio de la API (*Variables*). **Nunca se versionan.**
 | `MercadoPago__ExpectedSiteId` | Sitio esperado (`MLU`). |
 | `MercadoPago__TestCredentialOriginConfirmed` | `true` solo si confirmaste en el panel que la credencial es TEST ([detalle](purchase-test-checks.md)). |
 | `OpenRouter__ApiKey` | Clave de OpenRouter para el asistente de IA (FIN-022). Opcional: sin ella la API arranca y el asistente responde 502. Opcionales: `OpenRouter__Modelo` (por defecto `nvidia/nemotron-3.5-lightning:free`, con alternativas gratuitas ante un 429; solo modelos gratuitos) y `OpenRouter__TimeoutSegundos` (por defecto 40, por debajo de los 45 s del chat de la Web). |
+| `Correos__UrlWeb` | URL pública HTTPS de la Web, sin ruta, para el enlace a «Mis compras» de los correos simulados (FIN-043). Opcional: sin ella la API funciona y el enlace apunta a `https://localhost:7054`. Un valor inválido (por ejemplo, sin `https://`) detiene la API y `--inicializar-despliegue`. |
 
 Notas:
 

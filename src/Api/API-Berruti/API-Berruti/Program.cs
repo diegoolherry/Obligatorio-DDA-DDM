@@ -10,6 +10,7 @@ using API_Berruti.Repositories.Authentication;
 using API_Berruti.Repositories.Assistant;
 using API_Berruti.Services.Assistant;
 using API_Berruti.Repositories.Administration;
+using API_Berruti.Services.Correos;
 using API_Berruti.Services.Administration;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -46,6 +47,8 @@ builder.Services.AddScoped<IAsientosServicioService, AsientosServicioService>();
 builder.Services.AddScoped<ICotizacionesCompraService, CotizacionesCompraService>();
 builder.Services.AddScoped<IPagosRepository, PagosRepository>();
 builder.Services.AddScoped<IPagosService, PagosService>();
+// FIN-043: enlace de los correos simulados (Correos:UrlWeb o Correos__UrlWeb).
+builder.Services.AddSingleton(ParametrosCorreos.Desde(builder.Configuration));
 builder.Services.AddScoped<IConfirmacionesCompraRepository, ConfirmacionesCompraRepository>();
 builder.Services.AddScoped<IConciliacionesPagoService, ConciliacionesPagoService>();
 builder.Services.AddScoped<ICancelacionesIntentoRepository, CancelacionesIntentoRepository>();
