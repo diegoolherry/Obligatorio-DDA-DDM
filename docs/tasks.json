@@ -2292,6 +2292,241 @@
         "Las contradicciones entre código, documentación e intención se informan como hallazgos, sin cambios de código fuente, y la tarea permanece en progreso hasta la aprobación de Diego."
       ],
       "evidence": "PRs #245, #246, #247 y #248 fusionados en main (fc32dde); commits f829712..1f5e0b8.\nEnlaces relativos sin roturas; docs-check.mjs: sin enlaces rotos, documentos desactualizados ni problemas de Mermaid; 27 documentos previos sin front matter.\nAprobado por Diego el 2026-12-26."
+    },
+    {
+      "id": "FIN-045",
+      "name": "Vender pasajes en agencia (mostrador)",
+      "description": "Hito de coordinación: venta en efectivo en agencia sobre el mismo inventario de asientos que la venta web, con ticket impreso, anulación, cierre de caja y reporte de ventas. Quedan fuera las reservas telefónicas (hasta una reunión con Berrutti), otros medios de pago, la venta de abonos en mostrador, la venta desde Mobile y la facturación.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-23T00:23:21-03:00",
+      "startedAt": "2026-12-26T16:50:39-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-043",
+        "FIN-044"
+      ],
+      "acceptanceCriteria": [
+        "Un vendedor puede vender en efectivo en su agencia y entregar un ticket impreso con QR de un solo uso, sobre el mismo inventario de asientos que la Web.",
+        "La anulación, el cierre de caja y el reporte de ventas web y en agencia cumplen los criterios de las tareas hijas.",
+        "Pruebas automatizadas cubren autorización, concurrencia entre venta web y de mostrador, idempotencia, uso único del QR, anulación y totales de efectivo."
+      ],
+      "evidence": "PR: pendiente. Plan: odd/tasks/fin-045-venta-agencia.md.\nEl 2026-12-26 Diego eligió empezar FIN-045-01 («Venta en agencia, FIN-045-01 (recomendado)») aunque FIN-044, ya fusionada (PR #243 y #244), sigue sin el recorrido de Mobile en dispositivo.\nFIN-045 y FIN-045-01 no pueden pasar a done hasta que FIN-044 esté en done."
+    },
+    {
+      "id": "FIN-045-01",
+      "parentId": "FIN-045",
+      "name": "Dar de alta vendedores y vincularlos a una agencia",
+      "description": "Incorporar el rol de vendedor y las agencias, y vincular cada cuenta vendedora a una agencia desde la administración.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-23T00:23:21-03:00",
+      "startedAt": "2026-12-26T16:50:39-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-018",
+        "MVP-007-02",
+        "FIN-043",
+        "FIN-044"
+      ],
+      "acceptanceCriteria": [
+        "Un administrador puede registrar varias agencias, dar a una cuenta el rol Vendedor y vincularla a una agencia; una cuenta sigue teniendo un único rol.",
+        "Cada vendedor pertenece a una sola agencia, garantizado también ante solicitudes simultáneas: un segundo vínculo se rechaza o reemplaza al anterior, y nunca quedan dos. Una agencia puede tener varios vendedores.",
+        "Una cuenta vendedora sin agencia no puede operar en el mostrador.",
+        "Solo un administrador puede gestionar agencias y vínculos: sin sesión la API responde 401 y con otro rol 403; el cambio queda auditado.",
+        "El vendedor no accede a las operaciones de pasajero, cobrador ni administrador.",
+        "Las operaciones de mostrador comprueban en la base que la cuenta siga activa, con el rol y la agencia vigentes, aunque su JWT todavía no haya vencido.",
+        "Pruebas automatizadas cubren esta autorización y la unicidad de la agencia por vendedor, incluido el caso concurrente; la migración incluye su script SQL generado."
+      ],
+      "evidence": "PR: pendiente. Plan: odd/tasks/fin-045-venta-agencia.md.\nEl 2026-12-26 Diego eligió empezar FIN-045-01 («Venta en agencia, FIN-045-01 (recomendado)») aunque FIN-044, ya fusionada (PR #243 y #244), sigue sin el recorrido de Mobile en dispositivo.\nFIN-045 y FIN-045-01 no pueden pasar a done hasta que FIN-044 esté en done."
+    },
+    {
+      "id": "FIN-045-02",
+      "parentId": "FIN-045",
+      "name": "API: vender pasajes en efectivo en el mostrador",
+      "description": "Confirmar en una sola operación una venta en efectivo sobre el mismo inventario, bloqueos y reglas de emisión que la venta web, sin debilitar la verificación de Mercado Pago.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-23T00:23:21-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-045-01",
+        "FIN-003",
+        "FIN-043"
+      ],
+      "acceptanceCriteria": [
+        "Solo un vendedor activo con agencia puede vender: sin sesión la API responde 401; un administrador, un pasajero o un cobrador reciben 403 sin que se cree la venta. La agencia y el vendedor salen de la sesión, nunca de la solicitud.",
+        "La venta no exige datos del pasajero; nombre y contacto son opcionales.",
+        "La venta registra vendedor, agencia, medio de pago efectivo, fecha e importe calculado por el servidor, y emite un ticket con QR opaco por tramo; no llama a Mercado Pago.",
+        "Ante el último asiento de un intervalo, entre una compra web y una venta de mostrador, o entre dos ventas de mostrador, se confirma como máximo una; el mostrador no vende un asiento con una reserva web vigente.",
+        "La venta es idempotente: repetir la misma clave, incluso en paralelo, no duplica venta, tickets ni efectivo; la misma clave con otro contenido se rechaza.",
+        "Una venta rechazada no deja tickets, pago, asientos ocupados ni consumo de identificadores.",
+        "La venta no registra correo en correo_saliente, aunque se haya informado un contacto, y no aparece en «Mis compras» de ninguna cuenta.",
+        "La compra web sigue exigiendo un pago aprobado y verificado con orden de Mercado Pago, y un pago en efectivo no puede operarse por los endpoints de pago web.",
+        "El cobrador valida el ticket de mostrador una sola vez, con las mismas reglas que un ticket web.",
+        "Pruebas automatizadas, incluidas las de concurrencia en MySQL real, cubren estos invariantes, incluido el 403 del administrador; la migración incluye su script SQL generado."
+      ],
+      "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
+    },
+    {
+      "id": "FIN-045-03",
+      "parentId": "FIN-045",
+      "name": "Web: vender en el mostrador e imprimir el ticket con QR",
+      "description": "Pantalla de vendedor para buscar un viaje, elegir asiento, cobrar en efectivo e imprimir los tickets desde el navegador.",
+      "priority": "media",
+      "area": [
+        "Web",
+        "API",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-23T00:23:21-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-045-02",
+        "FIN-004"
+      ],
+      "acceptanceCriteria": [
+        "El vendedor puede buscar el viaje, elegir asiento cuando corresponde, ver el importe del servidor y confirmar la venta en efectivo sin cargar datos del pasajero.",
+        "Cada ticket se imprime desde el navegador con recorrido, fecha y hora, asiento si tiene, importe, agencia, identificador y un QR que el cobrador puede leer.",
+        "Un doble clic o un reintento tras perder la respuesta no genera una segunda venta.",
+        "Si el asiento dejó de estar disponible, se informa y no se muestra la venta como realizada.",
+        "Los demás roles no ven ni pueden usar la pantalla.",
+        "El recorrido manual, con impresión y lectura del QR, queda descrito en el PR."
+      ],
+      "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
+    },
+    {
+      "id": "FIN-045-04",
+      "parentId": "FIN-045",
+      "name": "Anular una venta de mostrador",
+      "description": "Anular ventas completas de mostrador, registrar la devolución del efectivo y liberar los asientos de todo ticket anulado, incluidas las compras web con pago devuelto.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-23T00:23:21-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-045-02",
+        "FIN-045-03",
+        "FIN-013"
+      ],
+      "acceptanceCriteria": [
+        "Puede anular una venta de mostrador un vendedor activo de la agencia de esa venta o un administrador, comprobado en la API: sin sesión responde 401; un vendedor de otra agencia, un pasajero o un cobrador reciben 403, sin cambios.",
+        "Se anula la venta completa: no existe la anulación de un tramo o ticket suelto.",
+        "La anulación se acepta solo antes de la salida del primer tramo (hora de Uruguay); desde esa hora en adelante se rechaza sin cambios.",
+        "Si algún ticket de la venta ya fue usado, la anulación se rechaza y la venta, los tickets, los asientos y el efectivo quedan sin cambios, aunque el primer tramo no haya salido.",
+        "La anulación conserva la venta y los tickets, los marca anulados y registra quién, cuándo y cuánto efectivo se devolvió (el total de la venta).",
+        "La validación de un ticket anulado informa que está anulado y no lo consume.",
+        "Entre una anulación y una validación simultáneas de cualquier ticket de la venta solo una tiene efecto: nunca queda una venta anulada con un ticket usado.",
+        "Dos anulaciones simultáneas o repetidas registran una sola devolución.",
+        "No se llama a Mercado Pago y no se pueden anular compras web por esta vía.",
+        "Los asientos de un ticket anulado en mostrador, o de una compra web cuyo pago quedó Devuelto, vuelven a figurar libres en disponibilidad, plano de asientos y salidas, y se pueden reservar, comprar y vender de inmediato, aunque la reserva original todavía no haya vencido.",
+        "Una compra web con pago Aprobado o DevolucionPendiente sigue ocupando su asiento, y la devolución de otro pago que no financió la compra no lo libera.",
+        "Entre una compra web y una venta de mostrador simultáneas sobre un asiento liberado, por anulación o por devolución web, se confirma como máximo una.",
+        "Una devolución web sincronizada a la vez que se intenta tomar su asiento, o repetida, no produce doble venta ni reactiva el ticket anulado.",
+        "Pruebas automatizadas cubren estos casos, con las de concurrencia en MySQL real; las de regresión comprueban, para un pago devuelto y otro aprobado, disponibilidad, plano, salidas, reserva y confirmación. La migración, si la hay, incluye su script SQL generado."
+      ],
+      "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
+    },
+    {
+      "id": "FIN-045-05",
+      "parentId": "FIN-045",
+      "name": "Cerrar la caja del vendedor",
+      "description": "Mostrar al vendedor, al final de su turno, cuántos pasajes vendió y cuánto efectivo debe tener.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-23T00:23:21-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-045-04"
+      ],
+      "acceptanceCriteria": [
+        "El cierre no pide ni suma un monto inicial: el efectivo esperado es el total de ventas en efectivo menos las devoluciones desde el cierre anterior del vendedor, o desde su primera venta si no tiene cierres.",
+        "El cierre muestra la cantidad de pasajes vendidos y anulados y el efectivo esperado; por ejemplo, dos ventas de $ 100 y $ 200 y la anulación de la de $ 100 dan $ 200.",
+        "La devolución que un vendedor hace de una venta propia incluida en un cierre anterior se resta en su cierre siguiente, sin modificar el anterior.",
+        "La imputación de devoluciones de ventas de otro vendedor, o hechas por un administrador, sigue la decisión abierta D5 del plan.",
+        "Cada venta se cuenta en un único cierre, y cada devolución imputada a un cierre en uno solo, incluso si ocurre mientras se cierra; repetir el cierre no lo duplica ni cambia sus totales.",
+        "Un vendedor no puede ver ni cerrar la caja de otro: la API responde 401 o 403.",
+        "Las ventas web no suman efectivo.",
+        "Pruebas automatizadas cubren totales netos, el cierre sin ventas, devoluciones de un período anterior, concurrencia y autorización; la migración, si la hay, incluye su script SQL generado."
+      ],
+      "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
+    },
+    {
+      "id": "FIN-045-06",
+      "parentId": "FIN-045",
+      "name": "Reportar ventas web y en agencia",
+      "description": "Mostrar al administrador las ventas web frente a las de agencia y la ocupación de los ómnibus.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-23T00:23:21-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-045-04"
+      ],
+      "acceptanceCriteria": [
+        "El administrador puede consultar para un período las ventas web y las de agencia, por separado y en total, en cantidad de pasajes e importe.",
+        "Las ventas anuladas o devueltas no cuentan como vendidas ni suman importe.",
+        "La ocupación se muestra por salida con la métrica y el período que resulten de las decisiones abiertas del plan.",
+        "Solo un administrador accede: sin sesión la API responde 401 y con otro rol 403.",
+        "Pruebas automatizadas cubren la autorización y los totales con anulaciones."
+      ],
+      "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
     }
   ]
 }
