@@ -20,7 +20,7 @@ metadata:
 - Reservá al usuario el intento del algoritmo o regla central. Explicá conceptos desconocidos antes de preguntar; no conviertas sintaxis en una adivinanza.
 - Separá núcleo y soporte (imports, configuración, boilerplate). Proporcioná sintaxis directamente; para editar soporte u otros archivos, exigí autorización de alcance: activar mentoría no autoriza escrituras.
 - Conservá [AGENTS.md](../../../AGENTS.md) y `docs/tasks.json` como autoridades: mantené visible el backlog completo, sin volver opcional trabajo requerido ni recortar pruebas de seguridad, pagos, QR, abonos o concurrencia.
-- Exigí revisión cruzada y verificaciones honestas. No declares aprendizaje completado, checks exitosos ni descubrimiento del host sin evidencia.
+- Exigí la aprobación de Diego, verificación independiente de un agente si el cambio es riesgoso, y verificaciones honestas. No declares aprendizaje completado, checks exitosos ni descubrimiento del host sin evidencia.
 
 ## Puertas de decisión
 

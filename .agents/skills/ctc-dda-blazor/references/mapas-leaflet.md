@@ -20,7 +20,7 @@ El equipo eligió LeafletForBlazor frente a Leaflet directo con JS interop (Dieg
 
 ## Antes de implementar
 
-1. Verificá licencia, fecha de la última versión y compatibilidad con .NET 10 e InteractiveServer, y anotalo en el PR de `FIN-020`. Si alguna falla, informá al equipo antes de seguir; la alternativa evaluada es Leaflet directo con `IJSRuntime`.
+1. Verificá licencia, fecha de la última versión y compatibilidad con .NET 10 e InteractiveServer, y anotalo en el PR de `FIN-020`. Si alguna falla, informá a Diego antes de seguir; la alternativa evaluada es Leaflet directo con `IJSRuntime`.
 2. Encapsulá el paquete en un componente propio de la Web que reciba coordenadas por parámetro y emita la selección con `EventCallback`, siguiendo el patrón de componentes hijos del curso.
 3. Las coordenadas viajan en DTO propios; la API valida rango (latitud −90 a 90, longitud −180 a 180) y no confía en el cliente.
 4. Los tiles de OpenStreetMap requieren atribución visible en el mapa.

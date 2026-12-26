@@ -1,6 +1,6 @@
 ---
 name: ctc-ddm-mobile
-description: "Trigger: React Native, TypeScript, Expo, NativeWind, Tailwind. Aplicar criterios DDM y consultar conceptos móviles no demostrados."
+description: "Trigger: React Native, TypeScript, Expo, NativeWind, Tailwind. Aplicar las convenciones móviles y los límites técnicos del proyecto."
 license: Apache-2.0
 metadata:
   author: "Equipo CTC"
@@ -18,28 +18,27 @@ Aplica al planificar, implementar, depurar o revisar móvil, Expo y estilos Nati
 - Usa componentes nativos y estado tipado/inmutable; no ocultes errores con `any`.
 - Respeta el sistema de estilos elegido: StyleSheet también fue enseñado; NativeWind no impone migración ni instalación.
 - No impongas versiones del curso ni construyas clases dinámicas no verificadas. Usa alternativas con conjuntos literales completos.
-- No agregues stores globales, animaciones, librerías ni dependencias por defecto; una dependencia transitiva no acredita enseñanza.
+- No agregues stores globales, animaciones, librerías ni dependencias por defecto; una dependencia transitiva no autoriza usarla.
 
 ## Puertas de decisión
 
-| Evidencia del concepto | Acción |
+| Situación | Acción |
 | --- | --- |
-| Enseñado/aplicado | Usa el ejemplo mínimo compatible. |
-| Solo mencionado | No presupongas demostración práctica. |
-| Exigido por proyecto, no demostrado | Explica la solución más simple y pide aprobación antes de implementar lo dependiente. |
-| No verificado | Detén la implementación dependiente; solicita evidencia o aprobación informada. |
+| Patrón ya usado en el proyecto o descrito en las referencias | Usa el ejemplo mínimo compatible. |
+| Dependencia nueva, o decisión de producto o diseño abierta | Explica la solución más simple y consulta a Diego antes de implementar lo dependiente. |
+| Compatibilidad o comportamiento no verificado | Verifícalo antes de depender de él; no lo presentes como comprobado. |
 
 ## Pasos de ejecución
 
 1. Inspecciona versiones, árbol de rutas y estilos actuales sin instalar paquetes.
-2. Clasifica conceptos y cita fuente/localización, o su ausencia.
+2. Revisa las referencias pertinentes y las decisiones ya registradas.
 3. Mantén el enfoque de navegación existente; elige props/estado local y utilidades o StyleSheet según el proyecto.
-4. Consulta extensiones no demostradas, incluidas HTTP práctico, almacenamiento, auth o animaciones; registra aprobación explícita.
+4. Consulta a Diego las dependencias nuevas y las decisiones abiertas; registra su aprobación y no la infieras.
 5. Implementa el corte pequeño y valida con herramientas disponibles, declarando lo no probado.
 
 ## Contrato de salida
 
-Informa archivos, clasificación docente, estilos/navegación elegidos, aprobaciones, verificaciones, conflictos y pendientes; no afirma compatibilidad ni pruebas no ejecutadas.
+Informa archivos, estilos/navegación elegidos, aprobaciones, verificaciones, conflictos y pendientes; no afirma compatibilidad ni pruebas no ejecutadas.
 
 ## Referencias
 
