@@ -25,6 +25,16 @@ export interface SolicitudRegistroDto {
   contrasena: string;
 }
 
+/** Recovery link request; the password is changed on the Web. */
+export interface SolicitudRecuperacionDto {
+  correo: string;
+}
+
+/** 202 response: identical whether or not the account exists. */
+export interface RespuestaRecuperacionDto {
+  mensaje: string;
+}
+
 /** 201 response: no token and no session. */
 export interface RespuestaRegistroDto {
   correo: string;

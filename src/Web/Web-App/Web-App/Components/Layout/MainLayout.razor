@@ -42,7 +42,16 @@
 
 @code {
     // El enlace de salto conserva la ruta actual: con <base href="/">, un "#contenido" suelto llevaría al inicio.
-    private string EnlaceContenido => Navegacion.Uri.Split('#')[0] + "#contenido";
+    private string EnlaceContenido => EnlaceContenidoPara(Navegacion.Uri);
+
+    // FIN-044: en el restablecimiento la query trae el token secreto; no puede quedar en el HTML.
+    public static string EnlaceContenidoPara(string uri)
+    {
+        var actual = uri.Split('#')[0];
+        if (new Uri(actual).AbsolutePath.StartsWith("/restablecer-contrasena", StringComparison.OrdinalIgnoreCase))
+            actual = actual.Split('?')[0];
+        return actual + "#contenido";
+    }
 
     private ElementReference contenido;
 

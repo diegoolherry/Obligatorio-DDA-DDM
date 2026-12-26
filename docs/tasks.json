@@ -2235,7 +2235,7 @@
         "El envío es simulado: el registro queda en estado Simulado y no se contacta a ningún proveedor.",
         "Pruebas automatizadas cubren unicidad, reversión y concurrencia; la migración incluye su script SQL generado."
       ],
-      "evidence": "(1) Rama feat/fin-043-correos-compra, commit 35b1156; PR pendiente.\n(2) MySQL local descartable: MySqlPurchase --run 513 PASS, MySqlAbonos 126 PASS, MySqlAdministration 116 PASS; PaymentContracts 443, PurchaseHoldSchema 25/25.\n(3) Verificación independiente del agente aprobada; revisión cruzada de Enzo pendiente."
+      "evidence": "(1) PR #242, commits 35b1156 y cf97bfe.\n(2) MySQL local descartable: MySqlPurchase --run 513 PASS, MySqlAbonos 126 PASS, MySqlAdministration 116 PASS; PaymentContracts 443, PurchaseHoldSchema 25/25.\n(3) Verificación independiente del agente aprobada; revisión cruzada de Enzo pendiente."
     },
     {
       "id": "FIN-044",
@@ -2266,7 +2266,7 @@
         "Cambiar la contraseña cierra todas las sesiones abiertas de la cuenta: los JWT anteriores son rechazados.",
         "Pruebas automatizadas cubren vencimiento, reutilización, uso concurrente, cuenta inexistente y rechazo de JWT anteriores."
       ],
-      "evidence": "Rama feat/fin-044-recuperar-contrasena, encadenada a feat/fin-043-correos-compra. Excepción explícita de dependencia: FIN-043 implementada y verificada en su rama (35b1156), PR todavía sin abrir; Diego aprobó seguir con ambas."
+      "evidence": "(1) Ramas feat/fin-044-01-api y feat/fin-044-02-clientes, commits f53de5c, 416e810, 6d3b331 y 18d20ff; iniciada con la dependencia FIN-043 en PR #242.\n(2) MySqlPurchase --run 591 PASS; AuthenticationSessions 149/149, WebAuthentication 336/336, MobileAuthentication 43/43; recorrido Web local 19/19. Pendiente: recorrido Mobile en dispositivo.\n(3) Verificación independiente de seguridad del agente con hallazgos corregidos; revisión cruzada de Enzo pendiente."
     }
   ]
 }
