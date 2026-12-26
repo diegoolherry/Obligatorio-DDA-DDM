@@ -71,6 +71,7 @@ El mapeo y las restricciones están en `Data/BerrutiDbContext.cs`. No hay import
 | `usuario.nombre` | utf8mb4(100) | Nombre visible | Vacío en cuentas anteriores a la migración | Alta (recortado) |
 | `usuario.correo` | utf8mb4(254), único, `utf8mb4_bin` | Identificador de ingreso | Correo válido, comparado exacto | Alta |
 | `usuario.contrasena` | utf8mb4(255) | Hash con sal de `IPasswordHasher<Usuario>` | Nunca texto legible | `CrearUsuarioAsync` |
+| `usuario.version_credencial` | int | Versión que debe llevar el JWT | Desde 0 | `RecuperacionRepository` (restablecer) y `UsuariosAdministracionRepository` (cambio real de rol) |
 | `usuario.activo` | bool | Cuenta habilitada | 0 o 1, por defecto verdadero en el modelo | Solo el alta. Ningún código lo cambia después |
 | `rol.rol_id` | ascii(8) | ID del rol | `RO-1` a `RO-50000` | `CuentasRepository.CrearRolAsync` (siembra `ReinicioLocal`) |
 | `rol.nombre` | utf8mb4(13), único | Rol | `Pasajero`, `Cobrador`, `Administrador`, `Vendedor` (`ck_rol_nombre`) | Igual; en una base ya sembrada, `Vendedor` lo inserta la migración `VendedoresAgencias` |

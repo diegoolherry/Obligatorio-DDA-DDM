@@ -102,6 +102,7 @@ static class VendedorChecks
         await Sesion(check);
         await Navegacion(check);
         await Usuarios(check);
+        await RolPropio(check);
         await Agencias(check);
         await Mostrador(check);
         await Mensajes(check);
@@ -194,8 +195,10 @@ static class VendedorChecks
             "FIN-045 removing the seller role warns about the agency link before confirming");
         await page.Cambiar(Rol("cobra@example.invalid"), "Pasajero");
         await page.Clic(Asignar("cobra@example.invalid"));
-        check(e.Js.Preguntas.LastOrDefault() == "¿Asignar el rol Pasajero a cobra@example.invalid? Los JWT vigentes conservarán sus permisos hasta vencer.",
-            "FIN-045 other role changes keep the previous confirmation text");
+        check(e.Js.Preguntas.LastOrDefault() == "¿Asignar el rol Pasajero a cobra@example.invalid? La cuenta va a tener que volver a ingresar.",
+            "FIN-045 the confirmation says the account has to sign in again");
+        check(page.Texto.Contains("El cambio de rol cierra las sesiones de la cuenta") && !page.Texto.Contains("no se revocan") && !page.Texto.Contains("JWT"),
+            "FIN-045 the page notice describes that a role change ends the sessions");
         e.Js.Respuesta = true;
 
         // Reemplazar con doble envío: un solo PUT, con el cuerpo del contrato.
@@ -245,6 +248,31 @@ static class VendedorChecks
         e.Ruta = (clave, cuerpo) => clave == "GET /api/administracion/agencias" ? Task.FromResult(Json(200, "[]")) : normal(clave, cuerpo);
         var sinAgencias = await e.MontarAsync("Pages.Admin.AdministracionUsuarios");
         check(sinAgencias.ContieneMarcado("<a href=\"admin/agencias\">Creá una agencia</a>"), "FIN-045 with no agencies the seller row links to create one");
+    }
+
+    // El administrador que cambia su propio rol recibe 401 en el siguiente pedido y la pantalla pide ingresar.
+    static async Task RolPropio(Action<bool, string> check)
+    {
+        await using var e = new Escenario();
+        await e.IngresarAsync("administrador");
+        var cambiado = false;
+        e.Ruta = (clave, _) => clave switch
+        {
+            "GET /api/autenticacion/prueba-administrador" => Task.FromResult(Json(200, "{\"identificadorUsuario\":\"" + Id + "\",\"rol\":\"administrador\"}")),
+            "GET /api/administracion/usuarios" => Task.FromResult(cambiado ? Json(401) : Json(200, Lista(Usuario("US-00001", "yo@example.invalid", "Administrador")))),
+            "GET /api/administracion/agencias" => Task.FromResult(Json(200, DosAgencias())),
+            "PUT /api/administracion/usuarios/US-00001/rol" => Cambiar(),
+            _ => null
+        };
+        Task<HttpResponseMessage> Cambiar()
+        {
+            cambiado = true;
+            return Task.FromResult(Json(200, JsonSerializer.Serialize(new { usuario = Usuario("US-00001", "yo@example.invalid", "Pasajero"), cambioRealizado = true })));
+        }
+        var page = await e.MontarAsync("Pages.Admin.AdministracionUsuarios");
+        await page.Cambiar(page.Buscar("select", "aria-label", "Rol para yo@example.invalid"), "Pasajero");
+        await page.Clic(page.Buscar("button", "aria-label", "Asignar rol a yo@example.invalid"));
+        check(!e.Sesion.Estado.Autenticada && page.Texto.Contains("Necesitás ingresar"), "FIN-045 changing the own role ends in asking to sign in again");
     }
 
     static async Task Agencias(Action<bool, string> check)

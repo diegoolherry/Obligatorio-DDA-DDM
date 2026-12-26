@@ -9,8 +9,8 @@
 
 <PageTitle>Usuarios · Berrutti</PageTitle>
 <div class="page-header"><h1>Usuarios</h1><p>Directorio: identidad pública, correo, rol actual y agencia de cada vendedor.</p></div>
-<Alerta Tipo="TipoAviso.Advertencia" Titulo="Los tokens vigentes no se revocan">
-    Al cambiar un rol, los JWT ya emitidos conservan sus permisos hasta vencer (máximo siete días).
+<Alerta Tipo="TipoAviso.Advertencia" Titulo="El cambio de rol cierra las sesiones de la cuenta">
+    La cuenta tiene que volver a ingresar para seguir operando, y toma el rol nuevo.
 </Alerta>
 @if (!Sesion.Estado.Autenticada)
 {

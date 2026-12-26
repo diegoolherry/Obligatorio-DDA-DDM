@@ -8,6 +8,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using API_Berruti.Data;
+using API_Berruti.Data.Catalogo;
 using API_Berruti.DTOs.Authentication;
 using API_Berruti.Models.Authentication;
 using API_Berruti.Repositories.Authentication;
@@ -20,6 +21,9 @@ using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Hosting;
 
 // FIN-045-01: agencias, rol Vendedor y autorización de mostrador, comprobados por HTTP contra el API real (proceso aparte,
 // Production detrás de un proxy simulado) y MySQL real. La base solo se lee para comprobar lo guardado; se escribe
@@ -125,6 +129,36 @@ async Task MigracionAsync()
     Comprobar("crea las tablas agencia y vendedor_agencia", tablas == 2);
     var rechazado = await Capturar(() => Sql("INSERT INTO rol (rol_id, nombre) VALUES ('RO-9', 'Otro')"));
     Comprobar("ck_rol_nombre sigue rechazando un rol desconocido", rechazado is not null);
+
+    // La demo 2027 guarda el calendario empezando por un UPDATE: si falla un INSERT posterior no debe quedar a medias.
+    var catalogo = HorariosPublicados.Construir(HorariosPublicados.LeerRecurso(), []);
+    await using (var db = Contexto())
+    {
+        db.BloquesHorario.AddRange(catalogo.Bloques);
+        await db.SaveChangesAsync();
+    }
+    const string Vigencias = "SELECT clave, vigente_hasta FROM bloque_horario ORDER BY clave";
+    var vigencias = await Texto(Vigencias);
+    await Sql("CREATE TRIGGER falla_feriado BEFORE INSERT ON feriado FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'falla de prueba'");
+    int salida;
+    try
+    {
+        var servicios = new ServiceCollection().AddDbContext<BerrutiDbContext>(o => o.UseMySQL(conexion)).BuildServiceProvider();
+        salida = await SeedDemostracion2027.EjecutarAsync(servicios, new Entorno(), [PlanDemostracion2027.Argumento]);
+    }
+    finally { await Sql("DROP TRIGGER falla_feriado"); }
+    Comprobar("si falla la siembra del calendario 2027 no cambia ningún bloque, feriado ni excepción",
+        salida == 1 && await Texto(Vigencias) == vigencias && await Escalar("SELECT (SELECT COUNT(*) FROM feriado) + (SELECT COUNT(*) FROM excepcion_calendario)") == 0,
+        $"salida={salida}");
+
+    // Down con vendedores: se detiene antes de borrar agencias o vínculos.
+    await Sql("INSERT INTO agencia (agencia_id, nombre) VALUES ('agencia-prueba', 'Prueba')");
+    await Sql("UPDATE usuario_rol SET rol_id = 'RO-4' WHERE usuario_id = 'US-1'");
+    await Sql("INSERT INTO vendedor_agencia (usuario_id, agencia_id) VALUES ('US-1', 'agencia-prueba')");
+    var reversa = await Capturar(async () => { await using var db = Contexto(); await db.GetService<IMigrator>().MigrateAsync(Anterior); });
+    var quedan = await Escalar("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('agencia', 'vendedor_agencia')");
+    Comprobar("revertir la migración con un vendedor falla sin borrar agencias ni vínculos",
+        reversa is not null && quedan == 2 && await Escalar("SELECT COUNT(*) FROM vendedor_agencia") == 1, $"tablas={quedan}");
 }
 
 async Task RecorridoAsync()
@@ -157,10 +191,12 @@ async Task RecorridoAsync()
     Task<string> Foto() => Texto("SELECT CONCAT('a', agencia_id, nombre) FROM agencia UNION ALL "
         + "SELECT CONCAT('v', usuario_id, agencia_id) FROM vendedor_agencia UNION ALL "
         + "SELECT CONCAT('r', usuario_id, rol_id) FROM usuario_rol UNION ALL "
-        + "SELECT CONCAT('h', auditoria_id) FROM auditoria_administrativa ORDER BY 1");
+        + "SELECT CONCAT('h', auditoria_id) FROM auditoria_administrativa UNION ALL "
+        + "SELECT CONCAT('c', usuario_id, ':', version_credencial) FROM usuario ORDER BY 1");
     async Task<long> Auditorias(string accion, string objetivo) =>
         await Escalar($"SELECT COUNT(*) FROM auditoria_administrativa WHERE accion = '{accion}' AND identificador_publico_objetivo = '{objetivo}'");
     Task<long> Vinculos(string usuarioId) => Escalar($"SELECT COUNT(*) FROM vendedor_agencia WHERE usuario_id = '{usuarioId}'");
+    Task<long> Version(string usuarioId) => Escalar($"SELECT version_credencial FROM usuario WHERE usuario_id = '{usuarioId}'");
     static string? Campo(string cuerpo, params string[] ruta)
     {
         try
@@ -204,6 +240,12 @@ async Task RecorridoAsync()
         ("nombre de 101 caracteres", HttpMethod.Post, Agencias, new { nombre = new string('a', 101) }, 400, null),
         ("sin nombre", HttpMethod.Post, Agencias, new { }, 400, null),
         ("nombre repetido sin distinguir mayúsculas", HttpMethod.Post, Agencias, new { nombre = $"CENTRO {marca}" }, 409, "agenciaNombreRepetido"),
+        ("nombre repetido que solo difiere en tildes", HttpMethod.Post, Agencias, new { nombre = $"Céntro {marca}" }, 409, "agenciaNombreRepetido"),
+        ("nombre sin caracteres visibles", HttpMethod.Post, Agencias, new { nombre = "\u200B" }, 400, null),
+        ("nombre solo con caracteres invisibles y espacios", HttpMethod.Post, Agencias, new { nombre = " \u200B\u2060 \uFEFF\u3164 " }, 400, null),
+        ("renombrar a un nombre invisible", HttpMethod.Put, $"{Agencias}/{norte}", new { nombre = "\u200D" }, 400, null),
+        ("101 caracteres entre espacios", HttpMethod.Post, Agencias, new { nombre = $"  {new string('b', 101)}  " }, 400, null),
+        ("renombrar con un id no ASCII", HttpMethod.Put, $"{Agencias}/ñ", new { nombre = "Otra" }, 404, null),
         ("renombrar a un nombre usado", HttpMethod.Put, $"{Agencias}/{norte}", new { nombre = $"Centro {marca}" }, 409, "agenciaNombreRepetido"),
         ("renombrar una agencia inexistente", HttpMethod.Put, $"{Agencias}/no-existe", new { nombre = "Otra" }, 404, null),
     })
@@ -211,6 +253,10 @@ async Task RecorridoAsync()
         var r = await api.EnviarAsync(metodo, ruta, tokenAdmin, cuerpo);
         Comprobar($"rechazo sin cambios: {caso}", r.Estado == estado && (codigo is null || Campo(r.Cuerpo, "codigo") == codigo) && await Foto() == antes, $"{r.Estado} {r.Cuerpo}");
     }
+
+    var largo = (marca + new string('c', 100))[..100];
+    var alLimite = await api.EnviarAsync(HttpMethod.Post, Agencias, tokenAdmin, new { nombre = $"   {largo}   " });
+    Comprobar("el límite de 100 se aplica después de recortar", alLimite.Estado == 201 && Campo(alLimite.Cuerpo, "nombre") == largo, $"{alLimite.Estado}");
 
     // ---------- Rol Vendedor ----------
     var aVendedor = await api.EnviarAsync(HttpMethod.Put, Rol(vendedor.Publico), tokenAdmin, new { rol = "Vendedor" });
@@ -227,7 +273,8 @@ async Task RecorridoAsync()
     Comprobar("un vendedor sin agencia no opera en el mostrador",
         sinAgencia.Estado == 403 && Campo(sinAgencia.Cuerpo, "codigo") == "vendedorSinAgencia", $"{sinAgencia.Estado} {sinAgencia.Cuerpo}");
     var jwtViejo = await api.EnviarAsync(HttpMethod.Get, Mostrador, tokenAntesDeSerVendedor);
-    Comprobar("un JWT emitido antes de ser vendedor no opera en el mostrador", jwtViejo.Estado == 403, $"{jwtViejo.Estado}");
+    // Antes: 403, porque el JWT seguía valiendo con el rol anterior. Ahora el cambio de rol cierra la sesión.
+    Comprobar("un JWT emitido antes de ser vendedor deja de valer", jwtViejo.Estado == 401, $"{jwtViejo.Estado}");
 
     // ---------- Vínculo ----------
     var vinculado = await api.EnviarAsync(HttpMethod.Put, Vinculo(vendedor.Publico), tokenAdmin, new { agenciaId = centro });
@@ -271,12 +318,20 @@ async Task RecorridoAsync()
         ("vincular a un administrador", admin.Publico, new { agenciaId = centro }, 409, "cuentaNoVendedora"),
         ("usuario inexistente", "no-existe", new { agenciaId = centro }, 404, null),
         ("agencia inexistente", vendedor.Publico, new { agenciaId = "no-existe" }, 404, null),
+        ("agencia con id no ASCII", vendedor.Publico, new { agenciaId = "ñandú" }, 404, null),
+        ("usuario con id no ASCII", "ñ", new { agenciaId = centro }, 404, null),
         ("sin agencia en la solicitud", vendedor.Publico, new { }, 400, null),
     })
     {
         var r = await api.EnviarAsync(HttpMethod.Put, Vinculo(publico), tokenAdmin, cuerpo);
         Comprobar($"rechazo sin cambios: {caso}", r.Estado == estado && (codigo is null || Campo(r.Cuerpo, "codigo") == codigo) && await Foto() == antes, $"{r.Estado} {r.Cuerpo}");
     }
+
+    antes = await Foto();
+    var rolNoAscii = await api.EnviarAsync(HttpMethod.Put, Rol("ñ"), tokenAdmin, new { rol = "Pasajero" });
+    var rolAusente = await api.EnviarAsync(HttpMethod.Put, Rol("no-existe"), tokenAdmin, new { rol = "Pasajero" });
+    Comprobar("asignar rol a un id no ASCII responde el mismo 404 que un id desconocido",
+        rolNoAscii.Estado == 404 && rolAusente.Estado == 404 && await Foto() == antes, $"{rolNoAscii.Estado}");
 
     // ---------- 403 por rol ----------
     foreach (var (nombre, token) in new[] { ("pasajero", tokenPasajero), ("cobrador", tokenCobrador), ("vendedor", tokenVendedor) })
@@ -296,6 +351,12 @@ async Task RecorridoAsync()
     var sinRol = acciones.Where(a => a.SoloSesion).Select(a => a.Ruta).Order().ToArray();
     Comprobar("solo salida e identidad aceptan cualquier sesión",
         sinRol.SequenceEqual(["/api/autenticacion/identidad", "/api/autenticacion/salida"]), string.Join(", ", sinRol));
+    var publicas = acciones.Where(a => a.Roles.Length == 0 && !a.SoloSesion).Select(a => $"{a.Metodo} {a.Ruta}").Order(StringComparer.Ordinal).ToArray();
+    string[] publicasEsperadas = ["GET /WeatherForecast", "GET /api/catalogo", "GET /api/catalogo/salidas", "GET /api/itinerarios",
+        "GET /api/mapa/viajes", "GET /api/paradas", "GET /api/servicios/x/asientos", "POST /api/autenticacion/ingreso",
+        "POST /api/autenticacion/recuperacion", "POST /api/autenticacion/registro", "POST /api/autenticacion/restablecimiento"];
+    Comprobar("las acciones sin autorización son exactamente las públicas conocidas",
+        publicas.SequenceEqual(publicasEsperadas), string.Join(", ", publicas));
     var ajenas = acciones.Where(a => a.Roles.Length > 0 && !a.Roles.Contains("Vendedor")).ToList();
     var admitidas = new List<string>();
     foreach (var accion in ajenas)
@@ -318,15 +379,25 @@ async Task RecorridoAsync()
     await api.EnviarAsync(HttpMethod.Put, Vinculo(vendedor.Publico), tokenAdmin, new { agenciaId = centro });
     var repuesta = await Operar();
     Comprobar("al vincular de nuevo, el mismo JWT vuelve a operar", repuesta.Estado == 200, $"{repuesta}");
+    // Un cambio directo en la base, sin cerrar la sesión: el mostrador igual decide con el rol guardado.
+    await Sql($"UPDATE usuario_rol SET rol_id = (SELECT rol_id FROM rol WHERE nombre = 'Cobrador') WHERE usuario_id = '{vendedor.Id}'");
+    var sinRolEnBase = await Operar();
+    Comprobar("si la base ya no lo tiene como vendedor, el mostrador lo rechaza aunque el JWT valga", sinRolEnBase == (403, "vendedorNoAutorizado"), $"{sinRolEnBase}");
+    await Sql($"UPDATE usuario_rol SET rol_id = (SELECT rol_id FROM rol WHERE nombre = 'Vendedor') WHERE usuario_id = '{vendedor.Id}'");
+
+    var version = await Version(vendedor.Id);
     var aCobrador = await api.EnviarAsync(HttpMethod.Put, Rol(vendedor.Publico), tokenAdmin, new { rol = "Cobrador" });
     Comprobar("dejar de ser vendedor borra el vínculo y audita rol y desvínculo",
         aCobrador.Estado == 200 && Campo(aCobrador.Cuerpo, "usuario", "agenciaId") == "null" && await Vinculos(vendedor.Id) == 0
         && await Auditorias("desvincular_agencia", vendedor.Publico) == 1, $"{aCobrador.Estado} {aCobrador.Cuerpo}");
+    // Antes: 403 vendedorNoAutorizado con el mismo JWT. Ahora ese JWT ya no autentica.
     var cambiado = await Operar();
-    Comprobar("el JWT de vendedor no opera después del cambio de rol", cambiado == (403, "vendedorNoAutorizado"), $"{cambiado}");
+    Comprobar("el cambio de rol cierra la sesión del vendedor", cambiado.Estado == 401 && await Version(vendedor.Id) == version + 1, $"{cambiado}");
     await api.EnviarAsync(HttpMethod.Put, Rol(vendedor.Publico), tokenAdmin, new { rol = "Vendedor" });
+    Comprobar("volver a ser vendedor no revive el JWT anterior", (await Operar()).Estado == 401 && await Vinculos(vendedor.Id) == 0);
+    tokenVendedor = await api.IngresarAsync(vendedor.Correo, contrasena);
     var vuelta = await Operar();
-    Comprobar("volver a ser vendedor no recupera la agencia anterior", vuelta == (403, "vendedorSinAgencia") && await Vinculos(vendedor.Id) == 0, $"{vuelta}");
+    Comprobar("con un ingreso nuevo tampoco recupera la agencia anterior", vuelta == (403, "vendedorSinAgencia"), $"{vuelta}");
 
     // ---------- Auditoría en la misma transacción ----------
     await api.EnviarAsync(HttpMethod.Put, Vinculo(vendedor.Publico), tokenAdmin, new { agenciaId = centro });
@@ -350,6 +421,76 @@ async Task RecorridoAsync()
         }
     }
     finally { await Sql("DROP TRIGGER falla_auditoria"); }
+
+    // ---------- El cambio de rol cierra las sesiones de la cuenta, y solo las suyas ----------
+    var otroAdmin = await CrearCuentaAsync(RolIngreso.Administrador, "otroadmin");
+    var tokenOtro = await api.IngresarAsync(otroAdmin.Correo, contrasena);
+    tokenVendedor = await api.IngresarAsync(vendedor.Correo, contrasena);
+    var deAdmin = acciones.Where(a => a.Roles.Contains("Administrador")).ToList();
+    var lecturas = deAdmin.Where(a => a.Metodo == HttpMethod.Get).ToList();
+    async Task<string> Rechazadas(IEnumerable<Accion> lista, string token, Func<int, bool> mal)
+    {
+        var halladas = new List<string>();
+        foreach (var accion in lista)
+        {
+            var r = await api.EnviarAsync(accion.Metodo, accion.Ruta, token, new { });
+            if (mal(r.Estado)) halladas.Add($"{accion.Metodo} {accion.Ruta} -> {r.Estado}");
+        }
+        return string.Join("; ", halladas);
+    }
+    var previas = await Rechazadas(lecturas, tokenOtro, estado => estado is 401 or 403);
+    Comprobar("antes del cambio el segundo administrador lee las rutas de administración", lecturas.Count > 5 && previas == "", previas);
+
+    var versionOtro = await Version(otroAdmin.Id);
+    var mismo = await api.EnviarAsync(HttpMethod.Put, Rol(otroAdmin.Publico), tokenAdmin, new { rol = "Administrador" });
+    Comprobar("asignar el mismo rol no cierra la sesión", mismo.Estado == 200 && await Version(otroAdmin.Id) == versionOtro
+        && (await api.EnviarAsync(HttpMethod.Get, Agencias, tokenOtro)).Estado == 200, $"{mismo.Estado}");
+    var versionVendedor = await Version(vendedor.Id);
+    await api.EnviarAsync(HttpMethod.Put, Vinculo(vendedor.Publico), tokenAdmin, new { agenciaId = norte });
+    await api.EnviarAsync(HttpMethod.Put, Vinculo(vendedor.Publico), tokenAdmin, new { agenciaId = centro });
+    Comprobar("vincular o reemplazar la agencia no cierra la sesión", await Version(vendedor.Id) == versionVendedor && (await Operar()).Estado == 200);
+
+    var degradado = await api.EnviarAsync(HttpMethod.Put, Rol(otroAdmin.Publico), tokenAdmin, new { rol = "Cobrador" });
+    Comprobar("degradar a un administrador incrementa su versión de credencial", degradado.Estado == 200 && await Version(otroAdmin.Id) == versionOtro + 1, $"{degradado.Estado}");
+    antes = await Foto();
+    var vivas = await Rechazadas(deAdmin, tokenOtro, estado => estado != 401);
+    Comprobar($"401 con el JWT anterior en las {deAdmin.Count} acciones de administración, incluidas roles y agencias",
+        deAdmin.Count > 30 && deAdmin.Any(a => a.Ruta.Contains("/rol")) && deAdmin.Any(a => a.Ruta.Contains("agencias")) && vivas == "" && await Foto() == antes, vivas);
+    Comprobar("el JWT anterior tampoco sirve para identidad", (await api.EnviarAsync(HttpMethod.Get, "/api/autenticacion/identidad", tokenOtro)).Estado == 401);
+    var reingreso = await api.EnviarAsync(HttpMethod.Post, "/api/autenticacion/ingreso", null, new { correo = otroAdmin.Correo, contrasena });
+    var tokenNuevo = Campo(reingreso.Cuerpo, "token") ?? "sin-token";
+    Comprobar("un ingreso nuevo trae el rol nuevo y funciona", Campo(reingreso.Cuerpo, "rol") == "cobrador"
+        && (await api.EnviarAsync(HttpMethod.Get, "/api/autenticacion/prueba-cobrador", tokenNuevo)).Estado == 200, $"{reingreso.Estado}");
+    var ajenasVivas = new[]
+    {
+        (await api.EnviarAsync(HttpMethod.Get, Agencias, tokenAdmin)).Estado,
+        (await api.EnviarAsync(HttpMethod.Get, "/api/autenticacion/prueba-pasajero", tokenPasajero)).Estado,
+        (await api.EnviarAsync(HttpMethod.Get, "/api/autenticacion/prueba-cobrador", tokenCobrador)).Estado,
+        (await Operar()).Estado
+    };
+    Comprobar("las sesiones de las demás cuentas siguen valiendo", ajenasVivas.All(e => e == 200), string.Join(",", ajenasVivas));
+    await api.EnviarAsync(HttpMethod.Put, Rol(otroAdmin.Publico), tokenAdmin, new { rol = "Administrador" });
+    tokenOtro = await api.IngresarAsync(otroAdmin.Correo, contrasena);
+    var propio = await api.EnviarAsync(HttpMethod.Put, Rol(otroAdmin.Publico), tokenOtro, new { rol = "Pasajero" });
+    Comprobar("quien cambia su propio rol recibe la respuesta y pierde la sesión",
+        propio.Estado == 200 && (await api.EnviarAsync(HttpMethod.Get, Agencias, tokenOtro)).Estado == 401, $"{propio.Estado}");
+
+    // Un cambio de rol que esperaba la fila del usuario mientras se vinculaba borra también ese vínculo.
+    var enEspera = await CrearCuentaAsync(RolIngreso.Pasajero, "espera");
+    await api.EnviarAsync(HttpMethod.Put, Rol(enEspera.Publico), tokenAdmin, new { rol = "Vendedor" });
+    await using (var db = Contexto())
+    {
+        await using var bloqueo = await db.Database.BeginTransactionAsync();
+        await db.Database.ExecuteSqlRawAsync($"SELECT usuario_id FROM usuario WHERE usuario_id = '{enEspera.Id}' FOR UPDATE");
+        var cambio = api.EnviarAsync(HttpMethod.Put, Rol(enEspera.Publico), tokenAdmin, new { rol = "Pasajero" });
+        await Task.Delay(1000);
+        var esperaba = !cambio.IsCompleted;
+        await db.Database.ExecuteSqlRawAsync($"INSERT INTO vendedor_agencia (usuario_id, agencia_id) VALUES ('{enEspera.Id}', '{centro}')");
+        await bloqueo.CommitAsync();
+        var r = await cambio;
+        Comprobar("el cambio de rol que esperaba la fila borra el vínculo creado mientras tanto",
+            esperaba && r.Estado == 200 && await Vinculos(enEspera.Id) == 0 && await Auditorias("desvincular_agencia", enEspera.Publico) == 1, $"{r.Estado} esperaba={esperaba}");
+    }
 
     // ---------- Concurrencia ----------
     var malas = new List<string>();
@@ -410,6 +551,14 @@ static IEnumerable<Accion> Acciones()
         var roles = anonima ? [] : atributos.Where(a => a.Roles is not null).SelectMany(a => a.Roles!.Split(',')).ToArray();
         yield return new Accion(new HttpMethod(http.HttpMethods.First()), ruta, roles, !anonima && atributos.Count > 0 && roles.Length == 0);
     }
+}
+
+sealed class Entorno : IHostEnvironment
+{
+    public string EnvironmentName { get; set; } = "PurchaseTests";
+    public string ApplicationName { get; set; } = "API-Berruti";
+    public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
+    public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
 }
 
 sealed record Accion(HttpMethod Metodo, string Ruta, string[] Roles, bool SoloSesion);

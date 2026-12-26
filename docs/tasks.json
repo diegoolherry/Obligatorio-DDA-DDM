@@ -2354,7 +2354,7 @@
         "Las operaciones de mostrador comprueban en la base que la cuenta siga activa, con el rol y la agencia vigentes, aunque su JWT todavía no haya vencido.",
         "Pruebas automatizadas cubren esta autorización y la unicidad de la agencia por vendedor, incluido el caso concurrente; la migración incluye su script SQL generado."
       ],
-      "evidence": "PR: pendiente. Commits: API f66d853; Web pendiente. Plan: odd/tasks/fin-045-venta-agencia.md.\nWeb (2026-12-26): WebAuthentication 408/408, AuthenticationContracts 98/98, suites Web* y Administrative* en verde, build Web 0 advertencias y recorrido local en Edge headless correcto; tests/OperationalAdministration no compila desde f66d853.\nAprobación de Diego y verificación independiente: pendientes. Diego eligió empezar («Venta en agencia, FIN-045-01 (recomendado)») sin el recorrido Mobile de FIN-044; FIN-045 y FIN-045-01 no pasan a done hasta que FIN-044 esté en done."
+      "evidence": "PR: pendiente. Commits: API f66d853 y bbf28f3 (corrige la compilación de tests/OperationalAdministration); Web 1e59e4e; hallazgos de la verificación pendientes de commit. Plan: odd/tasks/fin-045-venta-agencia.md.\n2026-12-26: builds API y Web 0 advertencias; suites API y Web en verde; MySQL 26.7 descartable: CounterAuthorization 8/8 y 88/88, MySqlAdministration 125, MySqlPurchase 594, MySqlAbonos 126 PASS; falla previa de main: MySqlInspection 5/6.\nVerificación independiente de la API: PASS con hallazgos, corregidos; aprobación de Diego pendiente. No pasa a done hasta que FIN-044 esté en done (Diego eligió empezar sin el recorrido Mobile)."
     },
     {
       "id": "FIN-045-02",

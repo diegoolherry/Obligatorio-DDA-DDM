@@ -23,6 +23,7 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
 
     public async Task<AsignacionRolRegistro> AsignarRolAsync(string identificadorPublico, string rolNombre, string actorIdentificadorPublico, DateTime ahoraUtc, CancellationToken cancellationToken)
     {
+        IdentificadorRecibido.Exigir(identificadorPublico);
         var objetivo = await db.Usuarios.SingleOrDefaultAsync(u => u.IdentificadorPublico == identificadorPublico, cancellationToken)
             ?? throw new KeyNotFoundException();
         var actorId = await db.Usuarios.AsNoTracking()
@@ -99,6 +100,9 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
                 db.AgregarAuditoria(actorId, ahoraUtc, "desvincular_agencia", "usuario", objetivo.IdentificadorPublico, vinculo.AgenciaId);
             }
             await db.SaveChangesAsync(cancellationToken);
+            // El cambio de rol cierra las sesiones de la cuenta (decisión de Diego, 2026-12-26): los JWT con la versión anterior
+            // reciben 401. Se suma en la base, bajo el bloqueo de la fila, para no pisar el incremento de un restablecimiento.
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE usuario SET version_credencial = version_credencial + 1 WHERE usuario_id = {objetivo.Identificador}", cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
             return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, true);
         }

@@ -37,6 +37,10 @@ JWT HS256 sin estado con vigencia de 7 días. Contraseñas guardadas como hash c
 - La API no guarda sesiones y la migración `QuitarSesion` elimina la tabla.
 - **Riesgo aceptado:** un token robado, un cambio de rol o una cuenta desactivada siguen surtiendo efecto hasta el vencimiento; no hay revocación ni refresh token. Las diapositivas docentes recomiendan tokens cortos. Cambiarlo requiere una nueva decisión.
 
+## Actualización 2026-12-26: el cambio de rol cierra las sesiones
+
+Decisión de Diego (FIN-045-01): «Sí: cambiar el rol cierra sus sesiones». La decisión original se mantiene y queda como se registró; desde esta fecha, para el cambio de rol, rige lo siguiente. Un cambio real de rol incrementa `usuario.version_credencial` (el mecanismo que FIN-044 agregó para la recuperación de contraseña) en la misma transacción, así que los JWT anteriores de esa cuenta reciben `401` y debe volver a ingresar. No agrega consultas ni migraciones. Cerrar sesión sigue sin revocar el token y la desactivación de una cuenta no cambió.
+
 ## En el código
 
 - [`ConfiguracionJwt.cs`](../../../src/Api/API-Berruti/API-Berruti/Security/Authentication/ConfiguracionJwt.cs): `ConfiguracionJwt.Vigencia` = 7 días.

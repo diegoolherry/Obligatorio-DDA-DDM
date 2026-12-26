@@ -169,7 +169,7 @@ La migración `RecuperacionContrasena` (script `scripts/database/20261223031851_
 
 La migración `VendedoresAgencias` ([script](../../scripts/database/20261226195641_VendedoresAgencias.sql) es aditiva: crea `agencia` (`agencia_id` GUID, `nombre` único sin distinguir mayúsculas ni tildes) y `vendedor_agencia` (`usuario_id` como clave primaria y `agencia_id`, ambas FK con `Restrict`), y admite `Vendedor` en `ck_rol_nombre`. La clave primaria garantiza una sola agencia por vendedor. En una base ya sembrada inserta además el rol `Vendedor` con el siguiente `RO-`; en una vacía lo crea la siembra. Las filas existentes no cambian.
 
-El vínculo solo existe mientras la cuenta es vendedora: cambiar el rol lo borra en la misma transacción. Desactivar la cuenta no lo borra, pero el mostrador comprueba `activo`.
+El vínculo solo existe mientras la cuenta es vendedora: cambiar el rol lo borra en la misma transacción e incrementa `usuario.version_credencial`, que invalida los JWT anteriores. Desactivar la cuenta no lo borra, pero el mostrador comprueba `activo`.
 
 ### Identificadores de las entidades
 

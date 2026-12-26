@@ -97,7 +97,7 @@ No hay límite de intentos ni bloqueo de cuenta. Los datos con formato inválido
 | Salida | `POST /salida`. Descarta solo con `204` | `POST /salida`. Sin confirmación queda `logoutPending` y ofrece reintentar o descartar el token local |
 | Timeout | 15 s (`HttpClient` «Autenticacion») | 20 s |
 
-El servidor no revoca tokens: ver [ADR 0005](../../adr/0005-jwt-sin-estado.md). El rol guardado en el cliente solo decide qué mostrar (`EstadoSesion`, `visibleTabs`).
+Cerrar sesión no revoca el token en el servidor. Restablecer la contraseña o cambiar el rol sí invalida los anteriores: ver [ADR 0005](../../adr/0005-jwt-sin-estado.md). El rol guardado en el cliente solo decide qué mostrar (`EstadoSesion`, `visibleTabs`).
 
 ## Asignación de rol
 
@@ -125,7 +125,7 @@ sequenceDiagram
             API->>DB: rollback
             API-->>W: 409
         else cambia
-            API->>DB: borrar membresía e insertar la nueva con auditoría asignar_rol
+            API->>DB: borrar membresía, insertar la nueva con auditoría asignar_rol e incrementar version_credencial
             API->>DB: commit
             API-->>W: 200 cambioRealizado true
         end
@@ -143,7 +143,7 @@ sequenceDiagram
 - `/admin/agencias` lista, crea y renombra agencias. Valida el nombre (obligatorio, hasta 100 caracteres) antes de enviar y muestra el `mensaje` de la API si está repetido.
 - En `/admin/usuarios`, cada vendedor muestra su agencia por nombre y permite vincularla o reemplazarla.
 - Al ingresar, un vendedor llega a `/mostrador`, que muestra su agencia (`GET /api/mostrador/agencia`). Ante `vendedorSinAgencia` o `vendedorNoAutorizado` muestra el mensaje de la API y ofrece «Reintentar»; ante `401` cierra la sesión. La venta todavía no existe (FIN-045-03).
-- Los tokens ya emitidos conservan el rol anterior hasta vencer. Algunas rutas además consultan el rol en la base: ver [roles y permisos](../../../reference/roles-permissions.md).
+- Un cambio de rol cierra las sesiones de la cuenta: la transacción incrementa `usuario.version_credencial` y los JWT anteriores reciben `401`. El ingreso lee la versión antes que el rol, así que un ingreso simultáneo no combina el rol anterior con la versión nueva. Algunas rutas además consultan el rol en la base: ver [roles y permisos](../../../reference/roles-permissions.md).
 
 ## Auditoría de catálogo y abonos
 

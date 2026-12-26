@@ -3711,8 +3711,6 @@
         "type": "object",
         "properties": {
           "nombre": {
-            "maxLength": 100,
-            "minLength": 0,
             "type": "string"
           }
         }

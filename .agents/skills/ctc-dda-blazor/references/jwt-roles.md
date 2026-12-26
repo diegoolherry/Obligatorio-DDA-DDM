@@ -23,6 +23,8 @@ Berruti **adoptó JWT sin estado** en `FIN-005`. Fuente: Diego, 2026-11-18, en e
 
 **Riesgo aceptado (Diego, FIN-005).** Cerrar sesión solo descarta el token en el cliente. Un token robado, un cambio de rol o una cuenta desactivada siguen surtiendo efecto hasta el vencimiento (7 días). No hay lista de revocación ni refresh tokens. Cambiar esta decisión requiere una decisión explícita de Diego.
 
+**Excepciones decididas después.** El restablecimiento de contraseña (FIN-044) y, desde el 2026-12-26 (FIN-045-01, decisión de Diego), un cambio real de rol incrementan `usuario.version_credencial`: los JWT anteriores de esa cuenta reciben `401`. Cerrar sesión y desactivar una cuenta siguen como se describe arriba.
+
 Sigue aplicando: separación 401/403, `[Authorize]` y roles en la API, rol tomado del servidor y nunca del cliente, y `UseAuthentication` → `UseAuthorization`. El cliente no decodifica ni confía en el payload.
 
 ## Enseñado/aplicado en la presentación
@@ -80,7 +82,7 @@ var claims = new List<Claim>
 - **403**: identidad válida sin el rol requerido; no es fallo de contraseña.
 - Matriz mínima: sin token → 401; token alterado → 401; token vencido → 401; rol permitido → 200; rol no permitido → 403.
 - Postman: `POST /api/auth/login`, copiar `accessToken`, Authorization → Type: Bearer Token, pegar el valor sin comillas ni prefijo `Bearer`.
-- Diagnóstico: 401 inesperado → header, issuer/audience, clave, vencimiento u orden del pipeline; 403 inesperado → tipo o capitalización del claim, nombre del atributo o token emitido antes de cambiar el rol. Diagnosticar por etapas **sin desactivar validaciones** y sin exponer el token completo.
+- Diagnóstico: 401 inesperado → header, issuer/audience, clave, vencimiento u orden del pipeline; 403 inesperado → tipo o capitalización del claim, nombre del atributo. Tras un cambio de rol, el token anterior recibe 401. Diagnosticar por etapas **sin desactivar validaciones** y sin exponer el token completo.
 - Criterios de revisión docentes: claims y vencimiento, clave fuera de Git, validación de firma/emisor/audiencia/tiempo, login público, roles coherentes por endpoint, 401/403 comprobados y reglas de negocio en el Service.
 
 ## Lo que la presentación no demuestra

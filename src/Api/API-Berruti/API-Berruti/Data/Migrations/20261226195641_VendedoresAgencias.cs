@@ -82,6 +82,10 @@ namespace API_Berruti.Data.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
+            // Revertir borra las agencias y los vínculos. Con cuentas vendedoras falla en este primer paso (fk_usuario_rol_rol),
+            // antes de borrar nada; sin ellas, las agencias creadas se pierden igual.
+            migrationBuilder.Sql("DELETE FROM rol WHERE nombre = 'Vendedor';");
+
             migrationBuilder.DropTable(
                 name: "vendedor_agencia");
 
@@ -91,9 +95,6 @@ namespace API_Berruti.Data.Migrations
             migrationBuilder.DropCheckConstraint(
                 name: "ck_rol_nombre",
                 table: "rol");
-
-            // Falla, sin borrar cuentas, si todavía hay usuarios con el rol.
-            migrationBuilder.Sql("DELETE FROM rol WHERE nombre = 'Vendedor';");
 
             migrationBuilder.AddCheckConstraint(
                 name: "ck_rol_nombre",

@@ -148,9 +148,10 @@ dotnet run --project tests/CounterAuthorization -- --run --allow-test-db-writes
 ```
 
 - `--migrate` exige la base **vacía**: la deja con el esquema anterior, la puebla y aplica las migraciones pendientes.
+- `--migrate` comprueba además que la siembra 2027 no quede a medias y que revertir la migración con un vendedor no borre nada.
 - `--run` exige la base migrada (sirve la que deja `--migrate` o `tests/MySqlPurchase --prepare`; si falta el rol `Vendedor`, lo crea). Crea y borra un trigger sobre `auditoria_administrativa` para forzar fallas, así que la cuenta necesita ese permiso. Las filas se conservan.
 
-**Ejecutada el 2026-12-26** sobre instancias descartables de MySQL 26.7.0 en loopback:3306: `--migrate` 6/6 PASS y `--run` 65/65 PASS.
+**Ejecutada el 2026-12-26** sobre instancias descartables de MySQL 26.7.0 en loopback:3306: `--migrate` 8/8 PASS y `--run` 88/88 PASS. En la misma jornada, `tests/MySqlAdministration --run` dio 125 PASS (sobre la base ya usada por `--run`, que tiene todos los roles), `tests/MySqlPurchase --run` 594 PASS y `tests/MySqlAbonos --run` 126 PASS.
 
 ## Pantallas Web de abonos (MVP-006, T3)
 

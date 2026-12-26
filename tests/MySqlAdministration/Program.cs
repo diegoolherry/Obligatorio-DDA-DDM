@@ -1,4 +1,6 @@
 using API_Berruti.Data;
+using API_Berruti.Services.Authentication;
+using Microsoft.Extensions.Configuration;
 using API_Berruti.Models.Administration;
 using API_Berruti.DTOs.Authentication;
 using API_Berruti.DTOs.Operational;
@@ -146,6 +148,9 @@ static async Task RunAsync()
     await AuditoriaGeneracionAsync(f);
     await AuditoriaBorradosCatalogoAsync(f);
     await AuditoriaCalendarioYSalidasAsync(f);
+    await RestablecimientoYCambioDeRolAsync(f);
+    await IngresoDuranteCambioDeRolAsync(f);
+    await AuditoriaEnTransaccionAbiertaAsync(f);
 }
 
 // (h) Paradas y tramos reales: la entidad y su auditoría se guardan juntas (un único SaveChanges) y, sin actor, no se escribe nada.
@@ -443,6 +448,78 @@ static async Task AuditoriaGeneracionAsync(Fixture f)
 }
 
 
+// Restablecer la contraseña y cambiar el rol a la vez: los dos incrementos de versión quedan.
+static async Task RestablecimientoYCambioDeRolAsync(Fixture f)
+{
+    for (var i = 0; i < Fixture.Repeticiones; i++)
+    {
+        var objetivo = await f.NuevoUsuarioAsync(nameof(RolIngreso.Pasajero));
+        var hash = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+        var ahora = DateTime.UtcNow;
+        await using (var contexto = f.CrearContexto())
+            await new RecuperacionRepository(contexto, new PasswordHasher<Usuario>()).GuardarAsync(objetivo.Id, hash, ahora, TimeSpan.FromMinutes(30), TimeSpan.FromMinutes(1));
+        using var barrera = new Barrier(2);
+        var restablecer = Task.Run(async () =>
+        {
+            await using var contexto = f.CrearContexto();
+            barrera.SignalAndWait();
+            return await new RecuperacionRepository(contexto, new PasswordHasher<Usuario>()).RestablecerAsync(hash, "clave-nueva-de-prueba", ahora.AddSeconds(1));
+        });
+        var cambiar = Task.Run(async () =>
+        {
+            barrera.SignalAndWait();
+            return await f.AsignarAsync(objetivo.Publico, nameof(RolIngreso.Cobrador), f.AdminA.Publico);
+        });
+        await Task.WhenAll(restablecer, cambiar);
+        var estado = await f.EstadoAsync(objetivo);
+        Verificar(restablecer.Result && cambiar.Result.CambioRealizado && estado.Version == 2,
+            $"(l#{i + 1}) a password reset and a role change at once both increment the credential version (version {estado.Version})");
+    }
+}
+
+// El ingreso lee la versión antes que el rol. Un cambio de rol en el medio, o justo después, nunca produce un token que
+// combine el rol anterior con la versión nueva: ese token queda rechazado por versión.
+static async Task IngresoDuranteCambioDeRolAsync(Fixture f)
+{
+    foreach (var antesDeLeerElRol in new[] { true, false })
+    {
+        var objetivo = await f.NuevoUsuarioAsync(nameof(RolIngreso.Pasajero));
+        await using var contexto = f.CrearContexto();
+        var cuentas = new CuentasConCambio(
+            new CuentasRepository(contexto, new ContadoresRepository(contexto, new Correlativo()), new PasswordHasher<Usuario>()),
+            () => f.AsignarAsync(objetivo.Publico, nameof(RolIngreso.Cobrador), f.AdminA.Publico), antesDeLeerElRol);
+        var emisor = new EmisorJwt(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Jwt:Key"] = "clave-sintetica-solo-pruebas-0123456789-abcdef", ["Jwt:Issuer"] = "pruebas", ["Jwt:Audience"] = "pruebas"
+        }).Build());
+        var servicio = new AutenticacionService(cuentas, new PasswordHasher<Usuario>(), emisor, TimeProvider.System);
+        var correo = await contexto.Usuarios.AsNoTracking().Where(u => u.Identificador == objetivo.Id).Select(u => u.Correo).SingleAsync();
+        var respuesta = await servicio.IngresarAsync(new SolicitudIngresoDto { Correo = correo, Contrasena = f.Password });
+        var carga = respuesta!.Token.Split('.')[1].Replace('-', '+').Replace('_', '/');
+        var claims = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(carga.PadRight((carga.Length + 3) / 4 * 4, '='))).RootElement;
+        var versionToken = claims.TryGetProperty(EmisorJwt.ClaimVersion, out var v) ? int.Parse(v.ToString()) : 0;
+        var vigente = (await f.EstadoAsync(objetivo)).Version;
+        Verificar(vigente == 1 && versionToken == 0,
+            $"(m) a login racing a role change ({(antesDeLeerElRol ? "before" : "after")} the role is read) issues a token that the new version rejects (token {versionToken}, current {vigente})");
+    }
+}
+
+// El guardado con auditoría no abre ni confirma nada si el llamador ya tiene una transacción.
+static async Task AuditoriaEnTransaccionAbiertaAsync(Fixture f)
+{
+    var antes = await f.AuditoriasTotalesAsync();
+    var id = Guid.NewGuid().ToString();
+    await using (var contexto = f.CrearContexto())
+    {
+        await using var transaccion = await contexto.Database.BeginTransactionAsync();
+        contexto.Paradas.Add(new Parada { Id = id, Nombre = "Ambiente " + f.Sufijo, Latitud = -33m, Longitud = -58m });
+        await contexto.GuardarConAuditoriaAsync(f.AdminA.Publico, DateTime.UtcNow, "crear", "parada", id, "Prueba");
+        await transaccion.RollbackAsync();
+    }
+    Verificar(await f.AuditoriasTotalesAsync() == antes && !await f.ExisteAsync(c => c.Paradas.AnyAsync(p => p.Id == id)),
+        "(n) inside a caller's transaction the audited save joins it and rolls back with it");
+}
+
 // Arranca las dos operaciones a la vez (cada una con su propio DbContext/repositorio) y captura el resultado o la excepción.
 static async Task<(AsignacionRolRegistro? Resultado, Exception? Error)[]> ConcurrentesAsync(Fixture f, params Func<Task<AsignacionRolRegistro>>[] operaciones)
 {
@@ -548,6 +625,7 @@ static async Task CambioAuditadoAsync(Fixture f)
     var estado = await f.EstadoAsync(objetivo);
     Verificar(estado.Membresias == 1 && estado.Rol == nameof(RolIngreso.Cobrador), "the new usuario_rol is persisted (single membership, new role)");
     Verificar(estado.Auditorias == 1, "exactly one audit row is written for the change");
+    Verificar(estado.Version == 1, "a real role change increments the credential version once (the account has to sign in again)");
     await using var contexto = Crear(f.Conexion);
     var fila = await contexto.AuditoriasAdministrativas.AsNoTracking().SingleAsync(a => a.IdentificadorPublicoObjetivo == objetivo.Publico);
     Verificar(fila.ActorUsuarioId == f.AdminA.Id && fila.Accion == "asignar_rol" && fila.Recurso == "usuario"
@@ -627,9 +705,26 @@ static void Verificar(bool condicion, string afirmacion)
     Console.WriteLine($"PASS: {afirmacion}");
 }
 
+// Envuelve el repositorio real para intercalar un cambio de rol durante el ingreso.
+sealed class CuentasConCambio(ICuentasRepository real, Func<Task> cambiar, bool antesDeLeerElRol) : ICuentasRepository
+{
+    public async Task<string[]> ConsultarRolesAsync(string usuarioId)
+    {
+        if (antesDeLeerElRol) await cambiar();
+        var roles = await real.ConsultarRolesAsync(usuarioId);
+        if (!antesDeLeerElRol) await cambiar();
+        return roles;
+    }
+    public Task<Rol> CrearRolAsync(RolIngreso nombre) => real.CrearRolAsync(nombre);
+    public Task<Rol?> BuscarRolAsync(RolIngreso nombre) => real.BuscarRolAsync(nombre);
+    public Task<Usuario> CrearUsuarioAsync(string nombre, string correo, string contrasena, string rolId) => real.CrearUsuarioAsync(nombre, correo, contrasena, rolId);
+    public Task<Usuario?> BuscarPorCorreoAsync(string correo) => real.BuscarPorCorreoAsync(correo);
+    public Task<Usuario?> BuscarPorIdAsync(string usuarioId) => real.BuscarPorIdAsync(usuarioId);
+}
+
 sealed record UsuarioPrueba(string Id, string Publico);
 
-sealed record EstadoUsuario(int Membresias, string? Rol, int Auditorias);
+sealed record EstadoUsuario(int Membresias, string? Rol, int Auditorias, int Version);
 
 sealed class Fixture
 {
@@ -675,7 +770,8 @@ sealed class Fixture
                            where m.UsuarioId == usuario.Id
                            select r.Nombre).ToListAsync();
         var auditorias = await contexto.AuditoriasAdministrativas.AsNoTracking().CountAsync(a => a.IdentificadorPublicoObjetivo == usuario.Publico);
-        return new EstadoUsuario(roles.Count, roles.SingleOrDefault(), auditorias);
+        var version = await contexto.Usuarios.AsNoTracking().Where(u => u.Identificador == usuario.Id).Select(u => u.VersionCredencial).SingleAsync();
+        return new EstadoUsuario(roles.Count, roles.SingleOrDefault(), auditorias, version);
     }
 
     public async Task<List<string>> DetallesAuditoriaAsync(UsuarioPrueba usuario)

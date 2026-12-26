@@ -14,7 +14,7 @@ status: current
 
 # Roles y permisos
 
-Hay cuatro roles (`RolIngreso`): `Pasajero`, `Cobrador`, `Administrador` y `Vendedor` (FIN-045-01); cada usuario tiene exactamente uno (`PoliticaSesion.Rol`). El mecanismo del JWT, su vigencia y el riesgo de no poder revocarlo están en [contratos de autenticación](auth-contracts.md).
+Hay cuatro roles (`RolIngreso`): `Pasajero`, `Cobrador`, `Administrador` y `Vendedor` (FIN-045-01); cada usuario tiene exactamente uno (`PoliticaSesion.Rol`). El mecanismo del JWT, su vigencia y sus límites de revocación están en [contratos de autenticación](auth-contracts.md). Un cambio de rol cierra las sesiones de la cuenta (decisión de Diego, 2026-12-26): la cuenta tiene que volver a ingresar y toma el rol nuevo.
 
 No hay política global de autorización (`AddAuthorization()` sin opciones): **una ruta sin atributo es pública**. Los permisos salen de los atributos de cada controller; ocultar un enlace o pestaña no autoriza nada.
 
@@ -75,7 +75,7 @@ Se aplican además del rol. El propietario sale siempre del claim `sub`, nunca d
 | Publicar posición | Cobrador activo y asignado al servicio | `UbicacionService.PublicarAsync` | 403 |
 | Listar servicios del cobrador | Solo los asignados | `UbicacionService` | 403 si está inactivo |
 | Validar ticket o abono | Cobrador activo y asignado; `idValidacion` no usado por otro | `TicketsService.ValidarAsync` | 401, 403, 409 |
-| Cambiar rol | No dejar el sistema sin administradores | `UsuariosAdministracionRepository` | 409 |
+| Cambiar rol | No dejar el sistema sin administradores; un cambio real invalida los JWT de la cuenta | `UsuariosAdministracionRepository` | 409; `401` con el JWT anterior |
 | Vincular una agencia | Solo una cuenta con rol `Vendedor`; a lo sumo una agencia por vendedor | `AgenciasRepository.VincularAsync`, clave primaria de `vendedor_agencia` | 409 |
 | Operar en el mostrador | Vendedor activo, con el rol y una agencia vigentes en la base | `MostradorService.AutorizarAsync` | 403 |
 | Escrituras administrativas auditadas | El actor del token existe en la base (no se comprueba que siga activo ni con rol) | `AuditoriaCatalogoExtensions.ResolverActorAsync`, `AbonosRepository` | 401 |
@@ -115,7 +115,7 @@ El administrador trabaja en la Web. Mobile no contempla el rol `Vendedor`: su in
 
 - `GET /WeatherForecast` es la plantilla de ASP.NET Core: queda pública en todos los entornos.
 - Las tres rutas `prueba-*` son sondas de autorización y también se exponen en producción.
-- Cuenta desactivada o rol cambiado con un token vigente: las rutas de compra, tickets, abonos, validación, ubicación del cobrador y mostrador vuelven a consultar la base; las administrativas, el asistente y la consulta de ubicación del pasajero confían solo en el claim hasta el vencimiento.
+- Cuenta desactivada con un token vigente: las rutas de compra, tickets, abonos, validación, ubicación del cobrador y mostrador vuelven a consultar la base; las administrativas, el asistente y la consulta de ubicación del pasajero confían solo en el claim hasta el vencimiento.
 - `DELETE /api/administracion/paradas/{id}` no lee el actor ni audita, a diferencia de la baja de tramos, servicios y tarifas. `PUT …/salidas/{salidaId}/vehiculo` tampoco. Bloques y rutas del catálogo no se auditan (ya indicado en la [API](api.md)).
 - [`openapi.json`](openapi.json) no declara esquema de seguridad: no sirve para deducir permisos.
 

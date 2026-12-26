@@ -15,34 +15,27 @@ public sealed class AgenciasRepository(BerrutiDbContext db) : IAgenciasRepositor
         if (await db.Agencias.AnyAsync(a => a.Nombre == nombre, cancellationToken)) throw new AgenciaNombreRepetidoException();
         var agencia = new Agencia { Nombre = nombre };
         db.Agencias.Add(agencia);
-        await GuardarAsync(agencia.Id, "crear", "Agencia creada", actorIdentificadorPublico, ahoraUtc, cancellationToken);
+        await db.GuardarConAuditoriaAsync(actorIdentificadorPublico, ahoraUtc, "crear", "agencia", agencia.Id, "Agencia creada");
         return agencia;
     }
 
     public async Task<Agencia> RenombrarAsync(string agenciaId, string nombre, string actorIdentificadorPublico, DateTime ahoraUtc, CancellationToken cancellationToken)
     {
+        IdentificadorRecibido.Exigir(agenciaId);
         var agencia = await db.Agencias.SingleOrDefaultAsync(a => a.Id == agenciaId, cancellationToken)
             ?? throw new KeyNotFoundException();
         if (agencia.Nombre == nombre) return agencia;
         if (await db.Agencias.AnyAsync(a => a.Id != agenciaId && a.Nombre == nombre, cancellationToken))
             throw new AgenciaNombreRepetidoException();
         agencia.Nombre = nombre;
-        await GuardarAsync(agencia.Id, "actualizar", "Agencia renombrada", actorIdentificadorPublico, ahoraUtc, cancellationToken);
+        await db.GuardarConAuditoriaAsync(actorIdentificadorPublico, ahoraUtc, "actualizar", "agencia", agencia.Id, "Agencia renombrada");
         return agencia;
-    }
-
-    // Transacción explícita: EF ordena la tabla agencia antes que auditoria_administrativa y el proveedor abre la suya recién
-    // al llegar al INSERT de auditoría, así que sin esto un renombre quedaba confirmado aunque la auditoría fallara.
-    private async Task GuardarAsync(string agenciaId, string accion, string detalle, string actorIdentificadorPublico,
-        DateTime ahoraUtc, CancellationToken cancellationToken)
-    {
-        await using var transaccion = await db.Database.BeginTransactionAsync(cancellationToken);
-        await db.GuardarConAuditoriaAsync(actorIdentificadorPublico, ahoraUtc, accion, "agencia", agenciaId, detalle);
-        await transaccion.CommitAsync(cancellationToken);
     }
 
     public async Task<VinculoAgenciaRegistro> VincularAsync(string identificadorPublico, string agenciaId, string actorIdentificadorPublico, DateTime ahoraUtc, CancellationToken cancellationToken)
     {
+        IdentificadorRecibido.Exigir(identificadorPublico);
+        IdentificadorRecibido.Exigir(agenciaId);
         var actorId = await db.ResolverActorAsync(actorIdentificadorPublico);
         var objetivo = await db.Usuarios.AsNoTracking().SingleOrDefaultAsync(u => u.IdentificadorPublico == identificadorPublico, cancellationToken)
             ?? throw new KeyNotFoundException();
