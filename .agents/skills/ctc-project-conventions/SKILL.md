@@ -10,7 +10,7 @@ description: Aplicar las convenciones de clase para Blazor, C#, API, React Nativ
 1. Leé `references/shared-workflow.md`.
 2. Cargá `../ctc-dda-blazor/SKILL.md` para Blazor/C#/API o `../ctc-ddm-mobile/SKILL.md` para móvil/Expo/NativeWind. Cargá ambas si el trabajo cruza capas; no recargues una skill ya leída. Las especializadas no reactivan esta skill.
 3. Leé `references/mobile-ux.md` antes de crear o cambiar un flujo de usuario o una pantalla.
-4. Si la consigna o la configuración vigente contradice esta skill, informá el conflicto y seguí la fuente vigente. Actualizá la skill solo con aprobación del equipo.
+4. Si la consigna o la configuración vigente contradice esta skill, informá el conflicto y seguí la fuente vigente. Actualizá la skill solo con aprobación de Diego.
 
 ## Reglas obligatorias
 
@@ -19,15 +19,15 @@ description: Aplicar las convenciones de clase para Blazor, C#, API, React Nativ
 - No mutés directamente el estado de React ni edites accidentalmente un modelo compartido de Blazor; creá o copiá un valor.
 - Modelá carga, vacío, error, éxito y reintento cuando intervengan datos remotos.
 - No agregues una dependencia solamente para evitar comprender o implementar un concepto pequeño de clase.
-- Mantené cada cambio pequeño, compilable y explicable por ambos estudiantes.
+- Mantené cada cambio pequeño, compilable y explicable.
 
 ## Puertas de decisión
 
 - **Capa:** aplicá la skill especializada canónica; no uses las referencias legadas como un segundo conjunto de reglas.
-- **Evidencia:** distinguí enseñado/aplicado, solo mencionado, exigido por proyecto sin evidencia docente y no verificado. Antes de implementar algo dependiente de conceptos no demostrados, explicá la solución mínima y pedí aprobación del equipo; no omitas DTO, auth, QR ni pagos exigidos.
+- **Decisiones:** consultá a Diego las dependencias nuevas y las decisiones de producto o de diseño abiertas; no omitas DTO, auth, QR ni pagos exigidos.
 - **Formularios:** definí el modelo tipado y las reglas de validación antes de los campos de UI.
 - **UX:** definí objetivo del usuario, camino feliz, fallos, permisos y conectividad antes del pulido visual.
-- **API:** mantené a los clientes dependientes de contratos explícitos de solicitud/respuesta, no de entidades del servidor. Los requisitos vigentes prevalecen sobre ejemplos docentes; no inventes políticas ni infieras aprobación por ausencia de ejemplos.
+- **API:** mantené a los clientes dependientes de contratos explícitos de solicitud/respuesta, no de entidades del servidor. Los requisitos vigentes prevalecen sobre ejemplos docentes; no inventes políticas ni infieras la aprobación de Diego.
 
 ## Pasos de ejecución
 
@@ -48,4 +48,4 @@ En una implementación o revisión, indicá la capa afectada, los archivos modif
 - `../ctc-ddm-mobile/SKILL.md`
 - `references/mobile-ux.md`
 
-Los assets compartidos son ejemplos de forma, no evidencia de cobertura docente de HTTP ni aprobación de mecanismos adicionales.
+Los assets compartidos son ejemplos de forma: no acreditan que HTTP u otros mecanismos estén implementados o aprobados.

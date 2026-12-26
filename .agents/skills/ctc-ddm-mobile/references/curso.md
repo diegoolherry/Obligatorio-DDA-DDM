@@ -4,7 +4,7 @@
 
 Las fuentes y localizaciones son extractos NotebookLM suministrados por el usuario; los PDF originales no fueron inspeccionados independientemente. «Enseñado/aplicado» describe lo reportado en esos extractos. Separa **enseñado/aplicado**, **solo mencionado**, **exigido por proyecto sin evidencia docente** y **no verificado**. Una advertencia o plantilla sugerida no es una prohibición universal.
 
-Si una implementación depende de conceptos no demostrados, incluso solo mencionados, presenta la solución más simple, su límite, riesgos y alternativa y pide aprobación del equipo antes de avanzar. No suprimas DTO, auth, QR o pagos exigidos. El flujo y la UX permanecen en la skill compartida; no se duplican aquí.
+Las categorías indican procedencia, no exigen aprobación; las dependencias nuevas y las decisiones de producto o diseño se consultan a Diego. No suprimas DTO, auth, QR o pagos exigidos. El flujo y la UX permanecen en la skill compartida; no se duplican aquí.
 
 ## Mapa de fuentes y decisiones
 
@@ -48,5 +48,5 @@ Usa conjuntos completos como arriba; no construyas `text-${color}-700` suponiend
 
 - Prefiere props y estado local; Context no es store por defecto. Actualiza objetos/arrays con nuevos valores y setters; usa claves de dominio estables.
 - Mantén componentes tipados pequeños. `useEffect` sincroniza sistemas externos; no convierte teoría HTTP en evidencia de una integración enseñada.
-- HTTP práctico, autenticación, almacenamiento persistente, librerías de pruebas y código Reanimated personalizado requieren explicación y aprobación cuando no exista evidencia adicional. Un paquete instalado transitivamente no acredita cobertura de clase ni autoriza usarlo por defecto.
+- HTTP práctico, autenticación, almacenamiento persistente, librerías de pruebas y código Reanimated personalizado no tienen evidencia docente adicional; no la presupongas. Un paquete instalado transitivamente no acredita cobertura de clase ni autoriza usarlo por defecto.
 - Las versiones/configuraciones reales y requisitos prevalecen. Si difieren del material, informa el conflicto antes de cambiar nada; no impongas dependencias ni retires requisitos para ajustarlos al ejemplo.

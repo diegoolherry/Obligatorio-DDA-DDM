@@ -1,6 +1,6 @@
 # Obligatorio Berruti
 
-Proyecto académico de pasajes y abonos por tramo, inspirado en una operativa observada: **no es un sistema oficial ni afiliado a la empresa**. API .NET, Web Blazor y Mobile Expo tienen autenticación JWT, búsqueda de itinerarios, compra de pasajes con Mercado Pago (modo TEST, sin cobros reales), tickets con QR y abonos; el cobrador valida los QR desde Mobile. La compra se ejecutó de punta a punta desde la Web el 2026-11-19 ([PR #130](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/130)); para Mobile, el [informe §7](docs/project-report.md#7-calidad-pruebas-y-gestión-de-configuración) registra compra y tickets en el APK según reporte del equipo. Lo que sigue pendiente está en el [informe §8](docs/project-report.md#8-riesgos-y-pendientes) y el [backlog](docs/tasks.json).
+Proyecto de pasajes y abonos por tramo, nacido como trabajo académico ya entregado y que Diego continúa como producto. Está inspirado en una operativa observada: **no es un sistema oficial ni afiliado a la empresa**. API .NET, Web Blazor y Mobile Expo tienen autenticación JWT, búsqueda de itinerarios, compra de pasajes con Mercado Pago (modo TEST, sin cobros reales), tickets con QR y abonos; el cobrador valida los QR desde Mobile. La compra se ejecutó de punta a punta desde la Web el 2026-11-19 ([PR #130](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/130)); para Mobile, el [informe §7](docs/project-report.md#7-calidad-pruebas-y-gestión-de-configuración) registra compra y tickets en el APK según reporte del equipo. El estado de cada tarea y el trabajo pendiente están en el [backlog](docs/tasks.json); el [informe §8](docs/project-report.md#8-riesgos-y-pendientes) conserva, como registro histórico, los riesgos y pendientes de la entrega.
 
 Toda la documentación está enlazada en el [mapa de la documentación](docs/README.md).
 
@@ -17,7 +17,7 @@ Toda la documentación está enlazada en el [mapa de la documentación](docs/REA
 ## Fuentes canónicas
 
 - [Backlog del proyecto completo](docs/tasks.json): estados, responsables, dependencias y criterios de aceptación. No se replica su progreso aquí.
-- [Informe académico vivo](docs/project-report.md): decisiones, evidencia histórica y pendientes; fuente Markdown para la futura entrega Word.
+- [Informe académico](docs/project-report.md): registro histórico de la entrega, con decisiones y evidencia; ya no se actualiza.
 - [AGENTS.md](AGENTS.md): salvaguardas de colaboración y mantenimiento. [Skill compartida](.agents/skills/ctc-project-conventions/SKILL.md): flujo y convenciones de clase.
 
 <a id="base-web-scaffold-blazor-net-10"></a>

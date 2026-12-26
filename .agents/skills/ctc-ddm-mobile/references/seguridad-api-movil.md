@@ -27,7 +27,7 @@ Refresh tokens y cuánto debe durar un token «corto». Tampoco cubre la revocac
 ## Uso en este proyecto
 
 - **Token solo en memoria.** Es una decisión aprobada de Berruti: reabrir la app exige volver a ingresar. Es más restrictiva que guardar en SecureStore y no contradice la presentación, que solo dice dónde guardarlo si se persiste. Persistir la sesión es una decisión de producto aparte; si se aprueba, solo puede usar SecureStore, nunca AsyncStorage ni `.env`.
-- **Vigencia del JWT.** El equipo eligió 7 días sin revocación en el servidor (FIN-005). La presentación recomienda tokens cortos: tenelo presente como riesgo aceptado y no lo cambies sin una decisión del equipo.
+- **Vigencia del JWT.** El equipo eligió 7 días sin revocación en el servidor (FIN-005). La presentación recomienda tokens cortos: tenelo presente como riesgo aceptado y no lo cambies sin una decisión de Diego.
 - **Sin secretos en la app.** No pongas la clave JWT, contraseñas ni otros secretos en la app ni en variables `EXPO_PUBLIC_*`: todo lo que viaja en el bundle es público.
 - **Roles en el cliente.** Los roles de la respuesta de ingreso sirven solo para adaptar la UI. La autorización real está en `[Authorize(Roles = ...)]` de la API, que se prueba allí.
 - **Decodificar el JWT.** El cliente no decodifica ni confía en el payload; solo valida la forma del token y lo envía.

@@ -53,4 +53,4 @@ Pendiente: la variante para administradores con estadísticas queda para despué
 
 ## Lo que el material no demuestra
 
-Tool calling o *function calling*, *streaming*, límites de uso por usuario, control de concurrencia sobre una misma conversación, pruebas automatizadas del chat y respuestas basadas en datos del sistema. Implementarlos requiere explicar la opción más simple y obtener aprobación del equipo, según `curso.md`.
+Tool calling o *function calling*, *streaming*, límites de uso por usuario, control de concurrencia sobre una misma conversación, pruebas automatizadas del chat y respuestas basadas en datos del sistema. Si implementarlos suma una dependencia o abre una decisión de producto o diseño, consultá a Diego.

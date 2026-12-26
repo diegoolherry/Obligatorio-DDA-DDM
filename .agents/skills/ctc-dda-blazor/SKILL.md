@@ -1,6 +1,6 @@
 ---
 name: ctc-dda-blazor
-description: "Trigger: Blazor, C#, API, Razor, EF Core. Aplicar criterios DDA con evidencia de curso y aprobación de conceptos no demostrados."
+description: "Trigger: Blazor, C#, API, Razor, EF Core. Aplicar las convenciones de capas, estilo y límites técnicos del proyecto."
 license: Apache-2.0
 metadata:
   author: "Equipo CTC"
@@ -22,24 +22,23 @@ Aplica al planificar, implementar, depurar o revisar Blazor/C#/API. Lee `referen
 
 ## Puertas de decisión
 
-| Evidencia del concepto | Acción |
+| Situación | Acción |
 | --- | --- |
-| Enseñado/aplicado | Usa el patrón mínimo compatible. |
-| Solo mencionado | No presupongas implementación enseñada. |
-| Exigido por proyecto, no demostrado | Explica la solución más simple y pide aprobación antes de implementar lo dependiente. |
-| No verificado | Detén la implementación dependiente; solicita evidencia o aprobación informada. |
+| Patrón ya usado en el proyecto o descrito en las referencias | Usa el patrón mínimo compatible. |
+| Dependencia nueva, o decisión de producto o diseño abierta | Explica la solución más simple y consulta a Diego antes de implementar lo dependiente. |
+| Compatibilidad o comportamiento no verificado | Verifícalo antes de depender de él; no lo presentes como comprobado. |
 
 ## Pasos de ejecución
 
 1. Inspecciona configuración .NET, modo Blazor, proveedor EF y código cercano.
-2. Clasifica cada concepto con fuente/localización o ausencia de evidencia.
+2. Revisa las referencias pertinentes y las decisiones ya registradas.
 3. Define página/componente, modelo y servicio; conserva la cadena Controller → Service → Repository → DbContext cuando corresponda.
-4. Explica extensiones al curso al equipo antes de implementarlas; registra la aprobación y no la infieras.
+4. Consulta a Diego las dependencias nuevas y las decisiones abiertas; registra su aprobación y no la infieras.
 5. Valida el corte pequeño con las comprobaciones disponibles del proyecto.
 
 ## Contrato de salida
 
-Informa archivos, conceptos y categoría de evidencia, decisiones aprobadas, conflictos, verificaciones y pendientes. Nunca presentes compatibilidad o pruebas no ejecutadas como resultados.
+Informa archivos, decisiones aprobadas, conflictos, verificaciones y pendientes. Nunca presentes compatibilidad o pruebas no ejecutadas como resultados.
 
 ## Referencias
 

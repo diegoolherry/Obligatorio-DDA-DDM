@@ -1,5 +1,9 @@
 # Guía del repositorio
 
+## Estado del proyecto
+
+El proyecto académico ya se entregó. Diego lo continúa solo, como producto: decide, aprueba y cierra las tareas. Las menciones a la entrega, al curso o a Enzo en registros y documentos anteriores son historial.
+
 ## Excepción local de modelos para delegación ODD
 
 Solo en este repositorio, esta tabla reemplaza las asignaciones globales de modelos ODD. Conserva las reglas existentes de delegación, verificación independiente y revisión; no cambia la configuración global ni los modelos de la revisión RDD nativa.
@@ -30,11 +34,11 @@ Antes de planificar, implementar, depurar o revisar trabajo de Blazor, C#, API, 
 
 Cargá siempre la compartida y la especializada pertinente; cargá ambas especializadas si el trabajo cruza capas. Las especializadas son las fuentes canónicas de reglas por capa; las referencias antiguas quedan como enlaces de compatibilidad. Consultá [uso en Pi y Codex](.agents/skills/ctc-dda-blazor/references/uso-hosts.md) sin crear copias ni modificar settings.
 
-La consigna vigente y la configuración del repositorio prevalecen sobre la skill si hay conflicto. Informalo en lugar de asumir una solución, y actualizá la skill solo cuando el equipo apruebe la nueva convención.
+La consigna vigente y la configuración del repositorio prevalecen sobre la skill si hay conflicto. Informalo en lugar de asumir una solución, y actualizá la skill solo cuando Diego apruebe la nueva convención.
 
 ## Skill opcional de aprendizaje
 
-Solo ante un pedido explícito de mentoría socrática o aprendizaje guiado, cargá [socratic-code-mentor](.agents/skills/socratic-code-mentor/SKILL.md). No la actives por contexto académico, pedidos ordinarios de funcionalidades ni «solo arreglalo». El modo no autoriza ediciones ni reemplaza las skills obligatorias, el backlog completo, las pruebas de invariantes o la revisión cruzada; un pedido explícito de solución permite ayuda directa.
+Solo ante un pedido explícito de mentoría socrática o aprendizaje guiado, cargá [socratic-code-mentor](.agents/skills/socratic-code-mentor/SKILL.md). No la actives por contexto académico, pedidos ordinarios de funcionalidades ni «solo arreglalo». El modo no autoriza ediciones ni reemplaza las skills obligatorias, el backlog completo, las pruebas de invariantes, la verificación independiente o la aprobación de Diego; un pedido explícito de solución permite ayuda directa.
 
 ## Backlog compartido del proyecto completo
 
@@ -43,24 +47,25 @@ Solo ante un pedido explícito de mentoría socrática o aprendizaje guiado, car
 - Para descomponer una tarea, agregá hijos al mismo array `tasks` con IDs nuevos estables y el campo opcional `parentId` apuntando al ID original. Derivá la pertenencia de los hijos desde `parentId`; no mantengas una lista duplicada en el padre. Conservá los registros originales y su orden.
 - Los originales que tienen hijos pasan a ser hitos de coordinación, sin perder sus criterios de aceptación: los criterios originales del padre siguen siendo autoritativos. No hay agregación automática de estados ni conteo de hijos como funcionalidades independientes completadas.
 - El padre solo puede comenzar después de cumplir su puerta de dependencias original; tener hijos no la elimina. Cada hijo solo puede comenzar con sus propias dependencias en `done`, aunque el padre esté en curso. No agregues dependencias del padre hacia sus hijos ni de los hijos hacia el padre; `parentId` es jerarquía, no dependencia de ejecución.
-- Para completar un padre, verificá explícitamente que todos sus hijos derivados estén en `done` y que se cumplan todos los criterios originales del padre, con evidencia y revisión cruzada. Completar hijos no cambia automáticamente el estado del padre.
+- Para completar un padre, verificá explícitamente que todos sus hijos derivados estén en `done` y que se cumplan todos los criterios originales del padre, con evidencia, la aprobación de Diego y, cuando corresponda, la verificación independiente. Completar hijos no cambia automáticamente el estado del padre.
 - Usá únicamente los estados `pending`, `in_progress`, `blocked` y `done`. Las transiciones válidas son `pending` → `in_progress` o `blocked`; `in_progress` → `blocked` o `done`; y `blocked` → `pending` o `in_progress` al resolver el impedimento. Una tarea `done` no se reabre: creá una tarea nueva si surge trabajo adicional.
 - Antes de iniciar una tarea, comprobá que sus dependencias estén en `done` o tengan un PR abierto. Si arranca con una dependencia que todavía no está en `done`, anotá en `evidence` el PR de la dependencia. La tarea no pasa a `done` hasta que todas sus dependencias estén en `done`. Cualquier otra excepción debe quedar justificada como bloqueo o decisión explícita en `evidence`.
 - Al pasar por primera vez a `in_progress`, registrá `startedAt` con la hora actual del sistema en ISO 8601 y offset UTC explícito. No modifiques ese valor después.
 - Al pasar a `done`, verificá todos los `acceptanceCriteria` y completá `completedAt` y `completedBy`. Antes de completarla, estos campos permanecen en `null` y no se inventa evidencia de finalización.
-- Mantené `evidence` breve, en tres líneas: (1) PR y commit; (2) comandos ejecutados y su resultado; (3) revisor y confirmación de la revisión cruzada. Los detalles quedan en el PR, no en el backlog.
+- Mantené `evidence` breve, en tres líneas: (1) PR y commit; (2) comandos ejecutados y su resultado; (3) aprobación de Diego y, cuando corresponda, resultado de la verificación independiente. Los detalles quedan en el PR, no en el backlog.
 - Al bloquear una tarea, conservá el motivo concreto y qué la desbloquea en `evidence`; no marques trabajo incompleto como `done`.
 - Obtené cada timestamp de la hora actual del sistema con un offset UTC explícito; no fabriques fechas, horas ni los separes en campos distintos.
-- El `reviewer` debe ser la otra persona: Diego revisa las tareas de Enzo y Enzo revisa las tareas de Diego. La revisión cruzada debe confirmar los criterios de aceptación antes de marcar una tarea como `done`.
+- El `reviewer` de las tareas nuevas y abiertas es `Diego`; las tareas terminadas conservan el revisor registrado. Diego aprueba y cierra las tareas: antes de marcar una como `done` tiene que haber confirmado los criterios de aceptación. Nunca registres su aprobación si no la dio.
+- Un cambio con riesgo en seguridad, pagos, datos persistidos o migraciones, o concurrencia requiere además, antes de cerrar la tarea, la verificación independiente de un agente distinto del que lo implementó.
 
-## Informe académico vivo
+## Informe académico (histórico)
 
-`docs/project-report.md` es la fuente Markdown del informe académico; la versión Word se genera después, no se mantiene como fuente paralela. Actualizalo una vez por semana, al final de la semana, consolidando los cambios importantes en arquitectura, requisitos o alcance, decisiones tecnológicas, cortes MVP terminados, evidencia de pruebas/calidad, despliegue/infraestructura, riesgos, cronograma o proceso del equipo. No lo actualices en cada tarea ni en cada PR. Escribí de forma concisa: resumí y enlazá el PR en lugar de copiar la evidencia. Enlazá evidencia verificable, distinguí decisiones y planes de resultados comprobados, marcá lo pendiente explícitamente y nunca inventes implementación, pruebas o despliegue completados. Conservá `docs/tasks.json` como autoridad para estados y finalización de tareas.
+`docs/project-report.md` queda como registro histórico de la entrega académica y ya no se actualiza. `docs/tasks.json` sigue siendo la autoridad para estados y finalización de tareas. Nunca inventes implementación, pruebas o despliegue completados.
 
 ## Flujo de trabajo por tarea
 
-- Cada tarea del backlog (o hijo) se trabaja en una rama propia y se entrega en un PR. La revisión cruzada se hace sobre ese PR.
-- Implementá el corte completo de la tarea sin pedir confirmación en cada paso. Consultá al equipo solo ante una decisión de producto o de diseño abierta, o un dato que falte; no la inventes.
+- Cada tarea del backlog (o hijo) se trabaja en una rama propia y se entrega en un PR. Diego revisa y aprueba sobre ese PR.
+- Implementá el corte completo de la tarea sin pedir confirmación en cada paso. Consultá a Diego solo ante una decisión de producto o de diseño abierta, o un dato que falte; no la inventes.
 - Las pruebas automatizadas son obligatorias para los invariantes de autorización, pagos, QR, abonos y concurrencia. El resto del comportamiento se verifica con un recorrido manual del camino feliz, descrito en el PR.
 
 ## Base de datos local
@@ -81,6 +86,6 @@ La [entrada del repositorio](README.md) organiza la lectura por propósito:
 
 Excepciones canónicas: [backlog](docs/tasks.json) e [informe académico](docs/project-report.md) conservan sus rutas y autoridad definidas arriba; no crees copias de estados ni una documentación paralela solo para agentes.
 
-Antes de editar arranque/configuración, leé el tutorial, la guía pertinente y la configuración real. Antes de modificar contratos o dominio, leé las referencias, las explicaciones afectadas y los criterios/dependencias del backlog. Antes de actualizar evidencia o decisiones, leé el informe y su fuente verificable; mantené las skills obligatorias de arriba.
+Antes de editar arranque/configuración, leé el tutorial, la guía pertinente y la configuración real. Antes de modificar contratos o dominio, leé las referencias, las explicaciones afectadas y los criterios/dependencias del backlog. Antes de actualizar evidencia o decisiones, leé su fuente verificable (el informe sirve como antecedente histórico); mantené las skills obligatorias de arriba.
 
 Conservá las restricciones no inferibles y las salvaguardas existentes. Registrá decisiones y justificaciones solo con respaldo humano o evidencia identificable; no inventes aprobación, alternativas descartadas ni razones para rellenar documentos. Distinguí comportamiento establecido por fuente, comprobación observada, reporte del usuario y plan pendiente. La documentación no sustituye las pruebas que protegen invariantes de autorización, pagos, QR, abonos o concurrencia; un texto o criterio de aceptación no acredita ejecución exitosa.

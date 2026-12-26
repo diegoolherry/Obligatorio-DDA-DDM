@@ -49,3 +49,4 @@ Delivery: strategy `ask-on-risk`; forecast is well over 400 lines. Each task is 
 - L5 Findings are recorded in the `## Hallazgos` section of each document; no source code was changed. Pending: Enzo's cross review, owners, and PR slicing before publishing.
 - L6 (user, choice): «Publicar FIN-046 en PRs encadenados (recomendado)». Delivered as four chained PRs, #245-#248.
 - L7 (user, choice): «Publicar sin el modelo de amenazas (recomendado)». The threat model stays local, unpublished.
+- L8 (2026-12-26): Diego approved and closed FIN-046; PRs #245-#248 merged.

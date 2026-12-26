@@ -21,7 +21,7 @@ Berruti **adoptó JWT sin estado** en `FIN-005`. Fuente: Diego, 2026-11-18, en e
 | Clave | `Jwt__Key` (≥ 32 bytes) fuera de Git; `Issuer` y `Audience` en `appsettings.json`. La API no arranca sin clave válida. | La clase usa `Jwt_Key`/`Jwt_Issuer`/`Jwt_Audience` en `.env`. |
 | Contraseñas | Solo hashes de `IPasswordHasher<Usuario>`; ya no hay texto plano. | Igual a la clase. Es solo el hasher del framework compartido: Identity y OpenIddict **no** se adoptan. |
 
-**Riesgo aceptado (Diego, FIN-005).** Cerrar sesión solo descarta el token en el cliente. Un token robado, un cambio de rol o una cuenta desactivada siguen surtiendo efecto hasta el vencimiento (7 días). No hay lista de revocación ni refresh tokens. Cambiar esta decisión requiere una decisión explícita del equipo.
+**Riesgo aceptado (Diego, FIN-005).** Cerrar sesión solo descarta el token en el cliente. Un token robado, un cambio de rol o una cuenta desactivada siguen surtiendo efecto hasta el vencimiento (7 días). No hay lista de revocación ni refresh tokens. Cambiar esta decisión requiere una decisión explícita de Diego.
 
 Sigue aplicando: separación 401/403, `[Authorize]` y roles en la API, rol tomado del servidor y nunca del cliente, y `UseAuthentication` → `UseAuthorization`. El cliente no decodifica ni confía en el payload.
 
