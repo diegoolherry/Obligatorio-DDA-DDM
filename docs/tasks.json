@@ -2354,7 +2354,7 @@
         "Las operaciones de mostrador comprueban en la base que la cuenta siga activa, con el rol y la agencia vigentes, aunque su JWT todavía no haya vencido.",
         "Pruebas automatizadas cubren esta autorización y la unicidad de la agencia por vendedor, incluido el caso concurrente; la migración incluye su script SQL generado."
       ],
-      "evidence": "PR: pendiente. Commits: API f66d853 y bbf28f3; Web 1e59e4e; verificación 668f8ee; cuatro hallazgos menores pendientes de commit. Plan: odd/tasks/fin-045-venta-agencia.md.\n2026-12-26: builds API y Web 0 advertencias; WebAuthentication 419/419, AdministrativeRoles 41, AdministrativeDirectory 9, AuthenticationContracts 98, OperationalAdministration 1 PASS; MySQL 26.7 descartable: CounterAuthorization 88/88, MySqlAdministration 126 PASS.\nVerificación independiente (segunda ronda, 668f8ee): PASS; la base real de Railway no se verificó. Aprobación de Diego pendiente; no pasa a done hasta que FIN-044 esté en done."
+      "evidence": "PR #250, fusionado como e0445f1 y desplegado; la API respondió en Railway. Commits: API f66d853 y bbf28f3; Web 1e59e4e; verificación 668f8ee; hallazgos menores fe22540. Plan: odd/tasks/fin-045-venta-agencia.md.\n2026-12-26: builds API y Web 0 advertencias; WebAuthentication 419/419, AdministrativeRoles 41, AdministrativeDirectory 9, AuthenticationContracts 98, OperationalAdministration 1 PASS; MySQL 26.7 descartable: CounterAuthorization 88/88, MySqlAdministration 126 PASS.\nVerificación independiente (segunda ronda, 668f8ee): PASS; la base real de Railway no se verificó. Aprobación de Diego pendiente; no pasa a done hasta que FIN-044 esté en done."
     },
     {
       "id": "FIN-045-02",
@@ -2366,11 +2366,11 @@
         "API",
         "Docs"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Diego",
       "createdAt": "2026-12-23T00:23:21-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-26T18:35:09-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -2390,7 +2390,7 @@
         "El cobrador valida el ticket de mostrador una sola vez, con las mismas reglas que un ticket web.",
         "Pruebas automatizadas, incluidas las de concurrencia en MySQL real, cubren estos invariantes, incluido el 403 del administrador; la migración incluye su script SQL generado."
       ],
-      "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
+      "evidence": "PR: pendiente; commit d6f4358. Depende de FIN-045-01 (PR #250), aún sin done por FIN-044. Plan: odd/tasks/fin-045-venta-agencia.md.\nCounterSales en MySQL local: --migrate 12/12 y --run 89/89 PASS; build de la API sin advertencias.\nVerificación independiente: PASS con hallazgos; el código verificado está en d6f4358 junto con las correcciones posteriores. Aprobación de Diego pendiente."
     },
     {
       "id": "FIN-045-03",
