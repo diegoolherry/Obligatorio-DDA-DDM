@@ -889,6 +889,76 @@ namespace API_Berruti.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Operational.CorreoSaliente", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("correo_saliente_id");
+
+                    b.Property<string>("Asunto")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("asunto")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("creado_utc");
+
+                    b.Property<string>("Cuerpo")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("cuerpo")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<string>("Destinatario")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("varchar(254)")
+                        .HasColumnName("destinatario")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("PagoId")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("pago_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("tipo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PagoId");
+
+                    b.HasIndex("Tipo", "PagoId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_correo_saliente_tipo_pago");
+
+                    b.ToTable("correo_saliente", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_correo_saliente_estado", "estado IN ('Simulado')");
+
+                            t.HasCheckConstraint("ck_correo_saliente_tipo", "tipo IN ('Compra', 'Devolucion')");
+                        });
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Operational.HoldAsiento", b =>
                 {
                     b.Property<string>("IntentoId")
@@ -1832,6 +1902,16 @@ namespace API_Berruti.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_compra_servicio_compra_intento_pago");
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Operational.CorreoSaliente", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Operational.Pago", null)
+                        .WithMany()
+                        .HasForeignKey("PagoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_correo_saliente_pago");
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Operational.HoldAsiento", b =>

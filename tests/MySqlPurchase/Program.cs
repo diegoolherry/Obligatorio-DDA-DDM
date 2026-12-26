@@ -6,12 +6,14 @@ using API_Berruti.Models.Authentication;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Authentication;
 using API_Berruti.Repositories.Operational;
+using API_Berruti.Services.Correos;
 using API_Berruti.Services.Identifiers;
 using API_Berruti.Services.Operational;
 using API_Berruti.Security.Authentication;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
-const string uso = "Use no arguments or --plan for a safe plan. Prepare an externally created empty fixture with --prepare --allow-test-db-writes; purchase checks require --run --allow-test-db-writes. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena, BERUTI_MYSQL_PURCHASE_TEST_PASSENGER_SUBJECT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_NO_SEAT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_ASSIGNED. On a database prepared before FIN-003, --prepare applies only the pending IntentoClaveCreacion migration.";
+const string uso = "Use no arguments or --plan for a safe plan. Prepare an externally created empty fixture with --prepare --allow-test-db-writes; purchase checks require --run --allow-test-db-writes. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena, BERUTI_MYSQL_PURCHASE_TEST_PASSENGER_SUBJECT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_NO_SEAT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_ASSIGNED. On a database prepared before FIN-003, --prepare applies only the pending VehiculosAsientos, IntentoClaveCreacion and CorreoSaliente migrations.";
 
 if (args.Length == 0 || args.SequenceEqual(["--plan"]))
 {
@@ -103,6 +105,18 @@ static async Task RunAsync(PurchaseFixture fixture, string contrasena)
     Verificar(primera.Compra.Tickets.Select(t => t.QrOpaco).Distinct(StringComparer.Ordinal).Count() == 2,
         "ticket QR payloads are unique");
     await VerificarPersistenciaAsync(fixture, aprobado.IntentoId, primera.Compra.CompraId, 2);
+    // FIN-043: un único correo simulado por compra, para el pasajero y sin QR.
+    var correoCompra = (await LeerCorreosAsync(fixture, aprobado.PagoId)).Single();
+    string destinatario;
+    await using (var contexto = CrearContexto(fixture.ConnectionString))
+        destinatario = await contexto.Usuarios.AsNoTracking()
+            .Where(u => u.IdentificadorPublico == fixture.Pasajero).Select(u => u.Correo).SingleAsync();
+    Verificar(correoCompra.Tipo == TipoCorreoSaliente.Compra && correoCompra.Estado == EstadoCorreoSaliente.Simulado &&
+        correoCompra.Destinatario == destinatario && correoCompra.CreadoUtc == primera.Compra.ConfirmadoUtc,
+        "the confirmed purchase stores one simulated email for its passenger");
+    Verificar(correoCompra.Cuerpo.Contains(primera.Compra.CompraId) && correoCompra.Cuerpo.Contains("/pasajero/compras") &&
+        primera.Compra.Tickets.All(t => !correoCompra.Cuerpo.Contains(t.QrOpaco) && correoCompra.Cuerpo.Contains(t.OrigenNombre)),
+        "the purchase email names the purchase, its legs and «Mis compras», without QR values");
 
     var contadoresConfirmados = await LeerContadoresAsync(fixture.ConnectionString);
     var repetidas = await Task.WhenAll(
@@ -114,6 +128,8 @@ static async Task RunAsync(PurchaseFixture fixture, string contrasena)
         "parallel idempotent responses preserve ticket identifiers and QR values");
     Verificar(DictionariesIguales(contadoresConfirmados, await LeerContadoresAsync(fixture.ConnectionString)),
         "same-order retries do not advance counters");
+    Verificar((await LeerCorreosAsync(fixture, aprobado.PagoId)).Single().Id == correoCompra.Id,
+        "parallel retries of a confirmed purchase add no email");
 
     reloj.Definir(aprobado.HoldVenceEn.AddSeconds(1));
     var competencia = await Task.WhenAll(
@@ -192,6 +208,18 @@ static async Task RunAsync(PurchaseFixture fixture, string contrasena)
     await VerificarSinCompraAsync(fixture, tardia.IntentoId);
     Verificar(await BuscarPendienteAsync(fixture, reloj) == tardia.IntentoId,
         "pending-attempt lookup returns an approved payment pending refund even after the hold expired");
+    Verificar((await LeerCorreosAsync(fixture, tardia.PagoId)).Count == 0,
+        "a confirmation rolled back to a pending refund stores no email");
+    var devuelta = tardia.OrdenPendiente with { Estado = EstadoPago.Devuelto, ImportePagado = tardia.ImporteEsperado };
+    await Task.WhenAll(
+        ConciliarAsync(fixture, reloj, tardia, devuelta),
+        ConciliarAsync(fixture, reloj, tardia, devuelta));
+    var avisoDevolucion = (await LeerCorreosAsync(fixture, tardia.PagoId)).Single();
+    Verificar(avisoDevolucion.Tipo == TipoCorreoSaliente.Devolucion && avisoDevolucion.Destinatario == destinatario,
+        "parallel first confirmations of a refund store exactly one refund email");
+    await ConciliarAsync(fixture, reloj, tardia, devuelta);
+    Verificar((await LeerCorreosAsync(fixture, tardia.PagoId)).Single().Id == avisoDevolucion.Id,
+        "a repeated refund synchronization adds no email");
 
     var fallo = await PrepararPagoAsync(fixture, reloj);
     var countersBeforeFailure = await LeerContadoresAsync(fixture.ConnectionString);
@@ -210,6 +238,83 @@ static async Task RunAsync(PurchaseFixture fixture, string contrasena)
     Verificar(DictionariesIguales(countersBeforeFailure, await LeerContadoresAsync(fixture.ConnectionString)),
         "database rollback restores every allocated counter");
     await VerificarSinCompraAsync(fixture, fallo.IntentoId);
+    Verificar((await LeerCorreosAsync(fixture, fallo.PagoId)).Count == 0, "a confirmation that fails before its email is composed stores no email");
+
+    // FIN-043: fallo después de que SaveChanges escribió el correo y antes del commit, en la compra y en la devolución.
+    var revertida = await PrepararPagoAsync(fixture, reloj);
+    var aprobadaRevertida = revertida.OrdenPendiente with { Estado = EstadoPago.Aprobado, ImportePagado = revertida.ImporteEsperado };
+    foreach (var (orden, tipo) in new[]
+    {
+        (aprobadaRevertida, TipoCorreoSaliente.Compra),
+        (aprobadaRevertida with { Estado = EstadoPago.Devuelto }, TipoCorreoSaliente.Devolucion)
+    })
+    {
+        var antes = await LeerEstadoAsync(fixture, revertida.PagoId);
+        var contadoresAntes = await LeerContadoresAsync(fixture.ConnectionString);
+        var interruptor = new FalloAntesDelCommit();
+        var interrumpida = false;
+        try
+        {
+            await ConciliarAsync(fixture, reloj, revertida, orden, interceptor: interruptor);
+        }
+        catch (IOException) when (interruptor.Disparado)
+        {
+            interrumpida = true;
+        }
+        Verificar(interrumpida, $"{tipo}: the fault fires after SaveChanges and before commit");
+        Verificar(await LeerEstadoAsync(fixture, revertida.PagoId) == antes &&
+            DictionariesIguales(contadoresAntes, await LeerContadoresAsync(fixture.ConnectionString)),
+            $"{tipo}: rolling back an already written email leaves emails, purchase, payment and counters unchanged");
+        await ConciliarAsync(fixture, reloj, revertida, orden);
+        var correos = await LeerCorreosAsync(fixture, revertida.PagoId);
+        Verificar(correos.Count == antes.Correos + 1 && correos.Count(c => c.Tipo == tipo) == 1,
+            $"{tipo}: a retry without the fault stores exactly one new email");
+    }
+
+    // FIN-043: primera confirmación concurrente y, después, devolución de una compra ya confirmada.
+    var simultanea = await PrepararPagoAsync(fixture, reloj);
+    var aprobadaSimultanea = simultanea.OrdenPendiente with { Estado = EstadoPago.Aprobado, ImportePagado = simultanea.ImporteEsperado };
+    var carrera = await Task.WhenAll(
+        ConciliarAsync(fixture, reloj, simultanea, aprobadaSimultanea),
+        ConciliarAsync(fixture, reloj, simultanea, aprobadaSimultanea));
+    Verificar(carrera.All(r => r.Compra is not null) &&
+        (await LeerCorreosAsync(fixture, simultanea.PagoId)).Single().Tipo == TipoCorreoSaliente.Compra,
+        "parallel first confirmations store exactly one purchase email");
+    await ConciliarAsync(fixture, reloj, simultanea, aprobadaSimultanea with { Estado = EstadoPago.Devuelto });
+    Verificar((await LeerCorreosAsync(fixture, simultanea.PagoId)).Select(c => c.Tipo).Order()
+            .SequenceEqual([TipoCorreoSaliente.Compra, TipoCorreoSaliente.Devolucion]),
+        "refunding a confirmed purchase keeps its email and adds one refund email");
+
+    // La base rechaza un segundo correo del mismo tipo y pago, y con él revierte toda la confirmación.
+    var duplicada = await PrepararPagoAsync(fixture, reloj);
+    await using (var contexto = CrearContexto(fixture.ConnectionString))
+    {
+        contexto.CorreosSalientes.Add(new CorreoSaliente
+        {
+            Tipo = TipoCorreoSaliente.Compra, PagoId = duplicada.PagoId, Destinatario = destinatario,
+            Asunto = "previo", Cuerpo = "previo", CreadoUtc = reloj.GetUtcNow().UtcDateTime
+        });
+        await contexto.SaveChangesAsync();
+    }
+    var contadoresAntesDuplicado = await LeerContadoresAsync(fixture.ConnectionString);
+    var rechazadoPorBase = false;
+    try
+    {
+        await ConciliarAsync(fixture, reloj, duplicada,
+            duplicada.OrdenPendiente with { Estado = EstadoPago.Aprobado, ImportePagado = duplicada.ImporteEsperado });
+    }
+    catch (DbUpdateException)
+    {
+        rechazadoPorBase = true;
+    }
+    await VerificarSinCompraAsync(fixture, duplicada.IntentoId);
+    await using (var contexto = CrearContexto(fixture.ConnectionString))
+        Verificar(rechazadoPorBase &&
+            (await contexto.Set<Pago>().AsNoTracking().SingleAsync(p => p.Id == duplicada.PagoId)).Estado == EstadoPago.Pendiente,
+            "a duplicated email is rejected by the database and the stored payment is untouched");
+    Verificar(DictionariesIguales(contadoresAntesDuplicado, await LeerContadoresAsync(fixture.ConnectionString)) &&
+        (await LeerCorreosAsync(fixture, duplicada.PagoId)).Single().Asunto == "previo",
+        "the rejected confirmation leaves counters and the stored email untouched");
 
     Console.WriteLine("PASS: approved issuance, same-order idempotency, concurrent seat allocation, rejected retry, late refund savepoint, and counter rollback.");
 
@@ -249,10 +354,10 @@ static async Task PrepararFixtureAsync()
                 Console.WriteLine("Nothing to prepare: the fixture is already prepared and no migration is pending.");
                 return;
             }
-            var permitidas = new[] { "VehiculosAsientos", "IntentoClaveCreacion" };
+            var permitidas = new[] { "VehiculosAsientos", "IntentoClaveCreacion", "CorreoSaliente" };
             var nombres = pendientes.Select(m => m[(m.IndexOf('_') + 1)..]).ToArray();
             if (nombres.Any(n => !permitidas.Contains(n)))
-                throw new HarnessFailure("fixture preparation refused: only the pending migrations VehiculosAsientos and IntentoClaveCreacion may be applied to an existing fixture; no cleanup was attempted");
+                throw new HarnessFailure("fixture preparation refused: only the pending migrations VehiculosAsientos, IntentoClaveCreacion and CorreoSaliente may be applied to an existing fixture; no cleanup was attempted");
             await contexto.Database.MigrateAsync();
             Console.WriteLine($"Applied pending migration(s) {string.Join(", ", nombres)} to the already prepared fixture. Existing fixture values are unchanged.");
             return;
@@ -401,15 +506,19 @@ static async Task<ResultadoConciliacionPago> ConciliarAsync(
     RelojPrueba reloj,
     CompraPrueba prueba,
     OrdenCheckoutMercadoPago orden,
-    DecoradorContadores? decorador = null)
+    DecoradorContadores? decorador = null,
+    IInterceptor? interceptor = null)
 {
-    await using var contexto = CrearContexto(fixture.ConnectionString);
+    await using var contexto = interceptor is null
+        ? CrearContexto(fixture.ConnectionString)
+        : new BerrutiDbContext(new DbContextOptionsBuilder<BerrutiDbContext>()
+            .UseMySQL(fixture.ConnectionString).AddInterceptors(interceptor).Options);
     var rawCounters = new ContadoresRepository(contexto, new Correlativo());
     var intentos = new IntentosCompraRepository(contexto, rawCounters, new ParametrosCompra { HoldMinutos = 15 }, reloj);
     IContadoresRepository confirmationCounters = decorador is null
         ? rawCounters
         : decorador.ConDelegado(rawCounters);
-    return await new ConfirmacionesCompraRepository(contexto, intentos, confirmationCounters, reloj)
+    return await new ConfirmacionesCompraRepository(contexto, intentos, confirmationCounters, reloj, new ParametrosCorreos())
         .ConciliarAsync(fixture.Pasajero, prueba.PagoId, orden);
 }
 
@@ -429,6 +538,21 @@ static async Task VerificarPersistenciaAsync(PurchaseFixture fixture, string int
                          where servicio.IntentoId == intentoId
                          select ticket.Id).CountAsync();
     Verificar(tickets == expectedTickets, "all expected ticket rows are persisted");
+}
+
+static async Task<List<CorreoSaliente>> LeerCorreosAsync(PurchaseFixture fixture, string pagoId)
+{
+    await using var contexto = CrearContexto(fixture.ConnectionString);
+    return await contexto.CorreosSalientes.AsNoTracking().Where(c => c.PagoId == pagoId).ToListAsync();
+}
+
+static async Task<(int Correos, int Compras, EstadoPago Estado, DateTime? DevolucionConfirmadaUtc)> LeerEstadoAsync(
+    PurchaseFixture fixture, string pagoId)
+{
+    await using var contexto = CrearContexto(fixture.ConnectionString);
+    var pago = await contexto.Set<Pago>().AsNoTracking().SingleAsync(p => p.Id == pagoId);
+    return (await contexto.CorreosSalientes.CountAsync(c => c.PagoId == pagoId),
+        await contexto.Set<Compra>().CountAsync(c => c.PagoId == pagoId), pago.Estado, pago.DevolucionConfirmadaUtc);
 }
 
 static async Task VerificarSinCompraAsync(PurchaseFixture fixture, string intentoId)
@@ -538,6 +662,19 @@ sealed class DecoradorContadores(
     {
         _inner = inner;
         return this;
+    }
+}
+
+// Corta la confirmación cuando EF ya ejecutó los INSERT/UPDATE, antes de que la transacción se confirme.
+sealed class FalloAntesDelCommit : SaveChangesInterceptor
+{
+    public bool Disparado { get; private set; }
+
+    public override ValueTask<int> SavedChangesAsync(
+        SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken = default)
+    {
+        Disparado = true;
+        throw new IOException("Injected failure after SaveChanges and before commit.");
     }
 }
 

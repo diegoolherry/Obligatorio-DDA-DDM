@@ -158,6 +158,11 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 - **Relaciones:** une `dispositivo` y `servicio`; `posicion_recibida` apunta a esta asociación.
 - **Por qué:** *rationale:* cada posición aceptada puede atribuirse al par correcto. La vigencia y autorización se comprueban en API; una publicación rechazada no crea posición.
 
+### `correo_saliente`
+- **Propósito:** dejar constancia del aviso al pasajero por una compra confirmada o una devolución (FIN-043), con envío simulado.
+- **Relaciones:** referencia el `pago`; el destinatario es el correo del usuario dueño del intento, copiado al registrar.
+- **Por qué:** se guarda en la misma transacción que la compra o la devolución, así no se pierde ni se duplica; el índice único por tipo y pago lo respalda en la base.
+
 ## Ampliación final: rutas, salidas y asientos por intervalo
 
 El [modelo complementario de la entrega final](data-model.md#5-modelo-conceptual-complementario-de-la-entrega-final) propone los siguientes conceptos fuera de los 17 del UML MVP. Son mejoras del equipo, no exigencias académicas explícitas. Ruta, parada en ruta y calendario ya están implementados en FIN-001 como un catálogo que genera `Servicio` fechados (ver el [modelo](data-model.md#5-modelo-conceptual-complementario-de-la-entrega-final)); vehículos, asientos y ocupación siguen como propuesta.
