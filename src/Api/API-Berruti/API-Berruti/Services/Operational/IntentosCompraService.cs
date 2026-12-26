@@ -22,12 +22,20 @@ public class IntentosCompraService : IIntentosCompraService
         CancellationToken cancellationToken = default)
     {
         ValidarSolicitud(identificadorPublico, solicitud);
+        var (cotizacion, asientosPorOrden) = await CotizarSeleccionAsync(_repository, _itinerarios, solicitud);
+        return await _repository.CrearAsync(identificadorPublico, cotizacion, new SolicitudReserva(asientosPorOrden, solicitud.ClaveCreacion), cancellationToken);
+    }
+
+    // Resuelve la selección contra lo que se ofrece ahora, con el precio del servidor. La usan la compra web y el mostrador.
+    internal static async Task<(ItinerarioDto Itinerario, IReadOnlyDictionary<int, int> AsientosPorOrden)> CotizarSeleccionAsync(
+        IIntentosCompraRepository repository, IItinerariosService itinerarios, IniciarIntentoCompraRequestDto solicitud)
+    {
         var selecciones = solicitud.Tramos.OrderBy(tramo => tramo.Orden).ToList();
         if (selecciones.Select(tramo => tramo.Orden).Distinct().Count() != selecciones.Count ||
             selecciones.Select(tramo => tramo.ServicioId).Distinct(StringComparer.Ordinal).Count() != selecciones.Count)
             throw new ArgumentException("Los órdenes y servicios seleccionados deben ser únicos.", nameof(solicitud));
 
-        var servicios = await _repository.BuscarServiciosAsync(selecciones.Select(tramo => tramo.ServicioId).ToArray());
+        var servicios = await repository.BuscarServiciosAsync(selecciones.Select(tramo => tramo.ServicioId).ToArray());
         if (servicios.Count != selecciones.Count)
             throw new KeyNotFoundException("Uno o más servicios seleccionados no existen.");
 
@@ -39,7 +47,7 @@ public class IntentosCompraService : IIntentosCompraService
         var origen = seleccionados[0].OrigenId;
         var destino = seleccionados[^1].DestinoId;
         var fecha = DateOnly.FromDateTime(seleccionados[0].Servicio.Salida);
-        var ofrecidos = await _itinerarios.BuscarAsync(origen, destino, fecha);
+        var ofrecidos = await itinerarios.BuscarAsync(origen, destino, fecha);
         var idsSolicitados = selecciones.Select(seleccion => seleccion.ServicioId).ToArray();
         var cotizacion = ofrecidos.FirstOrDefault(ofrecido =>
             ofrecido.Tramos.Select(tramo => tramo.ServicioId).SequenceEqual(idsSolicitados, StringComparer.Ordinal));
@@ -51,7 +59,7 @@ public class IntentosCompraService : IIntentosCompraService
         var asientosPorOrden = selecciones
             .Where(seleccion => seleccion.NumeroAsiento is not null)
             .ToDictionary(seleccion => ordenOfrecidoPorServicio[seleccion.ServicioId], seleccion => seleccion.NumeroAsiento!.Value);
-        return await _repository.CrearAsync(identificadorPublico, cotizacion, new SolicitudReserva(asientosPorOrden, solicitud.ClaveCreacion), cancellationToken);
+        return (cotizacion, asientosPorOrden);
     }
 
     public Task<IniciarIntentoCompraResponseDto> ConsultarAsync(
@@ -66,7 +74,7 @@ public class IntentosCompraService : IIntentosCompraService
         return _repository.ConsultarAsync(identificadorPublico, intentoId, cancellationToken);
     }
 
-    private static void ValidarSolicitud(string identificadorPublico, IniciarIntentoCompraRequestDto solicitud)
+    internal static void ValidarSolicitud(string identificadorPublico, IniciarIntentoCompraRequestDto solicitud)
     {
         if (string.IsNullOrWhiteSpace(identificadorPublico))
             throw new ArgumentException("La identidad pública del pasajero es obligatoria.", nameof(identificadorPublico));

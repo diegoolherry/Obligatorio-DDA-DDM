@@ -13,8 +13,14 @@
     <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\IntentosCompraRepository.cs" />
     <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\IntentosPendientesRepository.cs" />
     <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Services\Operational\AbonosService.cs" />
-    <!-- El mostrador usa DTOs de administración; lo cubre tests/CounterAuthorization. -->
+    <!-- El mostrador usa DTOs de administración y EF; lo cubren tests/CounterAuthorization y tests/CounterSales. -->
     <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Controllers\Operational\MostradorController.cs" />
+    <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Controllers\Operational\VentasMostradorController.cs" />
+    <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\DTOs\Operational\VentaMostradorDto.cs" />
+    <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Services\Operational\IVentasMostradorService.cs" />
+    <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Services\Operational\VentasMostradorService.cs" />
+    <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\IVentasMostradorRepository.cs" />
+    <Compile Remove="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Operational\ISeleccionCompra.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Repositories\Administration\ExcepcionesAdministracion.cs" Link="Production\Repositories\Administration\ExcepcionesAdministracion.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Data\EscenarioOperativoDemo.cs" Link="Production\Data\EscenarioOperativoDemo.cs" />
     <Compile Include="..\..\src\Api\API-Berruti\API-Berruti\Services\Vehiculos\*.cs" Link="Production\Services\Vehiculos\%(Filename)%(Extension)" />

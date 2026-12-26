@@ -138,6 +138,19 @@ Qué comprueba `--run` (sale con código 0 si todo pasa, 1 ante el primer fallo 
 
 La suite no prueba permisos del rol Administrador ni el HTTP real: llama al controlador directamente. La carrera es probabilística: no garantiza haber observado ambos desenlaces en una corrida.
 
+## Suite MySQL de venta en mostrador (FIN-045-02)
+
+`tests/CounterSales` comprueba la venta en efectivo por HTTP contra el API real y MySQL real: autorización, idempotencia, rechazos sin efectos, carreras contra la compra web y entre vendedores, validación por el cobrador y que la venta no se pueda operar por las rutas web. La confirmación web se hace con el repositorio real y una orden simulada: no necesita Mercado Pago. Usa la misma base y variables que la suite siguiente.
+
+```powershell
+dotnet run --project tests/CounterSales -- --migrate --allow-test-db-writes
+dotnet run --project tests/CounterSales -- --run --allow-test-db-writes
+```
+
+`--migrate` exige la base vacía; `--run`, la base migrada (sirve la que deja `--migrate`: los dos comandos corren en ese orden desde una base vacía). Las filas se conservan.
+
+**Ejecutada el 2026-12-26** sobre una instancia descartable de MySQL 26.7.0: `--migrate` 12/12 PASS y `--run` 89/89 PASS en esa secuencia; `tests/CounterAuthorization` 8/8 y 94/94, `tests/MySqlPurchase` 594, `tests/MySqlAbonos` 126, `tests/MySqlAdministration` 126, `tests/MySqlTicketValidation` 32 y `tests/MySqlVehicles` 173 PASS.
+
 ## Suite MySQL de agencias y mostrador (FIN-045-01)
 
 `tests/CounterAuthorization` comprueba las agencias, el rol `Vendedor` y la autorización de mostrador por HTTP contra el API real (proceso aparte en `Production`, con HTTPS declarado por un proxy simulado) y MySQL real. Usa la misma base y cuenta de `PurchaseTests`, con `BERUTI_MYSQL_PURCHASE_TEST_CONNECTION` y `DemoSeed__Contrasena`.
@@ -148,10 +161,10 @@ dotnet run --project tests/CounterAuthorization -- --run --allow-test-db-writes
 ```
 
 - `--migrate` exige la base **vacía**: la deja con el esquema anterior, la puebla y aplica las migraciones pendientes.
-- `--migrate` comprueba además que la siembra 2027 no quede a medias y que revertir la migración con un vendedor no borre nada.
+- `--migrate` comprueba además que la siembra 2027 no quede a medias y que revertir la migración con un vendedor no borre nada. Después vuelve a aplicar todas las migraciones, así `--run` puede correr sobre la misma base.
 - `--run` exige la base migrada (sirve la que deja `--migrate` o `tests/MySqlPurchase --prepare`; si falta el rol `Vendedor`, lo crea). Crea y borra un trigger sobre `auditoria_administrativa` para forzar fallas, así que la cuenta necesita ese permiso. Las filas se conservan.
 
-**Ejecutada el 2026-12-26** sobre instancias descartables de MySQL 26.7.0 en loopback:3306: `--migrate` 8/8 PASS y `--run` 88/88 PASS. En la misma jornada, `tests/MySqlAdministration --run` dio 125 PASS (sobre la base ya usada por `--run`, que tiene todos los roles), `tests/MySqlPurchase --run` 594 PASS y `tests/MySqlAbonos --run` 126 PASS.
+**Ejecutada el 2026-12-26** sobre instancias descartables de MySQL 26.7.0 en loopback:3306: `--migrate` 8/8 PASS y `--run` 88/88 PASS. En la misma jornada, `tests/MySqlAdministration --run` dio 125 PASS (sobre la base ya usada por `--run`, que tiene todos los roles), `tests/MySqlPurchase --run` 594 PASS y `tests/MySqlAbonos --run` 126 PASS. Con la venta en mostrador (FIN-045-02), la secuencia `--migrate` y `--run` desde una base vacía dio 9/9 y 94/94 PASS.
 
 ## Pantallas Web de abonos (MVP-006, T3)
 

@@ -2100,6 +2100,94 @@
         }
       }
     },
+    "/api/mostrador/ventas": {
+      "post": {
+        "tags": [
+          "VentasMostrador"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVentaMostradorDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVentaMostradorDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudVentaMostradorDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaMostradorDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaMostradorDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaMostradorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mostrador/ventas/{ventaId}": {
+      "get": {
+        "tags": [
+          "VentasMostrador"
+        ],
+        "parameters": [
+          {
+            "name": "ventaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaMostradorDetalleDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaMostradorDetalleDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VentaMostradorDetalleDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/mapa/viajes": {
       "get": {
         "tags": [
@@ -5560,6 +5648,51 @@
           }
         }
       },
+      "SolicitudVentaMostradorDto": {
+        "required": [
+          "claveVenta",
+          "tramos",
+          "importeEsperado"
+        ],
+        "type": "object",
+        "properties": {
+          "claveVenta": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "tramos": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeleccionTramoCompraDto"
+            }
+          },
+          "importeEsperado": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "nombre": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contacto": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "SugerenciaViajeDto": {
         "type": "object",
         "properties": {
@@ -6017,6 +6150,88 @@
           }
         }
       },
+      "VentaMostradorDetalleDto": {
+        "type": "object",
+        "properties": {
+          "nombrePasajero": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "contactoPasajero": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "ventaId": {
+            "type": "string"
+          },
+          "confirmadoUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "importeTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "moneda": {
+            "type": "string"
+          },
+          "medioPago": {
+            "type": "string"
+          },
+          "agencia": {
+            "$ref": "#/components/schemas/AgenciaDto"
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketEmitidoDto"
+            }
+          }
+        }
+      },
+      "VentaMostradorDto": {
+        "type": "object",
+        "properties": {
+          "ventaId": {
+            "type": "string"
+          },
+          "confirmadoUtc": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "importeTotal": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "moneda": {
+            "type": "string"
+          },
+          "medioPago": {
+            "type": "string"
+          },
+          "agencia": {
+            "$ref": "#/components/schemas/AgenciaDto"
+          },
+          "tickets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketEmitidoDto"
+            }
+          }
+        }
+      },
       "ViajeEnCursoDto": {
         "type": "object",
         "properties": {
@@ -6193,6 +6408,9 @@
     },
     {
       "name": "ValidacionesTicket"
+    },
+    {
+      "name": "VentasMostrador"
     },
     {
       "name": "MapaPublico"

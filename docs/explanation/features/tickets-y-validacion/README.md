@@ -23,7 +23,7 @@ status: current
 - El pasajero consulta sus tickets (uno por tramo comprado) y muestra el QR de cada uno. En Mobile, también desde una copia local sin conexión.
 - El cobrador elige un servicio asignado, escanea un QR y la API decide el resultado. El mismo endpoint acepta [abonos](../abonos/README.md).
 
-La emisión de tickets pertenece a [compra y pagos](../compra-y-pagos/README.md). Los contratos HTTP están en [api.md](../../../reference/api.md).
+La emisión de tickets pertenece a [compra y pagos](../compra-y-pagos/README.md), también la de una venta de mostrador (FIN-045-02): esos tickets se validan igual y no aparecen en la cuenta de ningún pasajero. Los contratos HTTP están en [api.md](../../../reference/api.md).
 
 ## Componentes (C4 nivel 3)
 

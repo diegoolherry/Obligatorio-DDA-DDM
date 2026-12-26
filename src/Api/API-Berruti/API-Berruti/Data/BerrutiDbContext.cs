@@ -246,6 +246,37 @@ public class BerrutiDbContext : DbContext
         ConfigurarVehiculos(modelo);
         ConfigurarAsistente(modelo);
         ConfigurarAgencias(modelo);
+        ConfigurarVentasMostrador(modelo);
+    }
+
+    // FIN-045-02: datos de la venta de mostrador; la compra, el pago y los tickets son los mismos que los de la Web.
+    private static void ConfigurarVentasMostrador(ModelBuilder modelo)
+    {
+        var venta = modelo.Entity<VentaMostrador>();
+        venta.ToTable("venta_mostrador", t => t.HasCheckConstraint("ck_venta_mostrador_medio", "medio_pago IN ('Efectivo')"));
+        venta.HasKey(v => v.CompraId);
+        venta.Property(v => v.CompraId).HasColumnName("compra_id").HasMaxLength(8)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
+        venta.Property(v => v.VendedorId).HasColumnName("vendedor_id").HasMaxLength(8)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        venta.Property(v => v.AgenciaId).HasColumnName("agencia_id").HasMaxLength(36)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        venta.Property(v => v.MedioPago).HasColumnName("medio_pago").HasConversion<string>().HasMaxLength(16).IsRequired();
+        venta.Property(v => v.ClaveVenta).HasColumnName("clave_venta").HasColumnType("char(36)")
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        venta.Property(v => v.Huella).HasColumnName("huella").HasColumnType("char(64)")
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        venta.Property(v => v.NombrePasajero).HasColumnName("nombre_pasajero").HasMaxLength(100)
+            .ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation(Utf8);
+        venta.Property(v => v.ContactoPasajero).HasColumnName("contacto_pasajero").HasMaxLength(100)
+            .ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation(Utf8);
+        venta.HasOne<Compra>().WithOne().HasForeignKey<VentaMostrador>(v => v.CompraId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_venta_mostrador_compra");
+        venta.HasOne<Usuario>().WithMany().HasForeignKey(v => v.VendedorId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_venta_mostrador_vendedor");
+        venta.HasOne<Agencia>().WithMany().HasForeignKey(v => v.AgenciaId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_venta_mostrador_agencia");
+        venta.HasIndex(v => new { v.VendedorId, v.ClaveVenta }).IsUnique().HasDatabaseName("uq_venta_mostrador_vendedor_clave");
     }
 
     // FIN-045-01: agencias y vínculo de cada vendedor con una sola.
@@ -505,11 +536,20 @@ public class BerrutiDbContext : DbContext
     private static void ConfigurarIntentosCompra(ModelBuilder modelo)
     {
         var intento = modelo.Entity<IntentoCompra>();
-        intento.ToTable("intento_compra", t => t.HasCheckConstraint("ck_intento_compra_plazo", "hold_vence_utc > creado_utc"));
+        intento.ToTable("intento_compra", t =>
+        {
+            t.HasCheckConstraint("ck_intento_compra_plazo", "hold_vence_utc > creado_utc");
+            // FIN-045-02: una compra web sigue exigiendo su pasajero; la de mostrador no tiene ninguno.
+            t.HasCheckConstraint("ck_intento_compra_canal",
+                "(canal = 'Web' AND usuario_id IS NOT NULL) OR (canal = 'Mostrador' AND usuario_id IS NULL)");
+        });
         intento.HasKey(i => i.Id);
         intento.Property(i => i.Id).HasColumnName("intento_id").HasMaxLength(8)
             .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
         intento.Property(i => i.UsuarioId).HasColumnName("usuario_id").HasMaxLength(8)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired(false);
+        // La columna tiene DEFAULT 'Web' en la migración: las filas anteriores y las altas sin canal son web.
+        intento.Property(i => i.Canal).HasColumnName("canal").HasConversion<string>().HasMaxLength(16)
             .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
         intento.Property(i => i.CreadoUtc).HasColumnName("creado_utc").HasColumnType("datetime(6)").IsRequired()
             .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));

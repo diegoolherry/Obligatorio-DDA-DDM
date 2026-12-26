@@ -323,7 +323,66 @@ Un vendedor tiene a lo sumo una agencia: `vendedor_agencia` usa el usuario como 
 | Cuenta inactiva o que en la base ya no es vendedora | `403 vendedorNoAutorizado` |
 | Vendedor sin agencia | `403 vendedorSinAgencia` |
 
-Las comprobaciones están en `tests/CounterAuthorization` ([cómo correrlas](../how-to/purchase-test-checks.md#suite-mysql-de-agencias-y-mostrador-fin-045-01)). La venta de mostrador todavía no existe (FIN-045-02).
+Las comprobaciones están en `tests/CounterAuthorization` ([cómo correrlas](../how-to/purchase-test-checks.md#suite-mysql-de-agencias-y-mostrador-fin-045-01)). La venta está en la sección siguiente.
+
+### Venta en efectivo (FIN-045-02)
+
+| Ruta | Rol | Contrato |
+| --- | --- | --- |
+| `POST /api/mostrador/ventas` | `Vendedor` (activo y con agencia, leído de la base) | Vende y emite en una transacción. `201` con la venta y `Location`; `200` con la misma venta si se repite la clave con el mismo contenido. |
+| `GET /api/mostrador/ventas/{ventaId}` | `Vendedor` de la agencia de la venta, o `Administrador` | `200` con la venta, el mismo QR y los datos opcionales, para reimprimir. `404` si no existe, es de otra agencia o es una compra web. |
+
+Cuerpo del `POST`:
+
+```json
+{
+  "claveVenta": "guid generado por el cliente",
+  "tramos": [{ "orden": 1, "servicioId": "…", "numeroAsiento": 12 }],
+  "importeEsperado": 300,
+  "nombre": "opcional",
+  "contacto": "opcional"
+}
+```
+
+- `tramos` es la misma selección que `POST /api/intentos-compra`: un itinerario de los que ofrece la búsqueda (directo o con transbordo; no hay ida y vuelta en una venta). Sin `numeroAsiento` el servidor asigna uno; en un servicio sin asientos numerados no se admite y, como en la Web, no hay cupo por asiento.
+- El cliente no envía precio, agencia ni vendedor: el precio es la tarifa vigente y lo demás sale de la sesión. `importeEsperado` es el total que se le mostró al vendedor; si no coincide no se vende.
+- `claveVenta` es única por vendedor. Reintentar con la misma clave devuelve la venta aunque después hayan cambiado la tarifa o los asientos, o el servicio haya salido.
+- `nombre` y `contacto` son texto libre de hasta 100 caracteres una vez recortados; vacío es `null`. Solo los devuelve el `GET`.
+
+Respuesta:
+
+```json
+{
+  "ventaId": "CO-12",
+  "confirmadoUtc": "2026-12-26T15:00:00Z",
+  "importeTotal": 300.00,
+  "moneda": "UYU",
+  "medioPago": "efectivo",
+  "agencia": { "id": "…", "nombre": "…" },
+  "tickets": [{ "ticketId": "TI-20", "orden": 1, "servicioId": "…", "tramoId": "…", "origenNombre": "…", "destinoNombre": "…",
+    "salida": "2027-01-05T09:00:00", "llegada": "2027-01-05T10:00:00", "importe": 300.00,
+    "politicaAsiento": "asignacionAutomatica", "numeroAsiento": 12, "qrOpaco": "64 hexadecimales" }]
+}
+```
+
+El `GET` agrega `nombrePasajero` y `contactoPasajero`. `salida` y `llegada` son hora local de Uruguay.
+
+| Rechazo | Respuesta |
+| --- | --- |
+| Sin sesión | `401` |
+| Otro rol (en el `POST`, también `Administrador`) | `403` sin cuerpo |
+| Vendedor inactivo, ya no vendedor o sin agencia | `403 vendedorNoAutorizado` / `vendedorSinAgencia` |
+| Solicitud incompleta, selección que no se ofrece, asiento en un servicio sin numeración, dato de más de 100 caracteres | `400` |
+| Servicio inexistente | `404` |
+| El total ya no es `importeEsperado` | `409 importeCambiado`, con `importeActual` |
+| Asiento ocupado (incluida una reserva web vigente) o sin lugar | `409 asientoNoDisponible` |
+| Algún servicio ya salió (hora de Uruguay) | `409 servicioYaSalio` |
+| Clave usada con otro contenido | `409 claveReutilizada` |
+| La base abortó por otra operación simultánea, o el servicio se editó o borró mientras se vendía | `409 ventaConcurrente`: reintentar con la misma clave |
+
+Los `403` y `409` con código llevan `{ "codigo", "mensaje" }`. Una venta rechazada no deja filas ni consume identificadores.
+
+No llama a Mercado Pago ni registra correos. El pago en efectivo no se puede operar por las rutas de intento y pago de la Web: el intento de una venta no pertenece a ninguna cuenta, así que responden `404`; tampoco aparece en «Mis compras» ni en `GET /api/tickets`. El cobrador valida sus tickets con `POST /api/validaciones-ticket`, igual que los web. Las comprobaciones están en `tests/CounterSales`.
 
 ## Registro de operaciones administrativas de abonos (MVP-007-04)
 

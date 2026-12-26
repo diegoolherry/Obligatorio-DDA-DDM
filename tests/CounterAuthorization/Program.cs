@@ -159,6 +159,13 @@ async Task MigracionAsync()
     var quedan = await Escalar("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('agencia', 'vendedor_agencia')");
     Comprobar("revertir la migración con un vendedor falla sin borrar agencias ni vínculos",
         reversa is not null && quedan == 2 && await Escalar("SELECT COUNT(*) FROM vendedor_agencia") == 1, $"tablas={quedan}");
+
+    // La reversa rechazada deja revertidas las migraciones posteriores: --run necesita el esquema completo.
+    var reaplicacion = await Capturar(async () => { await using var db = Contexto(); await db.Database.MigrateAsync(); });
+    await using var final = Contexto();
+    var pendientes = (await final.Database.GetPendingMigrationsAsync()).ToList();
+    Comprobar("--migrate termina con todas las migraciones aplicadas", reaplicacion is null && pendientes.Count == 0,
+        reaplicacion?.Message ?? string.Join(", ", pendientes));
 }
 
 async Task RecorridoAsync()
@@ -186,6 +193,7 @@ async Task RecorridoAsync()
 
     const string Agencias = "/api/administracion/agencias";
     const string Mostrador = "/api/mostrador/agencia";
+    const string Ventas = "/api/mostrador/ventas";
     string Vinculo(string publico) => $"/api/administracion/usuarios/{publico}/agencia";
     string Rol(string publico) => $"/api/administracion/usuarios/{publico}/rol";
     Task<string> Foto() => Texto("SELECT CONCAT('a', agencia_id, nombre) FROM agencia UNION ALL "
@@ -212,7 +220,7 @@ async Task RecorridoAsync()
     // ---------- 401 sin sesión ----------
     var antes = await Capturar(async () => { await Foto(); }) is null ? await Foto() : "";
     foreach (var (metodo, ruta) in new[] { (HttpMethod.Get, Agencias), (HttpMethod.Post, Agencias), (HttpMethod.Put, Agencias + "/x"),
-        (HttpMethod.Put, Vinculo(vendedor.Publico)), (HttpMethod.Get, Mostrador) })
+        (HttpMethod.Put, Vinculo(vendedor.Publico)), (HttpMethod.Get, Mostrador), (HttpMethod.Post, Ventas), (HttpMethod.Get, Ventas + "/CO-1") })
     {
         var r = await api.EnviarAsync(metodo, ruta, null, new { nombre = "x", agenciaId = "x" });
         Comprobar($"401 sin sesión: {metodo} {ruta.Replace(vendedor.Publico, "{id}")}", r.Estado == 401 && r.Cuerpo == "", $"{r.Estado}");
@@ -344,6 +352,8 @@ async Task RecorridoAsync()
     {
         var r = await api.EnviarAsync(HttpMethod.Get, Mostrador, token);
         Comprobar($"403 {nombre} en el mostrador", r.Estado == 403, $"{r.Estado}");
+        var venta = await api.EnviarAsync(HttpMethod.Post, Ventas, token, new { });
+        Comprobar($"403 {nombre} al vender en el mostrador", venta.Estado == 403 && await Foto() == antes, $"{venta.Estado}");
     }
 
     // Todas las acciones del API: el vendedor solo pasa en las del mostrador, las públicas y las de la propia sesión.
@@ -357,6 +367,9 @@ async Task RecorridoAsync()
         "POST /api/autenticacion/recuperacion", "POST /api/autenticacion/registro", "POST /api/autenticacion/restablecimiento"];
     Comprobar("las acciones sin autorización son exactamente las públicas conocidas",
         publicas.SequenceEqual(publicasEsperadas), string.Join(", ", publicas));
+    var deMostrador = acciones.Where(a => a.Roles.Contains("Vendedor")).Select(a => $"{a.Metodo} {a.Ruta} {string.Join(",", a.Roles)}").Order(StringComparer.Ordinal).ToArray();
+    Comprobar("las acciones de mostrador y sus roles son exactamente las conocidas", deMostrador.SequenceEqual(
+        ["GET /api/mostrador/agencia Vendedor", "GET /api/mostrador/ventas/x Vendedor,Administrador", "POST /api/mostrador/ventas Vendedor"]), string.Join("; ", deMostrador));
     var ajenas = acciones.Where(a => a.Roles.Length > 0 && !a.Roles.Contains("Vendedor")).ToList();
     var admitidas = new List<string>();
     foreach (var accion in ajenas)

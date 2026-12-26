@@ -54,6 +54,8 @@ Qué datos guarda y mueve el sistema, dónde quedan y quién puede leerlos.
 | `pago.clave_creacion` (`external_reference`), `clave_devolucion`, `orden_proveedor_id` | Restringida (pago) | Solo la API | Mercado Pago |
 | `pago.checkout_url` | Restringida (pago) | El pasajero dueño | Web y Mobile; navegador en Mercado Pago |
 | `tramo_pago`, `compra`, `compra_servicio` | Personal y pago | El pasajero dueño | Web y Mobile |
+| `venta_mostrador` (`vendedor_id`, `agencia_id`, `medio_pago`, `clave_venta`, `huella`) | Personal y pago | Vendedores de la agencia y Administrador (agencia y medio de pago); vendedor, clave y huella no salen | Web |
+| `venta_mostrador.nombre_pasajero`, `contacto_pasajero` (texto libre, opcionales) | Personal | Solo vendedores de la agencia de la venta y Administrador (`GET /api/mostrador/ventas/{ventaId}`). No los ve el cobrador ni se imprimen en el ticket (decisión de Diego, 2026-12-26) | Solo la base y esa respuesta; no van a correos ni logs. Retención: `TBD (owner: TBD)` |
 
 El sistema no tiene columnas de tarjeta: el pago se completa en Checkout Pro ([ADR 0003](../adr/0003-mercado-pago-orders-en-test.md)). Los campos están en [datos de compra y pagos](../features/compra-y-pagos/data.md).
 
