@@ -18,7 +18,7 @@ El [backlog](tasks.json) y el [informe académico](project-report.md) son las fu
 | Lector | Orden sugerido |
 | --- | --- |
 | Persona nueva en el código | [Primer arranque](tutorials/first-local-run.md) → [Contexto](explanation/architecture/c4-context.md) → [Contenedores](explanation/architecture/c4-containers.md) → [Glosario](reference/glossary.md) → la [funcionalidad](#funcionalidades) a tocar |
-| Revisión o defensa | [MVP](explanation/mvp.md) → [Requisitos](reference/requirements.md) → [ADR](#decisiones-adr) → [Modelo de amenazas](explanation/security/threat-model.md) → [Informe](project-report.md) |
+| Revisión o defensa | [MVP](explanation/mvp.md) → [Requisitos](reference/requirements.md) → [ADR](#decisiones-adr) → [Clasificación de datos](explanation/security/data-classification.md) → [Informe](project-report.md) |
 | Operación | [Despliegue](explanation/architecture/deployment.md) → [Railway](how-to/deploy-railway.md) → [Configuración](reference/configuration.md) → [Errores](reference/errors.md) → [Problemas conocidos](how-to/troubleshooting.md) |
 
 ## Autoridad del proyecto
@@ -90,7 +90,6 @@ El [backlog](tasks.json) y el [informe académico](project-report.md) son las fu
 ### Seguridad
 
 - [Clasificación de datos](explanation/security/data-classification.md): qué datos se guardan y su sensibilidad.
-- [Modelo de amenazas](explanation/security/threat-model.md): STRIDE por límite de confianza.
 
 ### Decisiones (ADR)
 

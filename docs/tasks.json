@@ -2225,13 +2225,13 @@
       "completedBy": null,
       "dependencies": [],
       "acceptanceCriteria": [
-        "Los documentos nuevos se ubican en docs/explanation/{architecture,adr,security,features} y docs/reference/, cubren todas las áreas planificadas y las siete funcionalidades, y quedan enlazados desde un mapa en docs/ y desde el README raíz.",
+        "Los documentos nuevos se ubican en docs/explanation/{architecture,adr,security,features} y docs/reference/, cubren todas las áreas planificadas y las siete funcionalidades, y quedan enlazados desde un mapa en docs/ y desde el README raíz. El modelo de amenazas queda excluido del repositorio público por decisión de Diego.",
         "Cada afirmación se basa en código, configuración o documentación existente; lo deducido se marca como inferido, lo que no tiene fuente queda como TBD con pregunta abierta y no se incluyen secretos ni datos personales.",
         "Los documentos nuevos están en español, tienen front matter (salvo los generados), usan diagramas Mermaid admitidos y docs-check.mjs no reporta problemas en ellos.",
         "El README raíz y docs/explanation/data-model.md corrigen el estado desactualizado y el enlace roto, marcando lo superado sin borrarlo.",
         "Las contradicciones entre código, documentación e intención se informan como hallazgos, sin cambios de código fuente, y la tarea permanece en progreso hasta la revisión cruzada de Enzo."
       ],
-      "evidence": "Trabajo en curso en la rama docs/fin-046-documentacion-arquitectura.\nRevisión cruzada pendiente (Enzo)."
+      "evidence": "PRs #245, #246, #247 y #248; commits f829712..1f5e0b8.\nEnlaces relativos sin roturas; docs-check.mjs: sin enlaces rotos, documentos desactualizados ni problemas de Mermaid; 27 documentos previos sin front matter.\nRevisión cruzada pendiente (Enzo)."
     }
   ]
 }

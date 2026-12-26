@@ -18,7 +18,7 @@ status: current
 
 # Clasificación de datos
 
-Qué datos guarda y mueve el sistema, dónde quedan y quién puede leerlos. Las amenazas están en el [modelo de amenazas](threat-model.md).
+Qué datos guarda y mueve el sistema, dónde quedan y quién puede leerlos.
 
 **Las etiquetas son una propuesta** de este documento; el equipo no las aprobó. La retención y la base legal son `TBD (owner: TBD)` salvo donde se indica: el [informe, §6](../../project-report.md#6-ambientes-factibilidad-y-recursos) da la privacidad de cuentas y ubicación por **pendiente**. La demo usa datos ficticios ([guía de Railway](../../how-to/deploy-railway.md)).
 
