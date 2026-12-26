@@ -39,8 +39,30 @@ public class AuthenticationController : ControllerBase
             Mensaje = "Ya existe una cuenta con ese correo." });
     }
 
-    // JWT sin estado: el servidor no guarda ni revoca nada. El cliente descarta el token, que sigue
-    // siendo válido hasta su vencimiento (`exp`) si alguien lo conserva.
+    // FIN-044: el pedido responde siempre lo mismo para un correo válido; no revela si la cuenta existe.
+    [AllowAnonymous]
+    [RecuperacionSoloEnDesarrollo]
+    [HttpPost("recuperacion")]
+    public async Task<ActionResult<RespuestaRecuperacionDto>> Recuperar(SolicitudRecuperacionDto solicitud,
+        [FromServices] IRecuperacionService recuperacion)
+    {
+        await recuperacion.SolicitarAsync(solicitud);
+        return Accepted(new RespuestaRecuperacionDto());
+    }
+
+    [AllowAnonymous]
+    [RecuperacionSoloEnDesarrollo]
+    [HttpPost("restablecimiento")]
+    public async Task<IActionResult> Restablecer(SolicitudRestablecimientoDto solicitud,
+        [FromServices] IRecuperacionService recuperacion)
+    {
+        if (await recuperacion.RestablecerAsync(solicitud)) return NoContent();
+        return BadRequest(new RespuestaErrorIngresoDto { Codigo = "enlaceInvalido",
+            Mensaje = "El enlace no es válido o ya venció. Pedí uno nuevo." });
+    }
+
+    // La salida no guarda nada en el servidor: el cliente descarta el token, que sigue siendo válido hasta su
+    // vencimiento (`exp`) si alguien lo conserva. Solo un restablecimiento de contraseña (FIN-044) lo invalida antes.
     [Authorize]
     [HttpPost("salida")]
     public IActionResult Salir() => NoContent();

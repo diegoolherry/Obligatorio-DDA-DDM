@@ -148,6 +148,11 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 - **Relaciones:** referencia ambas tablas con par (`usuario_id`, `rol_id`) como clave propuesta; el índice único sobre `usuario_id` rechaza un segundo rol para el mismo usuario (FIN-018).
 - **Por qué:** *rationale:* materializa el rol mostrado como atributo de Usuario en UML sin repetir la identidad por rol.
 
+### `recuperacion_contrasena`
+- **Propósito:** pedido vigente de recuperación de contraseña de un usuario (FIN-044).
+- **Relaciones:** a lo sumo una por `usuario` (`usuario_id` es PK y FK); un pedido nuevo reemplaza la fila.
+- **Por qué:** guarda solo el hash del token, con vencimiento y marca de uso. `usuario.version_credencial` permite rechazar los JWT emitidos antes de un restablecimiento.
+
 ### `compra_servicio`
 - **Propósito:** materializar la selección comprada, su orden y precio aplicado congelado.
 - **Relaciones:** une `compra` y `servicio`; emite exactamente un `ticket` por fila de compra aprobada en el ER propuesto.

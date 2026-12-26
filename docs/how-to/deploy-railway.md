@@ -139,4 +139,5 @@ Comprobación local sin infraestructura: `dotnet run --no-restore --project test
 - El build de la imagen no se verificó localmente.
 - En la API y la Web, el proxy se confía solo en Production; fuera de ella se ignora `X-Forwarded-*` y sigue exigiendo HTTPS directo.
 - La demo desplegada no autoriza credenciales ni usuarios reales ni cobros reales.
-- Sin revocación de JWT (riesgo ya aceptado, ver [contratos de autenticación](../reference/auth-contracts.md)).
+- Sin revocación de JWT al cerrar sesión (riesgo ya aceptado, ver [contratos de autenticación](../reference/auth-contracts.md)); solo restablecer la contraseña invalida los tokens anteriores (FIN-044).
+- La recuperación de contraseña está **deshabilitada** en Railway: `POST /api/autenticacion/recuperacion` y `/restablecimiento` responden `503` `recuperacionNoDisponible` hasta tener un proveedor de correo real. **Antes de habilitar uno**, el guardado y el envío tienen que salir de la solicitud (hacerse fuera de ella): enviando dentro de la solicitud, el tiempo de respuesta revelaría si la cuenta existe. El pre-deploy aplica igualmente la migración `RecuperacionContrasena`. Comprobado solo en local; no hay verificación en Railway.

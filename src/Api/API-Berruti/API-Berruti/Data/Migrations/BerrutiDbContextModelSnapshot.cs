@@ -140,6 +140,45 @@ namespace API_Berruti.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Authentication.RecuperacionContrasena", b =>
+                {
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("usuario_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("creado_utc");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("char(64)")
+                        .HasColumnName("token_hash")
+                        .IsFixedLength()
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<DateTime?>("UsadoUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("usado_utc");
+
+                    b.Property<DateTime>("VenceUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("vence_utc");
+
+                    b.HasKey("UsuarioId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("uq_recuperacion_contrasena_token");
+
+                    b.ToTable("recuperacion_contrasena", (string)null);
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Authentication.Rol", b =>
                 {
                     b.Property<string>("Identificador")
@@ -215,6 +254,10 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnName("nombre")
                         .HasAnnotation("MySQL:Charset", "utf8mb4")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<int>("VersionCredencial")
+                        .HasColumnType("int")
+                        .HasColumnName("version_credencial");
 
                     b.HasKey("Identificador");
 
@@ -1708,6 +1751,16 @@ namespace API_Berruti.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_auditoria_administrativa_actor");
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Authentication.RecuperacionContrasena", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Authentication.Usuario", null)
+                        .WithOne()
+                        .HasForeignKey("API_Berruti.Models.Authentication.RecuperacionContrasena", "UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recuperacion_contrasena_usuario");
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Authentication.UsuarioRol", b =>

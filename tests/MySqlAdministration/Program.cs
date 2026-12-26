@@ -24,7 +24,7 @@ using MySql.Data.MySqlClient;
 // preparada con `tests/MySqlPurchase --prepare`; si se preparó antes de la migración AuditoriaAdministrativa, `--prepare` de
 // este proyecto aplica solo esa migración pendiente. Escribe filas de prueba (GUID aislado) que se conservan: no hay limpieza.
 // Sin los dos flags no se lee ninguna variable ni se abre ninguna conexión.
-const string uso = "Sin argumentos o --plan: solo muestra el plan. --prepare --allow-test-db-writes aplica solo las migraciones pendientes AuditoriaAdministrativa y/o CorreoSaliente a la base de prueba dedicada ya preparada. --run --allow-test-db-writes ejecuta las comprobaciones. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena.";
+const string uso = "Sin argumentos o --plan: solo muestra el plan. --prepare --allow-test-db-writes aplica solo las migraciones pendientes AuditoriaAdministrativa, CorreoSaliente y/o RecuperacionContrasena (en ese orden) a la base de prueba dedicada ya preparada. --run --allow-test-db-writes ejecuta las comprobaciones. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena.";
 
 if (args.Length == 0 || args.SequenceEqual(["--plan"]))
 {
@@ -108,13 +108,15 @@ static async Task PrepareAsync()
         throw new HarnessFailure("prepare refused: the database has no applied migrations; run tests/MySqlPurchase --prepare on a fresh empty database first (it applies every migration)");
     if (pendientes.Count == 0)
     {
-        Console.WriteLine("Nothing to prepare: no pending migrations (AuditoriaAdministrativa and CorreoSaliente are already applied).");
+        Console.WriteLine("Nothing to prepare: no pending migrations (AuditoriaAdministrativa, CorreoSaliente and RecuperacionContrasena are already applied).");
         return;
     }
     var nombres = pendientes.Select(m => m[(m.IndexOf('_') + 1)..]).ToArray();
-    if (!nombres.SequenceEqual(["AuditoriaAdministrativa"]) && !nombres.SequenceEqual(["CorreoSaliente"])
-        && !nombres.SequenceEqual(["AuditoriaAdministrativa", "CorreoSaliente"]))
-        throw new HarnessFailure("prepare refused: the only pending migrations allowed are AuditoriaAdministrativa and CorreoSaliente; no cleanup was attempted");
+    // Lista cerrada: lo pendiente debe ser una secuencia contigua y en orden.
+    string[] permitidas = ["AuditoriaAdministrativa", "CorreoSaliente", "RecuperacionContrasena"];
+    if (!Enumerable.Range(0, permitidas.Length).SelectMany(inicio => Enumerable.Range(1, permitidas.Length - inicio)
+            .Select(largo => permitidas[inicio..(inicio + largo)])).Any(e => nombres.SequenceEqual(e)))
+        throw new HarnessFailure("prepare refused: the only pending migrations allowed are AuditoriaAdministrativa, CorreoSaliente and RecuperacionContrasena (a contiguous run, in that order); no cleanup was attempted");
     await contexto.Database.MigrateAsync();
     Console.WriteLine($"Applied pending migrations {string.Join(", ", nombres)}. No password, token, or connection string was printed.");
 }

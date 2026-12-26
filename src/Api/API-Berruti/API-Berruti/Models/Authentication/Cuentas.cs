@@ -11,6 +11,18 @@ public class Usuario
     // Hash con sal (IPasswordHasher<Usuario>), nunca la contraseña legible. Se conserva el nombre de columna.
     public string Contrasena { get; set; } = string.Empty;
     public bool Activo { get; set; } = true;
+    // FIN-044: se incrementa al restablecer la contraseña; los JWT con otra versión dejan de valer.
+    public int VersionCredencial { get; set; }
+}
+
+// FIN-044: a lo sumo una recuperación por usuario; pedir otra la reemplaza. Solo se guarda el hash del token.
+public class RecuperacionContrasena
+{
+    public string UsuarioId { get; set; } = string.Empty;
+    public string TokenHash { get; set; } = string.Empty;
+    public DateTime CreadoUtc { get; set; }
+    public DateTime VenceUtc { get; set; }
+    public DateTime? UsadoUtc { get; set; }
 }
 
 public class Rol

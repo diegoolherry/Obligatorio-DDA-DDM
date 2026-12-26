@@ -13,7 +13,7 @@ using API_Berruti.Security.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
-const string uso = "Use no arguments or --plan for a safe plan. Prepare an externally created empty fixture with --prepare --allow-test-db-writes; purchase checks require --run --allow-test-db-writes. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena, BERUTI_MYSQL_PURCHASE_TEST_PASSENGER_SUBJECT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_NO_SEAT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_ASSIGNED. On a database prepared before FIN-003, --prepare applies only the pending VehiculosAsientos, IntentoClaveCreacion and CorreoSaliente migrations.";
+const string uso = "Use no arguments or --plan for a safe plan. Prepare an externally created empty fixture with --prepare --allow-test-db-writes; purchase checks require --run --allow-test-db-writes. Variables: BERUTI_MYSQL_PURCHASE_TEST_CONNECTION, DemoSeed__Contrasena, BERUTI_MYSQL_PURCHASE_TEST_PASSENGER_SUBJECT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_NO_SEAT, BERUTI_MYSQL_PURCHASE_TEST_SERVICE_ASSIGNED. On a database prepared before FIN-003, --prepare applies only the pending VehiculosAsientos, IntentoClaveCreacion, CorreoSaliente and RecuperacionContrasena migrations.";
 
 if (args.Length == 0 || args.SequenceEqual(["--plan"]))
 {
@@ -325,6 +325,8 @@ static async Task RunAsync(PurchaseFixture fixture, string contrasena)
     // Cancelación de un intento (feature cancelar-intento-compra T2b): invariantes de CancelacionesIntentoRepository y su
     // serialización con PagosRepository.ReservarAsync por el lock FOR UPDATE de intento_compra.
     await CancelacionIntentoChecks.EjecutarAsync(fixture, contrasena);
+    // FIN-044: recuperación de contraseña e invalidación de sesiones por HTTP real.
+    await RecuperacionContrasenaChecks.EjecutarAsync(fixture.ConnectionString, contrasena);
     Console.WriteLine("PASS: intent cancellation expires the hold only without a live payment or purchase, ignores foreign and expired intents, and serializes with payment start under the intento_compra lock.");
 }
 
@@ -354,10 +356,10 @@ static async Task PrepararFixtureAsync()
                 Console.WriteLine("Nothing to prepare: the fixture is already prepared and no migration is pending.");
                 return;
             }
-            var permitidas = new[] { "VehiculosAsientos", "IntentoClaveCreacion", "CorreoSaliente" };
+            var permitidas = new[] { "VehiculosAsientos", "IntentoClaveCreacion", "CorreoSaliente", "RecuperacionContrasena" };
             var nombres = pendientes.Select(m => m[(m.IndexOf('_') + 1)..]).ToArray();
             if (nombres.Any(n => !permitidas.Contains(n)))
-                throw new HarnessFailure("fixture preparation refused: only the pending migrations VehiculosAsientos, IntentoClaveCreacion and CorreoSaliente may be applied to an existing fixture; no cleanup was attempted");
+                throw new HarnessFailure("fixture preparation refused: only the pending migrations VehiculosAsientos, IntentoClaveCreacion, CorreoSaliente and RecuperacionContrasena may be applied to an existing fixture; no cleanup was attempted");
             await contexto.Database.MigrateAsync();
             Console.WriteLine($"Applied pending migration(s) {string.Join(", ", nombres)} to the already prepared fixture. Existing fixture values are unchanged.");
             return;

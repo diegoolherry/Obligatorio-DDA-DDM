@@ -748,6 +748,7 @@ await Caso("http", async () =>
     builder.Logging.ClearProviders();
     builder.Configuration.AddInMemoryCollection(configuracion);
     builder.Services.AgregarAutenticacionLocal(builder.Configuration, builder.Environment);
+    builder.Services.AddSingleton<API_Berruti.Repositories.Authentication.IVersionesCredencialRepository>(new VersionesSinCambios());
     builder.Services.AddControllers().AddApplicationPart(typeof(AbonosController).Assembly)
         .AddJsonOptions(o => o.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false)));
     builder.Services.AddSingleton<TimeProvider>(reloj);
@@ -1296,4 +1297,10 @@ sealed class DemoSeedEnvironment(string environmentName) : IHostEnvironment
     public string ApplicationName { get; set; } = "AbonoAssignment";
     public string ContentRootPath { get; set; } = AppContext.BaseDirectory;
     public Microsoft.Extensions.FileProviders.IFileProvider ContentRootFileProvider { get; set; } = new Microsoft.Extensions.FileProviders.NullFileProvider();
+}
+
+// FIN-044: la autenticación consulta la versión de credencial; estas cuentas ficticias nunca restablecieron su contraseña.
+sealed class VersionesSinCambios : API_Berruti.Repositories.Authentication.IVersionesCredencialRepository
+{
+    public Task<int?> ConsultarAsync(string identificadorPublico, CancellationToken cancellationToken) => Task.FromResult<int?>(0);
 }
