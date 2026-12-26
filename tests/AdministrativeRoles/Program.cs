@@ -34,6 +34,11 @@ Comprobar("la solicitud contiene únicamente el rol, nunca actor", properties.Se
 var solicitudInvalida = new AsignarRolDto { Rol = "SuperAdmin" };
 var invalid = new ValidationContext(solicitudInvalida);
 Comprobar("el DTO rechaza roles dinámicos", !Validator.TryValidateObject(solicitudInvalida, invalid, [], true));
+foreach (var rol in new[] { "Pasajero", "Cobrador", "Administrador", "Vendedor" })
+{
+    var solicitud = new AsignarRolDto { Rol = rol };
+    Comprobar($"el DTO acepta el rol {rol}", Validator.TryValidateObject(solicitud, new ValidationContext(solicitud), [], true));
+}
 
 var now = new DateTimeOffset(2026, 12, 4, 19, 0, 0, TimeSpan.Zero);
 var repo = new RepositorioFalso(new AsignacionRolRegistro("usuario-publico", "u@example.test", "Cobrador", false));
@@ -65,6 +70,7 @@ var middleware = new AuthorizationMiddleware(_ => Task.CompletedTask,
 await ComprobarAutorizacionAsync("PUT rol sin identidad recibe 401", null, StatusCodes.Status401Unauthorized);
 await ComprobarAutorizacionAsync("PUT rol con rol Pasajero recibe 403", "Pasajero", StatusCodes.Status403Forbidden);
 await ComprobarAutorizacionAsync("PUT rol con rol Cobrador recibe 403", "Cobrador", StatusCodes.Status403Forbidden);
+await ComprobarAutorizacionAsync("PUT rol con rol Vendedor recibe 403", "Vendedor", StatusCodes.Status403Forbidden);
 await ComprobarAutorizacionAsync("PUT rol con rol Administrador llega a la acción", "Administrador", StatusCodes.Status200OK);
 
 async Task ComprobarAutorizacionAsync(string nombre, string? rol, int esperado)
@@ -168,8 +174,8 @@ sealed class RepositorioFalso(AsignacionRolRegistro resultado) : IUsuariosAdmini
     public string? Actor { get; private set; }
     public DateTime? Fecha { get; private set; }
 
-    public Task<IReadOnlyList<(string IdentificadorPublico, string Correo, string? Rol)>> ListarAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<IReadOnlyList<(string, string, string?)>>([]);
+    public Task<IReadOnlyList<(string IdentificadorPublico, string Correo, string? Rol, string? AgenciaId)>> ListarAsync(CancellationToken cancellationToken) =>
+        Task.FromResult<IReadOnlyList<(string, string, string?, string?)>>([]);
 
     public Task<AsignacionRolRegistro> AsignarRolAsync(string identificadorPublico, string rol, string actorIdentificadorPublico, DateTime ahoraUtc, CancellationToken cancellationToken)
     {
@@ -196,7 +202,7 @@ sealed class ServicioFalso(Exception? error = null) : IUsuariosAdministracionSer
         Task.FromResult<IReadOnlyList<UsuarioDirectorioDto>>([]);
 
     public Task<AsignarRolRespuestaDto> AsignarRolAsync(string identificadorPublico, string rol, string actorIdentificadorPublico, CancellationToken cancellationToken) =>
-        error is not null ? Task.FromException<AsignarRolRespuestaDto>(error) : Task.FromResult(new AsignarRolRespuestaDto(new UsuarioDirectorioDto(identificadorPublico, "u@example.test", rol), true));
+        error is not null ? Task.FromException<AsignarRolRespuestaDto>(error) : Task.FromResult(new AsignarRolRespuestaDto(new UsuarioDirectorioDto(identificadorPublico, "u@example.test", rol, null), true));
 }
 
 sealed class RelojFalso(DateTimeOffset ahora) : TimeProvider

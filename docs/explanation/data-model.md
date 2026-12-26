@@ -165,6 +165,12 @@ El usuario aprobó una re-cotización autoritativa de la API antes de iniciar ca
 
 La migración `RecuperacionContrasena` (script `scripts/database/20261223031851_RecuperacionContrasena.sql`) agrega `usuario.version_credencial` (`int`, `0` para las cuentas existentes) y la tabla `recuperacion_contrasena`: PK y FK `usuario_id` (`RESTRICT`, a lo sumo una por usuario), `token_hash` (SHA-256 en hexadecimal, único), `creado_utc`, `vence_utc` y `usado_utc`. No se guarda el token ni el enlace. Pedir y restablecer bloquean primero la fila de `usuario`; el restablecimiento cambia el hash de la contraseña, incrementa la versión y consume el token en una sola transacción.
 
+### Agencias y vendedores (FIN-045-01)
+
+La migración `VendedoresAgencias` ([script](../../scripts/database/20261226195641_VendedoresAgencias.sql) es aditiva: crea `agencia` (`agencia_id` GUID, `nombre` único sin distinguir mayúsculas ni tildes) y `vendedor_agencia` (`usuario_id` como clave primaria y `agencia_id`, ambas FK con `Restrict`), y admite `Vendedor` en `ck_rol_nombre`. La clave primaria garantiza una sola agencia por vendedor. En una base ya sembrada inserta además el rol `Vendedor` con el siguiente `RO-`; en una vacía lo crea la siembra. Las filas existentes no cambian.
+
+El vínculo solo existe mientras la cuenta es vendedora: cambiar el rol lo borra en la misma transacción. Desactivar la cuenta no lo borra, pero el mostrador comprueba `activo`.
+
 ### Identificadores de las entidades
 
 **Formato acordado por el usuario:** los IDs propios son valores reales de tipo `string`, no códigos decorativos sobre otra PK. Se usan abreviaturas de dos letras seguidas de un guion y un correlativo, como `PA-1`. Las tres posiciones iniciales son el prefijo completo (`PA-`), por lo que `Substring(3)` extrae el sufijo (`1`). El corte MVP-004 mantiene este formato para `Salida` e incorpora el prefijo `IC-` aprobado para intentos; no generaliza la asignación al resto de las identidades candidatas.

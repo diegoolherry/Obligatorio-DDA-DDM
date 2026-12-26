@@ -134,6 +134,8 @@ sequenceDiagram
 ```
 
 - Cambio y auditoría van en la misma transacción. `detalle_seguro` guarda el rol nuevo, no el anterior.
+- Si la cuenta tenía agencia (era vendedora), el cambio borra el vínculo y agrega `desvincular_agencia` en esa transacción.
+- Vincular una agencia (`PUT …/usuarios/{id}/agencia`) bloquea la fila del usuario antes de leer su rol, en el mismo orden que la asignación de rol: ambas operaciones se serializan y no queda un vínculo en una cuenta que dejó de ser vendedora.
 - La Web pide confirmación y ofrece «Reintentar» si falla (`AdministracionUsuarios.razor`).
 - Los tokens ya emitidos conservan el rol anterior hasta vencer. Algunas rutas además consultan el rol en la base: ver [roles y permisos](../../../reference/roles-permissions.md).
 
@@ -162,7 +164,8 @@ sequenceDiagram
 
 | Camino | Qué audita |
 |---|---|
-| `AuditoriaCatalogoExtensions.GuardarConAuditoriaAsync` | Alta y cambio de paradas. Alta, cambio y baja de tramos, servicios y tarifas |
+| `AuditoriaCatalogoExtensions.GuardarConAuditoriaAsync` | Alta y cambio de paradas. Alta, cambio y baja de tramos, servicios y tarifas. Alta y cambio de agencias, dentro de una transacción explícita |
+| `AgenciasRepository.VincularAsync` | Vincular o reemplazar la agencia de un vendedor |
 | `CatalogoAdministracionRepository` | Feriados, excepciones y salidas del catálogo. Sin cambios no escribe evento |
 | `GeneracionServiciosRepository` | Tramos y servicios nuevos generados |
 | `AbonosRepository` | Asignar, renovar, suspender y reactivar. Repetir suspender o reactivar no agrega evento |

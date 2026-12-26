@@ -290,11 +290,39 @@ La verificación previa observó HTTP 200 y cinco registros en `/weatherforecast
 
 ## Directorio administrativo de usuarios (MVP-007-01)
 
-`GET /api/administracion/usuarios` requiere el rol `Administrador` y devuelve una lista ordenada por correo con `identificadorPublico`, `correo` y `rol` (puede ser `null` cuando una cuenta no tenga rol). No expone identificadores internos ni hashes de contraseña. Es una consulta de solo lectura; 401 indica falta de identidad válida y 403 un rol insuficiente.
+`GET /api/administracion/usuarios` requiere el rol `Administrador` y devuelve una lista ordenada por correo con `identificadorPublico`, `correo`, `rol` (puede ser `null` cuando una cuenta no tenga rol) y `agenciaId` (`null` salvo en un vendedor vinculado a una agencia). No expone identificadores internos ni hashes de contraseña. Es una consulta de solo lectura; 401 indica falta de identidad válida y 403 un rol insuficiente.
 
-`PUT /api/administracion/usuarios/{identificadorPublico}/rol` también requiere `Administrador`. El cuerpo contiene únicamente `rol`, limitado a `Pasajero`, `Cobrador` o `Administrador`; el actor se obtiene del claim de identidad del JWT. La membresía y su evento en `auditoria_administrativa` se guardan en una transacción. Repetir el rol vigente es idempotente y no agrega auditoría. Si el cambio dejaría cero usuarios con rol `Administrador`, responde `409` sin modificar datos (la regla se comprueba dentro de la transacción); un rol inexistente también responde `409`. Dos cambios simultáneos sobre el mismo usuario (o dos degradaciones de los últimos administradores) se serializan con bloqueos `FOR UPDATE` dentro de la transacción; si MySQL igual aborta por espera de bloqueo (1205), interbloqueo (1213) o duplicado de membresía, responde `409` con un mensaje seguro, sin detalle de base de datos. El comportamiento contra MySQL lo cubren los casos (f) y (g) de `tests/MySqlAdministration`; su ejecución se informa aparte. Si el actor del token ya no existe en la base responde `401` (no `404`); `404` queda solo para el usuario objetivo inexistente. La respuesta contiene la identidad pública, correo y rol asignado, más `cambioRealizado`. Cambiar el rol no revoca JWT emitidos: esos tokens conservan el rol previo hasta expirar (máximo siete días).
+`PUT /api/administracion/usuarios/{identificadorPublico}/rol` también requiere `Administrador`. El cuerpo contiene únicamente `rol`, limitado a `Pasajero`, `Cobrador`, `Administrador` o `Vendedor`; el actor se obtiene del claim de identidad del JWT. La membresía y su evento en `auditoria_administrativa` se guardan en una transacción. Repetir el rol vigente es idempotente y no agrega auditoría. Si el cambio dejaría cero usuarios con rol `Administrador`, responde `409` sin modificar datos (la regla se comprueba dentro de la transacción); un rol inexistente también responde `409`. Dos cambios simultáneos sobre el mismo usuario (o dos degradaciones de los últimos administradores) se serializan con bloqueos `FOR UPDATE` dentro de la transacción; si MySQL igual aborta por espera de bloqueo (1205), interbloqueo (1213) o duplicado de membresía, responde `409` con un mensaje seguro, sin detalle de base de datos. El comportamiento contra MySQL lo cubren los casos (f) y (g) de `tests/MySqlAdministration`; su ejecución se informa aparte. Si el actor del token ya no existe en la base responde `401` (no `404`); `404` queda solo para el usuario objetivo inexistente. La respuesta contiene la identidad pública, correo, rol asignado y `agenciaId`, más `cambioRealizado`. Un cambio de rol elimina en la misma transacción el vínculo con la agencia, si lo había, y agrega el evento `desvincular_agencia`; volver a asignar `Vendedor` no lo recupera. Cambiar el rol no revoca JWT emitidos: esos tokens conservan el rol previo hasta expirar (máximo siete días).
 
 La auditoría registra actor, fecha UTC, acción, recurso, identidad pública objetivo y detalle seguro del rol nuevo. No almacena hashes, tokens ni valores secretos. La prueba usa metadatos del modelo y dobles deterministas; no se ejecutó contra MySQL.
+
+## Agencias, vendedores y mostrador (FIN-045-01)
+
+Administración: rol `Administrador`; sin sesión `401`, con otro rol `403`. Cada cambio y su fila en `auditoria_administrativa` se guardan en una transacción.
+
+| Ruta | Contrato |
+| --- | --- |
+| `GET /api/administracion/agencias` | `200` con `[{ "id", "nombre" }]` ordenado por nombre. |
+| `POST /api/administracion/agencias` | Cuerpo `{ "nombre" }` (obligatorio, hasta 100 caracteres; se recortan los espacios de los extremos). `201` con la agencia; `400` nombre inválido; `409 agenciaNombreRepetido` (sin distinguir mayúsculas ni tildes). Audita `crear` / `agencia`. |
+| `PUT /api/administracion/agencias/{agenciaId}` | Mismo cuerpo. `200`; `404` agencia inexistente; `409 agenciaNombreRepetido`. Audita `actualizar` / `agencia`; con el mismo nombre no hay evento. |
+| `PUT /api/administracion/usuarios/{identificadorPublico}/agencia` | Cuerpo `{ "agenciaId" }`. Vincula o reemplaza la agencia del vendedor. `200` con `{ "usuario": { "identificadorPublico", "correo", "rol", "agenciaId" }, "cambioRealizado" }`; `400` sin `agenciaId`; `404` usuario o agencia inexistente; `409 cuentaNoVendedora` si la cuenta no tiene el rol `Vendedor`. Audita `vincular_agencia` / `usuario`; repetir el vínculo vigente no agrega evento. |
+
+Los `409` llevan `{ "codigo", "mensaje" }`; además de los códigos de la tabla existe `cambioConcurrente` (otra operación usó los mismos datos: recargar y reintentar).
+
+Un vendedor tiene a lo sumo una agencia: `vendedor_agencia` usa el usuario como clave primaria. Una agencia admite varios vendedores. No hay rutas para borrar agencias ni para quitar un vínculo sin cambiar el rol.
+
+### Mostrador
+
+`GET /api/mostrador/agencia` requiere el rol `Vendedor` (un administrador recibe `403`) y devuelve `200` con la agencia propia, `{ "id", "nombre" }`. La API vuelve a leer la base en cada solicitud, aunque el JWT siga vigente:
+
+| Situación | Respuesta |
+| --- | --- |
+| Sin sesión | `401` |
+| El JWT no es de un vendedor | `403` sin cuerpo |
+| Cuenta inactiva o que ya no es vendedora | `403 vendedorNoAutorizado` |
+| Vendedor sin agencia | `403 vendedorSinAgencia` |
+
+Las comprobaciones están en `tests/CounterAuthorization` ([cómo correrlas](../how-to/purchase-test-checks.md#suite-mysql-de-agencias-y-mostrador-fin-045-01)). La venta de mostrador todavía no existe (FIN-045-02).
 
 ## Registro de operaciones administrativas de abonos (MVP-007-04)
 

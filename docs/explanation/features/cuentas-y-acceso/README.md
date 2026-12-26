@@ -23,13 +23,15 @@ status: current
 
 # Cuentas y acceso
 
-Alta pública de pasajeros, ingreso con JWT, cierre de sesión en el cliente, directorio de usuarios con asignación de rol y auditoría de las escrituras administrativas.
+Alta pública de pasajeros, ingreso con JWT, cierre de sesión en el cliente, directorio de usuarios con asignación de rol, agencias y vendedores (solo API por ahora) y auditoría de las escrituras administrativas.
 
 | Quién | Qué hace | Dónde |
 |---|---|---|
 | Visitante | Crea una cuenta de pasajero e ingresa | Web `/registro` y `/ingreso`, Mobile pestaña `ingreso` |
 | Pasajero, cobrador, administrador | Ingresa y sale | Web y Mobile |
+| Vendedor | Ingresa, sale y consulta su agencia | API (Web y Mobile todavía no reconocen el rol) |
 | Administrador | Lista usuarios y asigna un rol | Web `/admin/usuarios` |
+| Administrador | Crea y renombra agencias y vincula vendedores | API |
 
 El mecanismo del token y sus decisiones están en [contratos de autenticación](../../../reference/auth-contracts.md) y en los ADR [0005](../../adr/0005-jwt-sin-estado.md) y [0008](../../adr/0008-rol-unico-por-usuario.md). Qué rol puede llamar cada ruta está en [roles y permisos](../../../reference/roles-permissions.md).
 
@@ -74,6 +76,8 @@ flowchart TB
 | `ContadoresRepository`, `Correlativo` | IDs prefijados dentro de la transacción del alta | `Repositories/Authentication/`, `Services/Identifiers/` |
 | `UsuariosAdministracionRepository` | Directorio y cambio de rol con auditoría | `Repositories/Administration/UsuariosAdministracionRepository.cs` |
 | `AuditoriaCatalogoExtensions` | Guardado común de cambio más auditoría para el catálogo operativo | `Repositories/Administration/AuditoriaCatalogoExtensions.cs` |
+| `AgenciasController`, `AgenciasService`, `AgenciasRepository` | Agencias y vínculo de cada vendedor | `Controllers/`, `Services/` y `Repositories/Administration/` |
+| `MostradorService`, `MostradorRepository` | Autorización de mostrador contra la base | `Services/Operational/`, `Repositories/Operational/` |
 
 ## Depende de / lo usan
 

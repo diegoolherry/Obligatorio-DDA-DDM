@@ -93,6 +93,9 @@ public static class ReinicioLocal
             if (rolIngreso == RolIngreso.Pasajero) pasajeroDemoId = usuario.Identificador;
             Console.WriteLine($"Reinicio local: cuenta {correo} ({rolIngreso}).");
         }
+        // FIN-045-01: el rol queda disponible para asignarlo; la demo no trae cuenta vendedora ni agencias.
+        // En una base ya sembrada lo agrega la migración VendedoresAgencias.
+        await cuentas.CrearRolAsync(RolIngreso.Vendedor);
 
         // Paradas, tramos y tarifas demo primero: las tarifas cubren hasta el último día, así el catálogo las conserva y no
         // estima esos dos tramos. Después salidas, asientos y servicios por lotes de días, cada lote con su propio SaveChanges.

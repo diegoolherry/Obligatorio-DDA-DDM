@@ -4,6 +4,7 @@ namespace API_Berruti.DTOs.Authentication
     {
         Pasajero,
         Cobrador,
-        Administrador
+        Administrador,
+        Vendedor
     }
 }

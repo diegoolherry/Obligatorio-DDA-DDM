@@ -104,6 +104,87 @@
         }
       }
     },
+    "/api/autenticacion/recuperacion": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRecuperacionDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRecuperacionDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRecuperacionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaRecuperacionDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaRecuperacionDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RespuestaRecuperacionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/autenticacion/restablecimiento": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRestablecimientoDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRestablecimientoDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SolicitudRestablecimientoDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/autenticacion/salida": {
       "post": {
         "tags": [
@@ -940,6 +1021,35 @@
                   "items": {
                     "$ref": "#/components/schemas/ItinerarioDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/mostrador/agencia": {
+      "get": {
+        "tags": [
+          "Mostrador"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenciaDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenciaDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenciaDto"
                 }
               }
             }
@@ -3125,6 +3235,209 @@
         }
       }
     },
+    "/api/administracion/agencias": {
+      "get": {
+        "tags": [
+          "Agencias"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgenciaDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgenciaDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AgenciaDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Agencias"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgenciaEscrituraDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgenciaEscrituraDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgenciaEscrituraDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenciaDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenciaDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenciaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/administracion/agencias/{agenciaId}": {
+      "put": {
+        "tags": [
+          "Agencias"
+        ],
+        "parameters": [
+          {
+            "name": "agenciaId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgenciaEscrituraDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgenciaEscrituraDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgenciaEscrituraDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenciaDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenciaDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgenciaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/administracion/usuarios/{identificadorPublico}/agencia": {
+      "put": {
+        "tags": [
+          "Agencias"
+        ],
+        "parameters": [
+          {
+            "name": "identificadorPublico",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VincularAgenciaDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VincularAgenciaDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VincularAgenciaDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VincularAgenciaRespuestaDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VincularAgenciaRespuestaDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VincularAgenciaRespuestaDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/administracion/usuarios": {
       "get": {
         "tags": [
@@ -3376,6 +3689,34 @@
           }
         }
       },
+      "AgenciaDto": {
+        "required": [
+          "id",
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          }
+        }
+      },
+      "AgenciaEscrituraDto": {
+        "required": [
+          "nombre"
+        ],
+        "type": "object",
+        "properties": {
+          "nombre": {
+            "maxLength": 100,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
       "AsientoDisponibilidadDto": {
         "type": "object",
         "properties": {
@@ -3492,7 +3833,7 @@
         "type": "object",
         "properties": {
           "rol": {
-            "pattern": "^(Pasajero|Cobrador|Administrador)$",
+            "pattern": "^(Pasajero|Cobrador|Administrador|Vendedor)$",
             "type": "string"
           }
         }
@@ -4616,6 +4957,14 @@
           }
         }
       },
+      "RespuestaRecuperacionDto": {
+        "type": "object",
+        "properties": {
+          "mensaje": {
+            "type": "string"
+          }
+        }
+      },
       "RespuestaRegistroDto": {
         "type": "object",
         "properties": {
@@ -5160,6 +5509,17 @@
           }
         }
       },
+      "SolicitudRecuperacionDto": {
+        "required": [
+          "correo"
+        ],
+        "type": "object",
+        "properties": {
+          "correo": {
+            "type": "string"
+          }
+        }
+      },
       "SolicitudRegistroDto": {
         "required": [
           "nombre",
@@ -5179,6 +5539,23 @@
             "type": "string"
           },
           "contrasena": {
+            "maxLength": 255,
+            "minLength": 8,
+            "type": "string"
+          }
+        }
+      },
+      "SolicitudRestablecimientoDto": {
+        "required": [
+          "token",
+          "contrasenaNueva"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "contrasenaNueva": {
             "maxLength": 255,
             "minLength": 8,
             "type": "string"
@@ -5575,7 +5952,8 @@
         "required": [
           "identificadorPublico",
           "correo",
-          "rol"
+          "rol",
+          "agenciaId"
         ],
         "type": "object",
         "properties": {
@@ -5586,6 +5964,12 @@
             "type": "string"
           },
           "rol": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "agenciaId": {
             "type": [
               "null",
               "string"
@@ -5684,6 +6068,34 @@
           }
         }
       },
+      "VincularAgenciaDto": {
+        "required": [
+          "agenciaId"
+        ],
+        "type": "object",
+        "properties": {
+          "agenciaId": {
+            "maxLength": 36,
+            "minLength": 0,
+            "type": "string"
+          }
+        }
+      },
+      "VincularAgenciaRespuestaDto": {
+        "required": [
+          "usuario",
+          "cambioRealizado"
+        ],
+        "type": "object",
+        "properties": {
+          "usuario": {
+            "$ref": "#/components/schemas/UsuarioDirectorioDto"
+          },
+          "cambioRealizado": {
+            "type": "boolean"
+          }
+        }
+      },
       "WeatherForecast": {
         "type": "object",
         "properties": {
@@ -5755,6 +6167,9 @@
       "name": "Itinerarios"
     },
     {
+      "name": "Mostrador"
+    },
+    {
       "name": "Pagos"
     },
     {
@@ -5798,6 +6213,9 @@
     },
     {
       "name": "Asistente"
+    },
+    {
+      "name": "Agencias"
     },
     {
       "name": "Usuarios"
