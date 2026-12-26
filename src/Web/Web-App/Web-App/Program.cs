@@ -28,6 +28,8 @@ builder.Services.AddScoped<MapaPublicoCliente>();
 builder.Services.AddScoped<AbonosCliente>();
 builder.Services.AddScoped<AsistenteCliente>();
 builder.Services.AddScoped<UsuariosAdministracionCliente>();
+builder.Services.AddScoped<AgenciasAdministracionCliente>();
+builder.Services.AddScoped<MostradorCliente>();
 builder.Services.AddHttpClient("Autenticacion", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);

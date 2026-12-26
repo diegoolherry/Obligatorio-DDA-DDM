@@ -3,6 +3,7 @@
 @using Web_App.Services.Authentication
 @inject ISesionCliente Sesion
 @inject RegistroPendiente Pendiente
+@inject NavigationManager Navegacion
 
 <PageTitle>Ingresar · Berrutti</PageTitle>
 
@@ -24,7 +25,14 @@
             <p>Los permisos se comprueban en la API cada vez que consultás un dato protegido.</p>
             <div class="cluster">
                 <button type="button" class="btn btn-primary" disabled="@Ocupada" @onclick="SalirAsync">@(Ocupada ? "Procesando…" : "Cerrar sesión")</button>
-                <button type="button" class="btn btn-secondary" disabled="@Ocupada" @onclick="ProbarAdministradorAsync">Comprobar acceso de administrador</button>
+                @if (Sesion.Estado.EsVendedor)
+                {
+                    <a class="btn btn-secondary" href="mostrador">Ver mi agencia</a>
+                }
+                else
+                {
+                    <button type="button" class="btn btn-secondary" disabled="@Ocupada" @onclick="ProbarAdministradorAsync">Comprobar acceso de administrador</button>
+                }
             </div>
         }
         else
@@ -88,6 +96,7 @@
         _solicitud = new SolicitudIngresoDto { Correo = _solicitud.Correo };
         try { Informar(await Sesion.IngresarAsync(envio)); }
         finally { envio.Contrasena = string.Empty; _enviando = false; Layout?.Actualizar(); }
+        if (Sesion.Estado.EsVendedor) Navegacion.NavigateTo("mostrador");
     }
 
     private async Task ProbarAdministradorAsync()

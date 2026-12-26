@@ -14,6 +14,10 @@ sources:
   - src/Web/Web-App/Web-App/Components/Pages/Login.razor
   - src/Web/Web-App/Web-App/Components/Pages/Registro.razor
   - src/Web/Web-App/Web-App/Components/Pages/Admin/AdministracionUsuarios.razor
+  - src/Web/Web-App/Web-App/Components/Pages/Admin/AdministracionAgencias.razor
+  - src/Web/Web-App/Web-App/Components/Pages/Vendedor/Mostrador.razor
+  - src/Web/Web-App/Web-App/Services/Administration/**
+  - src/Web/Web-App/Web-App/Services/Operational/MostradorCliente.cs
   - src/Mobile/src/components/Authentication/**
   - src/Mobile/src/services/Authentication/**
   - src/Mobile/src/navigation/visibleTabs.ts
@@ -23,15 +27,15 @@ status: current
 
 # Cuentas y acceso
 
-Alta pública de pasajeros, ingreso con JWT, cierre de sesión en el cliente, directorio de usuarios con asignación de rol, agencias y vendedores (solo API por ahora) y auditoría de las escrituras administrativas.
+Alta pública de pasajeros, ingreso con JWT, cierre de sesión en el cliente, directorio de usuarios con asignación de rol, agencias y vendedores y auditoría de las escrituras administrativas.
 
 | Quién | Qué hace | Dónde |
 |---|---|---|
 | Visitante | Crea una cuenta de pasajero e ingresa | Web `/registro` y `/ingreso`, Mobile pestaña `ingreso` |
 | Pasajero, cobrador, administrador | Ingresa y sale | Web y Mobile |
-| Vendedor | Ingresa, sale y consulta su agencia | API (Web y Mobile todavía no reconocen el rol) |
-| Administrador | Lista usuarios y asigna un rol | Web `/admin/usuarios` |
-| Administrador | Crea y renombra agencias y vincula vendedores | API |
+| Vendedor | Ingresa, sale y consulta su agencia | Web `/mostrador` (Mobile no admite el rol) |
+| Administrador | Lista usuarios, asigna un rol y vincula o reemplaza la agencia de un vendedor | Web `/admin/usuarios` |
+| Administrador | Crea y renombra agencias | Web `/admin/agencias` |
 
 El mecanismo del token y sus decisiones están en [contratos de autenticación](../../../reference/auth-contracts.md) y en los ADR [0005](../../adr/0005-jwt-sin-estado.md) y [0008](../../adr/0008-rol-unico-por-usuario.md). Qué rol puede llamar cada ruta está en [roles y permisos](../../../reference/roles-permissions.md).
 
@@ -40,7 +44,7 @@ El mecanismo del token y sus decisiones están en [contratos de autenticación](
 ```mermaid
 flowchart TB
     subgraph clientes["Clientes"]
-        web["Web: SesionCliente, RegistroCliente, UsuariosAdministracionCliente"]
+        web["Web: SesionCliente, RegistroCliente, UsuariosAdministracionCliente, AgenciasAdministracionCliente, MostradorCliente"]
         movil["Mobile: AuthenticationService"]
     end
     subgraph api["API"]
@@ -94,7 +98,8 @@ flowchart TB
 - `LimiteAutenticacion` atrapa cualquier excepción no manejada de **toda** solicitud Bearer y responde `autenticacionNoDisponible`, aunque la falla no sea de autenticación.
 - No hay camino en la aplicación para desactivar una cuenta: `Usuario.Activo` solo se lee (`AutenticacionService.IngresarAsync` y repositorios operativos).
 - La regla del último administrador cuenta membresías `Administrador` sin mirar `activo` (`UsuariosAdministracionRepository.AsignarRolAsync`).
-- La Web no muestra el motivo de un `409` al asignar rol: `UsuariosController` responde `Conflict()` sin cuerpo (último administrador, rol inexistente) o con un objeto JSON (concurrencia), y `UsuariosAdministracionCliente.AsignarRolAsync` solo devuelve el mensaje genérico.
+- La Web muestra el `mensaje` de un `409` JSON (concurrencia al asignar rol, nombre de agencia repetido, cuenta no vendedora). El último administrador y el rol inexistente responden `Conflict()` sin `mensaje`, así que la Web muestra el texto genérico.
+- Mobile no conoce el rol `Vendedor`: rechaza ese ingreso con «Respuesta inválida del servidor. Reintentá.». Los vendedores no usan Mobile (fuera del alcance de FIN-045).
 - La auditoría no cubre todas las escrituras administrativas. Ver [flujos](flows.md#auditoría-de-catálogo-y-abonos).
 
 ## Preguntas abiertas

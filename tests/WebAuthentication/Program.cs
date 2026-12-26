@@ -1038,6 +1038,7 @@ Check(WebSource("Components/Pages/Login.razor").Contains("<a href=\"recuperar-co
 Check(source.Contains("AddScoped<RecuperacionCliente>()"), "recovery client is scoped per circuit (source check)");
 foreach (var settings in new[] { "appsettings.json", "appsettings.Development.json" })
     Check(WebSource(settings).Contains("\"Microsoft.AspNetCore\": \"Warning\""), $"{settings} keeps request query logging off (source check)");
+await VendedorChecks.RunAsync(Check);
 Console.WriteLine($"{checks - failures}/{checks} PASS");
 return failures == 0 ? 0 : 1;
 
@@ -1067,6 +1068,9 @@ class FakeHandler : HttpMessageHandler
 class TestNavigation : Microsoft.AspNetCore.Components.NavigationManager
 {
     public TestNavigation(string uri) => Initialize(new Uri(uri).GetLeftPart(UriPartial.Authority) + "/", uri);
+    public string? Destino { get; private set; }
+    protected override void NavigateToCore(string uri, bool forceLoad) => Destino = uri;
+    protected override void NavigateToCore(string uri, Microsoft.AspNetCore.Components.NavigationOptions options) => Destino = uri;
 }
 
 class TestAntiforgery : Microsoft.AspNetCore.Components.Forms.AntiforgeryStateProvider

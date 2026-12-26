@@ -43,10 +43,7 @@ foreach (var surface in surfaces)
 
     Check(new[] { request, success, rejection, roles }.All(t => t.Assembly == assembly),
         $"{surface.Assembly}: types belong to its own assembly");
-    // FIN-045-01: la API suma Vendedor; la Web lo incorpora con sus pantallas.
-    string[] esperados = surface.Assembly == "API-Berruti"
-        ? ["Pasajero", "Cobrador", "Administrador", "Vendedor"] : ["Pasajero", "Cobrador", "Administrador"];
-    Check(Enum.GetNames(roles).SequenceEqual(esperados),
+    Check(Enum.GetNames(roles).SequenceEqual(new[] { "Pasajero", "Cobrador", "Administrador", "Vendedor" }),
         $"{surface.Assembly}: role names preserved");
 
     var examples = new[]

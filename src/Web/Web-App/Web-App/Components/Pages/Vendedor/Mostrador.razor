@@ -1,0 +1,67 @@
+@page "/mostrador"
+@using Web_App.Models.Administration
+@using Web_App.Services.Authentication
+@using Web_App.Services.Operational
+@inject ISesionCliente Sesion
+@inject MostradorCliente Cliente
+
+<PageTitle>Mi agencia · Berrutti</PageTitle>
+<div class="page-header"><h1>Mi agencia</h1></div>
+@if (!Sesion.Estado.Autenticada)
+{
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
+        @(_error ?? "Ingresá con tu cuenta de vendedor para continuar.")
+        <br /><a class="btn btn-primary" href="ingreso">Ir al ingreso</a>
+    </Alerta>
+}
+else if (!Sesion.Estado.EsVendedor)
+{
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Solo para vendedores">
+        Esta página es de las cuentas con rol Vendedor.
+    </Alerta>
+}
+else if (_cargando)
+{
+    <Alerta>Cargando tu agencia…</Alerta>
+}
+else if (_agencia is not null)
+{
+    <Tarjeta>
+        <h2 class="h3">@_agencia.Nombre</h2>
+        <p>Tu cuenta está vinculada a esta agencia.</p>
+    </Tarjeta>
+}
+else
+{
+    <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos mostrar tu agencia">
+        @_error
+        <br /><button type="button" class="btn btn-secondary" @onclick="CargarAsync">Reintentar</button>
+    </Alerta>
+}
+
+@code {
+    [CascadingParameter] private MainLayout? Layout { get; set; }
+
+    private AgenciaDto? _agencia;
+    private string? _error;
+    private bool _cargando;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.Estado.EsVendedor) await CargarAsync();
+    }
+
+    private async Task CargarAsync()
+    {
+        if (_cargando) return;
+        _cargando = true;
+        _error = null;
+        try { (_agencia, _error) = await Cliente.AgenciaAsync(); }
+        finally
+        {
+            _cargando = false;
+            // Un 401 descarta la sesión: la barra superior también tiene que enterarse.
+            if (!Sesion.Estado.Autenticada) Layout?.Actualizar();
+        }
+    }
+}

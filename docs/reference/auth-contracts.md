@@ -108,7 +108,7 @@ Las cadenas comienzan vacías, no validadas por el inicializador. `Required` rec
 | `Pasajero` | `pasajero` | Pasajero / passenger |
 | `Cobrador` | `cobrador` | Cobrador / fare collector; conductor/cobrador de MVP-001-04 es este mismo rol. |
 | `Administrador` | `administrador` | Administrador / administrator |
-| `Vendedor` | `vendedor` | Vendedor de agencia (FIN-045-01). La API lo define; Web y Mobile todavía no, y rechazan su ingreso sin abrir sesión. |
+| `Vendedor` | `vendedor` | Vendedor de agencia (FIN-045-01). La API y Web lo definen. Mobile no: rechaza su ingreso sin abrir sesión (los vendedores no usan Mobile). |
 
 [Program.cs de API](../../src/Api/API-Berruti/API-Berruti/Program.cs) registra el conversor en `AddControllers().AddJsonOptions(...)`, con los using de `System.Text.Json` y `System.Text.Json.Serialization`. Las opciones MVC conservan camelCase web para propiedades; el conversor produce textos camelCase para enums y no admite enteros. Con estas opciones, roles numéricos (definidos o no), texto numérico y texto desconocido probados generan `JsonException`; serializar un enum no definido también falla. No es un validador adicional de dominio ni establece cardinalidad o permisos. Un cast C# todavía puede construir valores enum no definidos: el rechazo comprobado pertenece al conversor.
 

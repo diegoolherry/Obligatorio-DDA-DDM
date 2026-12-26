@@ -136,7 +136,13 @@ sequenceDiagram
 - Cambio y auditoría van en la misma transacción. `detalle_seguro` guarda el rol nuevo, no el anterior.
 - Si la cuenta tenía agencia (era vendedora), el cambio borra el vínculo y agrega `desvincular_agencia` en esa transacción.
 - Vincular una agencia (`PUT …/usuarios/{id}/agencia`) bloquea la fila del usuario antes de leer su rol, en el mismo orden que la asignación de rol: ambas operaciones se serializan y no queda un vínculo en una cuenta que dejó de ser vendedora.
-- La Web pide confirmación y ofrece «Reintentar» si falla (`AdministracionUsuarios.razor`).
+- La Web pide confirmación y ofrece «Reintentar» si falla (`AdministracionUsuarios.razor`). El selector empieza en el rol vigente y «Asignar» queda deshabilitado hasta elegir otro. Si la cuenta tiene agencia, la confirmación avisa que el vínculo se va a quitar.
+
+## Agencias y mostrador en la Web
+
+- `/admin/agencias` lista, crea y renombra agencias. Valida el nombre (obligatorio, hasta 100 caracteres) antes de enviar y muestra el `mensaje` de la API si está repetido.
+- En `/admin/usuarios`, cada vendedor muestra su agencia por nombre y permite vincularla o reemplazarla.
+- Al ingresar, un vendedor llega a `/mostrador`, que muestra su agencia (`GET /api/mostrador/agencia`). Ante `vendedorSinAgencia` o `vendedorNoAutorizado` muestra el mensaje de la API y ofrece «Reintentar»; ante `401` cierra la sesión. La venta todavía no existe (FIN-045-03).
 - Los tokens ya emitidos conservan el rol anterior hasta vencer. Algunas rutas además consultan el rol en la base: ver [roles y permisos](../../../reference/roles-permissions.md).
 
 ## Auditoría de catálogo y abonos

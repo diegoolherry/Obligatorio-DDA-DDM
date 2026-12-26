@@ -37,8 +37,8 @@ Paths under `src/Api/API-Berruti/API-Berruti`.
 
 ## Tasks
 
-- T1a FIN-045-01 [S7, S16, S17] API: `Vendedor` role, agencies, one-agency link, audit — gentle-ai-worker — commit: pending
-- T1b FIN-045-01 [S16, S17] Web: agency and seller administration — gentle-ai-worker — commit: pending
+- T1a FIN-045-01 [S7, S16, S17] API: `Vendedor` role, agencies, one-agency link, audit — gentle-ai-worker — commit: f66d853
+- T1b FIN-045-01 [S16, S17] Web: agency and seller administration — implemented, checks and local walkthrough passed (L10) — gentle-ai-worker — commit: pending
 - T2 FIN-045-01 [S7, S16, S17] Independent verification: authorization, one agency per seller — gentle-ai-verify — commit: n/a
 - T3 FIN-045-02 [S3, S4, S6, S7, S11, S17] Cash sale API, migration, tests, docs — gentle-ai-worker — commit: pending
 - T4 FIN-045-02 [S4, S6, S17] Independent verification: last-seat concurrency, idempotency, authorization — gentle-ai-verify — commit: n/a
@@ -79,3 +79,4 @@ No open decision blocks FIN-045-04 (it records who returned the cash; D5 decides
 - L7 (Diego): «si» to «¿Te cierran las dos reglas: una agencia por vendedor y que el administrador no venda?» (proposed to him as: each seller belongs to «una sola agencia» and the «administrador no venda», only manages and cancels).
 - L8 (Diego, choice, 2026-12-26): «Venta en agencia, FIN-045-01 (recomendado)»: start FIN-045-01 while FIN-044 (merged, PRs #243/#244) still lacks its Mobile device walkthrough. Neither FIN-045 nor FIN-045-01 can be done until FIN-044 is.
 - L9 (2026-12-26): D15 resolved: course/team approval no longer applies under the current AGENTS.md rules (PR #249).
+- L10 (2026-12-26, T1b): Web adds the `Vendedor` role, `/admin/agencias`, the agency link in `/admin/usuarios`, `/mostrador` and the API `mensaje` on JSON 409. RED: WebAuthentication 357/408 (exit 1) and AuthenticationContracts 97/98 before implementing. GREEN: WebAuthentication 408/408, AuthenticationContracts 98/98, AdministrativeDirectory, AdministrativeRoles, WebAbonos 43/43, WebAssistant 68/68, WebMap 14/14, WebMisCompras 30/30, WebPurchase 305/305, WebVehicles 22/22, Web build 0 warnings. Walkthrough (headless Edge, local API, disposable MySQL 26.7, `Api__BaseUrl=https://localhost:7053/`): two agencies, duplicate name, rename, assign Vendedor, seller without agency, link, replace, role change with warning, revoked seller, anonymous access; no console errors, no page overflow at 390 px (the users table scrolls inside its card). Mobile is unchanged and rejects a `Vendedor` login as «Respuesta inválida del servidor. Reintentá.». Found, not fixed: `tests/OperationalAdministration` does not compile since f66d853 (its csproj links `Controllers/Operational/*.cs` without `DTOs/Administration`).
