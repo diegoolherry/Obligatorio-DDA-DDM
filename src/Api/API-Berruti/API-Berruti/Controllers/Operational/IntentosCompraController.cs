@@ -33,6 +33,10 @@ public class IntentosCompraController : ControllerBase
             if (creacion.Reutilizado) return Ok(creacion.Intento);
             return CreatedAtAction(nameof(Consultar), new { intentoId = creacion.Intento.IntentoId }, creacion.Intento);
         }
+        catch (ServicioYaSalioException)
+        {
+            return BadRequest(ServicioYaSalioException.MensajeCompra);
+        }
         catch (ArgumentException exception)
         {
             return BadRequest(exception.Message);

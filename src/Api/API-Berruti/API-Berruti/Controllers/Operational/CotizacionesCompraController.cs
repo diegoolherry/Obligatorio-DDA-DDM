@@ -37,6 +37,10 @@ public sealed class CotizacionesCompraController : ControllerBase
         {
             return NotFound();
         }
+        catch (ServicioYaSalioException)
+        {
+            return Conflict(ServicioYaSalioException.MensajeCompra);
+        }
         catch (CotizacionNoDisponibleException)
         {
             return Conflict("El intento venció o la selección ya no está disponible.");

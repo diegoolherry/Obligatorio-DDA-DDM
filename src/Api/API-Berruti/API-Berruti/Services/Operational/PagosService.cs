@@ -1,6 +1,7 @@
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Operational;
+using API_Berruti.Services.Location;
 
 namespace API_Berruti.Services.Operational;
 
@@ -10,13 +11,16 @@ public sealed class PagosService : IPagosService
     private readonly ICotizacionesCompraService _cotizaciones;
     private readonly IMercadoPagoCheckoutClient _checkout;
     private readonly TimeProvider _timeProvider;
+    private readonly ParametrosUbicacion _parametros;
 
     public PagosService(
         IPagosRepository pagos,
         ICotizacionesCompraService cotizaciones,
         IMercadoPagoCheckoutClient checkout,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ParametrosUbicacion parametros)
     {
+        _parametros = parametros;
         _pagos = pagos;
         _cotizaciones = cotizaciones;
         _checkout = checkout;
@@ -39,7 +43,12 @@ public sealed class PagosService : IPagosService
         cancellationToken.ThrowIfCancellationRequested();
         var actual = await _pagos.ConsultarActualAsync(identificadorPublico, intentoId, cancellationToken);
         if (actual is not null && actual.Pago.Estado != EstadoPago.Rechazado)
+        {
+            // Volver a iniciar un pago pendiente entrega su checkout; los demás estados solo informan lo ocurrido.
+            if (actual.Pago.Estado == EstadoPago.Pendiente && actual.Salida is { } salida)
+                ReglaSalida.Exigir([salida], _timeProvider, _parametros);
             return CrearRespuesta(actual);
+        }
 
         var cotizacion = await _cotizaciones.CotizarAsync(identificadorPublico, intentoId, cancellationToken);
         if (!string.Equals(cotizacion.IntentoId, intentoId, StringComparison.Ordinal) ||

@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Operational;
+using API_Berruti.Services.Location;
 
 namespace API_Berruti.Services.Operational;
 
@@ -9,11 +10,19 @@ public class IntentosCompraService : IIntentosCompraService
 {
     private readonly IIntentosCompraRepository _repository;
     private readonly IItinerariosService _itinerarios;
+    private readonly TimeProvider _reloj;
+    private readonly ParametrosUbicacion _parametros;
 
-    public IntentosCompraService(IIntentosCompraRepository repository, IItinerariosService itinerarios)
+    public IntentosCompraService(
+        IIntentosCompraRepository repository,
+        IItinerariosService itinerarios,
+        TimeProvider reloj,
+        ParametrosUbicacion parametros)
     {
         _repository = repository;
         _itinerarios = itinerarios;
+        _reloj = reloj;
+        _parametros = parametros;
     }
 
     public async Task<CreacionIntento> CrearAsync(
@@ -22,12 +31,35 @@ public class IntentosCompraService : IIntentosCompraService
         CancellationToken cancellationToken = default)
     {
         ValidarSolicitud(identificadorPublico, solicitud);
-        var (cotizacion, asientosPorOrden) = await CotizarSeleccionAsync(_repository, _itinerarios, solicitud);
-        return await _repository.CrearAsync(identificadorPublico, cotizacion, new SolicitudReserva(asientosPorOrden, solicitud.ClaveCreacion), cancellationToken);
+        var (cotizacion, asientosPorOrden) = await CotizarSeleccionVigenteAsync(_repository, _itinerarios, solicitud, _reloj, _parametros);
+        // El repositorio la repite después de esperar los bloqueos, antes de escribir.
+        void ExigirSinPartir() => ReglaSalida.Exigir(cotizacion.Tramos.Select(tramo => tramo.Salida), _reloj, _parametros);
+        return await _repository.CrearAsync(identificadorPublico, cotizacion,
+            new SolicitudReserva(asientosPorOrden, solicitud.ClaveCreacion, ExigirSinPartir), cancellationToken);
+    }
+
+    // La selección de la compra web y del mostrador: un servicio que ya salió se informa como tal, no se ofrece.
+    internal static async Task<(ItinerarioDto Itinerario, IReadOnlyDictionary<int, int> AsientosPorOrden)> CotizarSeleccionVigenteAsync(
+        IIntentosCompraRepository repository, IItinerariosService itinerarios, IniciarIntentoCompraRequestDto solicitud,
+        TimeProvider reloj, ParametrosUbicacion parametros)
+    {
+        var servicios = await repository.BuscarServiciosAsync(solicitud.Tramos.Select(tramo => tramo.ServicioId).ToArray());
+        void ExigirSinPartir() => ReglaSalida.Exigir(servicios.Select(s => s.Servicio.Salida), reloj, parametros);
+        ExigirSinPartir();
+        try
+        {
+            return await CotizarSeleccionAsync(repository, itinerarios, solicitud);
+        }
+        // La búsqueda lee el reloj otra vez y no ofrece lo que salió entre tanto: se informa como salido.
+        catch (ArgumentException)
+        {
+            ExigirSinPartir();
+            throw;
+        }
     }
 
     // Resuelve la selección contra lo que se ofrece ahora, con el precio del servidor. La usan la compra web y el mostrador.
-    internal static async Task<(ItinerarioDto Itinerario, IReadOnlyDictionary<int, int> AsientosPorOrden)> CotizarSeleccionAsync(
+    private static async Task<(ItinerarioDto Itinerario, IReadOnlyDictionary<int, int> AsientosPorOrden)> CotizarSeleccionAsync(
         IIntentosCompraRepository repository, IItinerariosService itinerarios, IniciarIntentoCompraRequestDto solicitud)
     {
         var selecciones = solicitud.Tramos.OrderBy(tramo => tramo.Orden).ToList();

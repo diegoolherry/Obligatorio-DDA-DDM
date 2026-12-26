@@ -2527,6 +2527,37 @@
         "Pruebas automatizadas cubren la autorización y los totales con anulaciones."
       ],
       "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
+    },
+    {
+      "id": "FIN-047",
+      "name": "Cerrar la compra de viajes ya salidos y completar las claves foráneas de usuario",
+      "description": "Aplicar en la compra web la regla de salida de la venta de mostrador y hacer que MySQL compruebe el usuario de toda compra y de todo abono.",
+      "priority": "alta",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-26T20:40:57-03:00",
+      "startedAt": "2026-12-26T20:40:57-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-045-02"
+      ],
+      "acceptanceCriteria": [
+        "Crear un intento, cotizarlo e iniciar o reintentar un pago se rechazan si el servicio ya salió según la hora de Uruguay, sea de hoy o de un día anterior, incluido el instante de salida.",
+        "El rechazo usa un mismo mensaje de cliente, conserva el estado HTTP que cada operación ya daba para un servicio de hoy ya salido, no escribe filas ni consume contadores y no llama a Mercado Pago.",
+        "La regla se vuelve a comprobar después de esperar bloqueos y es la misma que usa la venta de mostrador.",
+        "La confirmación, la sincronización y la devolución de un pago ya iniciado no cambian, y los intentos de servicios salidos se pueden cancelar y sincronizar.",
+        "MySQL rechaza insertar o actualizar una compra o un abono con un usuario inexistente, con la columna anulable del índice en NULL y sin ella; la unicidad se conserva y las ventas de mostrador siguen sin usuario.",
+        "Ningún índice único con columnas anulables empieza por una columna de clave foránea y las consultas afectadas usan un índice.",
+        "La migración se aplica sobre una base poblada con los privilegios del despliegue, aun con filas huérfanas, sin cambiar filas; revertirla restaura los índices anteriores; incluye su script SQL generado.",
+        "Pruebas automatizadas con MySQL real y HTTP cubren estos casos."
+      ],
+      "evidence": "PR pendiente. La dependencia FIN-045-02 sigue in_progress; su código está en main por el PR #251.\nComprobaciones locales con MySQL descartable 26.7.0; el detalle va en el PR.\nSin aprobación de Diego ni verificación independiente todavía."
     }
   ]
 }

@@ -5,6 +5,7 @@ using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Authentication;
 using API_Berruti.Services.Identifiers;
+using API_Berruti.Services.Location;
 using API_Berruti.Services.Operational;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -19,14 +20,17 @@ public sealed class PagosRepository : IPagosRepository
     private readonly IContadoresRepository contadores;
     private readonly ICorrelativo correlativo;
     private readonly TimeProvider timeProvider;
+    private readonly ParametrosUbicacion parametros;
 
     public PagosRepository(
         BerrutiDbContext contexto,
         IIntentosCompraRepository intentos,
         IContadoresRepository contadores,
         ICorrelativo correlativo,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ParametrosUbicacion parametros)
     {
+        this.parametros = parametros;
         this.contexto = contexto;
         this.intentos = intentos;
         this.contadores = contadores;
@@ -44,7 +48,7 @@ public sealed class PagosRepository : IPagosRepository
             .Where(pago => pago.IntentoId == intentoId)
             .ToListAsync(cancellationToken);
         var actual = SeleccionarMasReciente(pagos);
-        return actual is null ? null : new RegistroPago(actual, intento.HoldVenceEn, false);
+        return actual is null ? null : new RegistroPago(actual, intento.HoldVenceEn, false) { Salida = intento.Itinerario.Salida };
     }
 
     public async Task<RegistroPago> ReservarAsync(
@@ -72,6 +76,9 @@ public sealed class PagosRepository : IPagosRepository
             var bloqueante = SeleccionarMasReciente(existentes.Where(pago => pago.Estado != EstadoPago.Rechazado));
             if (bloqueante is not null)
             {
+                // Un pago pendiente se devuelve con su checkout: no se ofrece para un servicio que ya salió.
+                if (bloqueante.Estado == EstadoPago.Pendiente)
+                    ReglaSalida.Exigir([intento.Itinerario.Salida], timeProvider, parametros);
                 await transaccion.CommitAsync(cancellationToken);
                 return new RegistroPago(bloqueante, intento.HoldVenceEn, false);
             }
@@ -102,6 +109,8 @@ public sealed class PagosRepository : IPagosRepository
                     Importe = tramo.Importe
                 }).ToList();
 
+            // El bloqueo del intento y el contador pueden haber hecho esperar.
+            ReglaSalida.Exigir([intento.Itinerario.Salida], timeProvider, parametros);
             contexto.Set<Pago>().Add(pago);
             contexto.Set<TramoPago>().AddRange(tramos);
             pagosAgregados.Add(pago);

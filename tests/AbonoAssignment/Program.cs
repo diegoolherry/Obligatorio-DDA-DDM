@@ -1002,7 +1002,7 @@ await Caso("contratos", () =>
     Verificar(abono.GetIndexes().Any(i => i.IsUnique && i.Properties.Select(p => p.Name).SequenceEqual([nameof(Abono.QrOpaco)])),
         "S2: el QR opaco del abono es único en el esquema");
     Verificar(asignacion.GetIndexes().Any(i => i.IsUnique && i.Properties.Select(p => p.Name)
-        .SequenceEqual([nameof(AsignacionAbonos.PasajeroId), nameof(AsignacionAbonos.ClaveItinerario), nameof(AsignacionAbonos.VigenteDesde), nameof(AsignacionAbonos.Vigente)])),
+        .SequenceEqual([nameof(AsignacionAbonos.ClaveItinerario), nameof(AsignacionAbonos.PasajeroId), nameof(AsignacionAbonos.VigenteDesde), nameof(AsignacionAbonos.Vigente)])),
         "L9: el índice único (pasajero, itinerario, mes, vigente) impide dos conjuntos vigentes del mismo itinerario y mes (los reemplazados llevan vigente NULL)");
     Verificar(!asignacion.GetIndexes().Any(i => i.IsUnique && i.Properties.Any(p => p.Name == nameof(AsignacionAbonos.Generacion))),
         "L9: la generación ya no es parte de la unicidad");

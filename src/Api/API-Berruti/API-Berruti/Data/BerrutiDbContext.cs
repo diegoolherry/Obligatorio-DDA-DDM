@@ -380,7 +380,9 @@ public class BerrutiDbContext : DbContext
             .HasConstraintName("fk_asignacion_abonos_destino");
         // A lo sumo un conjunto vigente por pasajero + itinerario + mes: `vigente` es 1 o NULL y los NULL (reemplazados)
         // no chocan entre sí, de modo que el historial se conserva y dos escrituras simultáneas no pueden duplicar.
-        asignacion.HasIndex(a => new { a.PasajeroId, a.ClaveItinerario, a.VigenteDesde, a.Vigente }).IsUnique()
+        // pasajero_id no encabeza el único: con `vigente` NULL, MySQL omitía la comprobación de la clave foránea.
+        asignacion.HasIndex(a => a.PasajeroId);
+        asignacion.HasIndex(a => new { a.ClaveItinerario, a.PasajeroId, a.VigenteDesde, a.Vigente }).IsUnique()
             .HasDatabaseName("uq_asignacion_abonos_vigente");
 
         var abono = modelo.Entity<Abono>();
@@ -557,7 +559,8 @@ public class BerrutiDbContext : DbContext
             .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         intento.Property(i => i.ClaveCreacion).HasColumnName("clave_creacion").HasColumnType("char(36)").ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired(false);
         intento.HasIndex(i => i.UsuarioId);
-        intento.HasIndex(i => new { i.UsuarioId, i.ClaveCreacion }).IsUnique().HasDatabaseName("uq_intento_compra_usuario_clave");
+        // usuario_id no encabeza el único: con `clave_creacion` NULL, MySQL omitía la comprobación de la clave foránea.
+        intento.HasIndex(i => new { i.ClaveCreacion, i.UsuarioId }).IsUnique().HasDatabaseName("uq_intento_compra_usuario_clave");
         intento.HasOne<Usuario>().WithMany().HasForeignKey(i => i.UsuarioId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_intento_compra_usuario");
 

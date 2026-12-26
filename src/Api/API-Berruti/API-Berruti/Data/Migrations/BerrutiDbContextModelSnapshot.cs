@@ -847,7 +847,9 @@ namespace API_Berruti.Data.Migrations
 
                     b.HasIndex("OrigenId");
 
-                    b.HasIndex("PasajeroId", "ClaveItinerario", "VigenteDesde", "Vigente")
+                    b.HasIndex("PasajeroId");
+
+                    b.HasIndex("ClaveItinerario", "PasajeroId", "VigenteDesde", "Vigente")
                         .IsUnique()
                         .HasDatabaseName("uq_asignacion_abonos_vigente");
 
@@ -1144,7 +1146,7 @@ namespace API_Berruti.Data.Migrations
 
                     b.HasIndex("UsuarioId");
 
-                    b.HasIndex("UsuarioId", "ClaveCreacion")
+                    b.HasIndex("ClaveCreacion", "UsuarioId")
                         .IsUnique()
                         .HasDatabaseName("uq_intento_compra_usuario_clave");
 

@@ -308,12 +308,13 @@ internal static class ItinerarySearchChecks
         {
             var clock = ClockAtLocal(now);
             var attempt = new IniciarIntentoCompraResponseDto { IntentoId = "IC-1", Itinerario = offered, HoldVenceEn = DateTime.SpecifyKind(Day.AddHours(20), DateTimeKind.Utc) };
-            var quotes = new CotizacionesCompraService(new FixedAttempt(attempt), new ItinerariosService(repository, clock, Uruguay), clock);
+            var quotes = new CotizacionesCompraService(new FixedAttempt(attempt), new ItinerariosService(repository, clock, Uruguay), clock, Uruguay);
             try { await quotes.CotizarAsync("publico-1", "IC-1"); return "ok"; }
-            catch (CotizacionNoDisponibleException) { return "no-disponible"; }
+            catch (ServicioYaSalioException) { return "salio"; }
         }
         check(await QuoteAsync(Day.AddHours(7).AddMinutes(30)) == "ok", "quote before the departure still succeeds");
-        check(await QuoteAsync(Day.AddHours(8).AddMinutes(1)) == "no-disponible", "quote after the departure is rejected as unavailable even though the attempt was created earlier");
+        check(await QuoteAsync(Day.AddHours(8)) == "salio", "quote at the departure instant is rejected even though the attempt was created earlier");
+        check(await QuoteAsync(Day.AddHours(16)) == "salio", "quote hours after the departure is rejected");
     }
 
     private sealed class FixedAttempt(IniciarIntentoCompraResponseDto attempt) : IIntentosCompraService

@@ -469,7 +469,7 @@ var quoteAttempt = new IniciarIntentoCompraResponseDto
 var quoteAttempts = new FakeIntentosCompraService { ReadResponse = quoteAttempt };
 var quoteItineraries = new FakeItinerariosService { Offers = [CreateQuote(100m, 250m)] };
 var quoteClock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 16, 14, 0, 0, TimeSpan.Zero));
-var quotes = new CotizacionesCompraService(quoteAttempts, quoteItineraries, quoteClock);
+var quotes = new CotizacionesCompraService(quoteAttempts, quoteItineraries, quoteClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
 var unchangedQuote = await quotes.CotizarAsync("passenger", "IC-123");
 Check(!unchangedQuote.CambioPrecio && unchangedQuote.CotizacionOriginal.PrecioTotal == 350m
     && unchangedQuote.CotizacionActual.PrecioTotal == 350m && unchangedQuote.HoldVenceEn == quoteExpiry,
@@ -2281,7 +2281,7 @@ static ConciliacionesPagoController CreateSyncController(IConciliacionesPagoServ
 
 static ItinerarioDto CreateQuote(decimal firstPrice, decimal secondPrice)
 {
-    var start = new DateTime(2026, 11, 16, 8, 0, 0);
+    var start = new DateTime(2026, 11, 16, 18, 0, 0);
     return new ItinerarioDto
     {
         Salida = start,
@@ -2331,7 +2331,8 @@ static PagosService CreatePaymentService(
     TimeProvider timeProvider)
 {
     repository.NowUtc = timeProvider.GetUtcNow().UtcDateTime;
-    return new PagosService(repository, quotes, gateway, timeProvider);
+    return new PagosService(repository, quotes, gateway, timeProvider,
+        new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
 }
 
 static RegistroPago CreatePaymentRecord(string id, EstadoPago state, DateTime holdExpiry, string? checkoutUrl)

@@ -352,7 +352,8 @@ static class CancelacionIntentoChecks
             new ParametrosCompra { HoldMinutos = 15 }, TimeProvider.System);
         var itinerarios = new ItinerariosService(new BusquedaItinerariosRepository(contexto), TimeProvider.System,
             new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
-        var servicioIntentos = new IntentosCompraService(intentos, itinerarios);
+        var servicioIntentos = new IntentosCompraService(intentos, itinerarios, TimeProvider.System,
+            new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
         var intento = (await servicioIntentos.CrearAsync(compra.Pasajero, new API_Berruti.DTOs.Operational.IniciarIntentoCompraRequestDto
         {
             Tramos =
@@ -361,7 +362,8 @@ static class CancelacionIntentoChecks
                 new API_Berruti.DTOs.Operational.SeleccionTramoCompraDto { Orden = 2, ServicioId = compra.ServicioAsignado }
             ]
         })).Intento;
-        var cotizacion = await new CotizacionesCompraService(servicioIntentos, itinerarios, TimeProvider.System)
+        var cotizacion = await new CotizacionesCompraService(servicioIntentos, itinerarios, TimeProvider.System,
+            new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
             .CotizarAsync(compra.Pasajero, intento.IntentoId);
         return new CotizacionPrueba(intento.IntentoId, cotizacion);
     }
@@ -371,7 +373,8 @@ static class CancelacionIntentoChecks
         await using var contexto = DisponibilidadFixture.Crear(conexion);
         var contadores = new ContadoresRepository(contexto, new Correlativo());
         var intentos = new IntentosCompraRepository(contexto, contadores, new ParametrosCompra { HoldMinutos = 15 }, TimeProvider.System);
-        return await new PagosRepository(contexto, intentos, contadores, new Correlativo(), TimeProvider.System)
+        return await new PagosRepository(contexto, intentos, contadores, new Correlativo(), TimeProvider.System,
+            new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
             .ReservarAsync(pasajero, cotizacion.Cotizacion, cotizacion.Cotizacion.HuellaCotizacion);
     }
 

@@ -92,7 +92,7 @@ async Task<Exception?> Capturar(Func<Task> accion)
     catch (Exception e) { return e; }
 }
 
-if (migrar) await MigracionAsync(); else await RecorridoAsync();
+if (migrar) { await MigracionAsync(); await MigracionIndicesAsync(); } else await RecorridoAsync();
 Console.WriteLine($"{pruebas - fallos}/{pruebas} PASS, {fallos} FAIL.");
 return fallos == 0 ? 0 : 1;
 
@@ -152,6 +152,58 @@ async Task MigracionAsync()
     var clavesForaneas = await Escalar("SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema = DATABASE() AND constraint_name = 'fk_intento_compra_usuario'");
     Comprobar("tras revertir y aplicar siguen la clave foránea del usuario y las filas web",
         clavesForaneas == 1 && await Texto("SELECT intento_id, canal FROM intento_compra ORDER BY intento_id") == "IC-1|Web|\nIC-2|Web|\n");
+}
+
+// FIN-047: la migración de índices sobre una base poblada con el esquema anterior (4d5a2ff), incluso con filas huérfanas.
+async Task MigracionIndicesAsync()
+{
+    const string Anterior = "20261226214345_VentaMostrador";
+    const string Indices = "SELECT TABLE_NAME, INDEX_NAME, NON_UNIQUE, GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX) FROM information_schema.STATISTICS "
+        + "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('intento_compra', 'asignacion_abonos') GROUP BY TABLE_NAME, INDEX_NAME, NON_UNIQUE ORDER BY 1, 2";
+    const string Filas = "SELECT intento_id, usuario_id, canal, clave_creacion, creado_utc, hold_vence_utc FROM intento_compra ORDER BY intento_id";
+    const string Abonos = "SELECT * FROM asignacion_abonos ORDER BY asignacion_id";
+    async Task<string> Contenido() => await Texto(Filas) + await Texto(Abonos);
+    async Task MigrarA(string? destino)
+    {
+        await using var db = Contexto();
+        if (destino is null) await db.Database.MigrateAsync();
+        else await db.GetService<IMigrator>().MigrateAsync(destino);
+    }
+
+    await MigrarA(Anterior);
+    var anteriores = await Texto(Indices);
+    await Sql("INSERT INTO parada (parada_id, nombre) VALUES ('migra-a', 'Migración A'), ('migra-b', 'Migración B')");
+    await Sql(Asignacion("migra-1", "US-1", "1", "NULL") + ", " + Valores("migra-2", "US-1", "NULL", "UTC_TIMESTAMP(6)"));
+    // Con el esquema anterior estas dos referencias a un usuario inexistente se aceptaban: la migración tiene que pasar igual.
+    var huerfanas = await Capturar(async () =>
+    {
+        await Sql("INSERT INTO intento_compra (intento_id, usuario_id, creado_utc, hold_vence_utc) VALUES ('IC-90', 'US-999', '2026-12-01 00:00:00', '2026-12-01 00:10:00')");
+        await Sql(Asignacion("migra-3", "US-999", "NULL", "UTC_TIMESTAMP(6)"));
+    });
+    Console.WriteLine("INFO: filas huérfanas sembradas en el esquema anterior: " + (huerfanas is null ? "sí" : "no (" + huerfanas.Message + ")"));
+    var antes = await Contenido();
+    var error = await Capturar(() => MigrarA(null));
+    Comprobar("FIN-047: la migración se aplica sobre una base poblada, con filas huérfanas, y no cambia filas",
+        error is null && await Contenido() == antes, error?.Message);
+    var nuevos = await Texto(Indices);
+    Comprobar("FIN-047: los únicos cambian de orden y cada clave foránea tiene su índice",
+        nuevos.Contains("intento_compra|uq_intento_compra_usuario_clave|0|clave_creacion,usuario_id|")
+        && nuevos.Contains("intento_compra|IX_intento_compra_usuario_id|1|usuario_id|")
+        && nuevos.Contains("asignacion_abonos|uq_asignacion_abonos_vigente|0|clave_itinerario,pasajero_id,vigente_desde,vigente|")
+        && nuevos.Contains("asignacion_abonos|IX_asignacion_abonos_pasajero_id|1|pasajero_id|"), nuevos);
+    var reversa = await Capturar(() => MigrarA(Anterior));
+    Comprobar("FIN-047: Down restaura los índices anteriores sin cambiar filas",
+        reversa is null && await Texto(Indices) == anteriores && await Contenido() == antes, reversa?.Message ?? await Texto(Indices));
+    var repetida = await Capturar(() => MigrarA(null));
+    Comprobar("FIN-047: Up se vuelve a aplicar", repetida is null && await Texto(Indices) == nuevos, repetida?.Message);
+    await Sql("DELETE FROM intento_compra WHERE intento_id = 'IC-90'");
+    await Sql("DELETE FROM asignacion_abonos WHERE asignacion_id LIKE 'migra-%'");
+
+    static string Valores(string id, string pasajero, string vigente, string reemplazada) =>
+        $"('{id}', '{pasajero}', 'migra-a', 'migra-b', 'migra-a>migra-b', '2026-12-01', '2026-12-31', 1, 0, {vigente}, UTC_TIMESTAMP(6), {reemplazada})";
+    static string Asignacion(string id, string pasajero, string vigente, string reemplazada) =>
+        "INSERT INTO asignacion_abonos (asignacion_id, pasajero_id, origen_id, destino_id, clave_itinerario, vigente_desde, vigente_hasta, generacion, suspendida, vigente, creado_utc, reemplazada_utc) VALUES "
+        + Valores(id, pasajero, vigente, reemplazada);
 }
 
 async Task RecorridoAsync()
@@ -662,6 +714,242 @@ async Task RecorridoAsync()
     await Capturar(async () => correosVentas = await Escalar("SELECT COUNT(*) FROM correo_saliente c JOIN compra co ON co.pago_id = c.pago_id JOIN venta_mostrador v ON v.compra_id = co.compra_id"));
     Comprobar("ninguna venta de mostrador registró un correo", correosVentas == 0, correosVentas.ToString());
 
+    await ViajesPasadosAsync();
+    await ClavesForaneasAsync();
+
+    // ---------- FIN-047: la compra web no toma un servicio que ya salió ----------
+    async Task ViajesPasadosAsync()
+    {
+        const string Intentos = "/api/intentos-compra";
+        const string Mensaje = "El servicio ya salió; no se puede comprar.";
+        var cliente = await CrearCuentaAsync(RolIngreso.Pasajero, "viajes");
+        var token = await api.IngresarAsync(cliente.Correo, contrasena);
+        DateTime Local() => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, uruguay);
+        static object Seleccion(string[] servicios, Guid? clave = null) => new
+        {
+            claveCreacion = clave,
+            tramos = servicios.Select((s, i) => new { orden = i + 1, servicioId = s }).ToArray()
+        };
+        Task<(int Estado, string Cuerpo)> Crear(string[] servicios, Guid? clave = null) => api.EnviarAsync(HttpMethod.Post, Intentos, token, Seleccion(servicios, clave));
+        Task<(int Estado, string Cuerpo)> Cotizar(string id) => api.EnviarAsync(HttpMethod.Get, $"{Intentos}/{id}/cotizacion", token);
+        Task<(int Estado, string Cuerpo)> Pagar(string id, string huella) => api.EnviarAsync(HttpMethod.Post, $"{Intentos}/{id}/pagos", token, new { huellaCotizacionAceptada = huella });
+        async Task<string> FotoCompra() => await Foto()
+            + await Texto("SELECT pago_id, estado, checkout_url, actualizado_utc FROM pago ORDER BY pago_id")
+            + await Texto("SELECT intento_id, hold_vence_utc FROM intento_compra ORDER BY intento_id");
+        static string Fecha(DateTime f) => f.ToString("yyyy-MM-dd HH:mm:ss.ffffff", System.Globalization.CultureInfo.InvariantCulture);
+        // Adelanta o atrasa la salida del servicio y la copia guardada en los intentos, como si el tiempo hubiera pasado.
+        async Task FijarSalida(string servicio, DateTime salida)
+        {
+            await Sql($"UPDATE servicio SET llegada = '{Fecha(salida.AddMinutes(1))}', salida = '{Fecha(salida)}' WHERE servicio_id = '{servicio}'");
+            await Sql($"UPDATE tramo_intento_compra SET llegada = '{Fecha(salida.AddMinutes(1))}', salida = '{Fecha(salida)}' WHERE servicio_id = '{servicio}'");
+        }
+        // Las pruebas con "ahora" no pueden cruzar la medianoche: la salida tiene que caer en el día de su salida.
+        if (Local().TimeOfDay > new TimeSpan(23, 58, 0)) await Task.Delay(TimeSpan.FromDays(1) - Local().TimeOfDay + TimeSpan.FromSeconds(1));
+
+        var casos = new (string Nombre, Func<Task<Viaje>> Crear)[]
+        {
+            ("de hace tres días", () => CrearViajeAsync(Local().Date.AddDays(-3), 4)),
+            ("de ayer", () => CrearViajeAsync(Local().Date.AddDays(-1), 4)),
+            ("de hoy ya salido", () => CrearViajeAsync(Local().Date, 4, TimeSpan.Zero)),
+            ("que sale en el minuto actual", () => { var a = Local(); return CrearViajeAsync(a.Date, 4, new TimeSpan(a.Hour, a.Minute, 0)); }),
+        };
+        foreach (var (nombre, crear) in casos)
+        {
+            var partido = await crear();
+            var foto = await FotoCompra();
+            var llamadas = api.LlamadasExternas;
+            var alta = await Crear([partido.S13]);
+            var conClave = await Crear([partido.S13], Guid.NewGuid());
+            Comprobar($"FIN-047: no se crea un intento de un servicio {nombre} (400, sin cambios)",
+                alta.Estado == 400 && alta.Cuerpo == Mensaje && conClave.Estado == 400 && await FotoCompra() == foto, $"{alta.Estado} {alta.Cuerpo}");
+
+            // Un intento vigente cuyo servicio sale después: ni cotización ni pago.
+            var viaje = await CrearViajeAsync(Local().Date.AddDays(2), 4);
+            var reserva = await Crear([viaje.S13]);
+            var id = Campo(reserva.Cuerpo, "intentoId") ?? "sin";
+            var huella = Campo((await Cotizar(id)).Cuerpo, "huellaCotizacion") ?? new string('A', 64);
+            var origen = await crear();
+            var salida = DateTime.Parse((await Texto($"SELECT DATE_FORMAT(salida, '%Y-%m-%d %H:%i:%s') FROM servicio WHERE servicio_id = '{origen.S13}'")).TrimEnd('|', '\n'), System.Globalization.CultureInfo.InvariantCulture);
+            await FijarSalida(viaje.S13, salida);
+            foto = await FotoCompra();
+            llamadas = api.LlamadasExternas;
+            var cotizacion = await Cotizar(id);
+            var pago = await Pagar(id, huella);
+            Comprobar($"FIN-047: no se cotiza ni se paga un intento de un servicio {nombre} (409, sin cambios ni llamadas al proveedor)",
+                reserva.Estado == 201 && cotizacion.Estado == 409 && cotizacion.Cuerpo == Mensaje && pago.Estado == 409 && pago.Cuerpo == Mensaje
+                && await FotoCompra() == foto && api.LlamadasExternas == llamadas, $"{reserva.Estado} {cotizacion.Estado} {pago.Estado} {pago.Cuerpo}");
+        }
+
+        var combinado = await CrearViajeAsync(Local().Date, 4, TimeSpan.Zero);
+        await FijarSalida(combinado.S23, Local().AddMinutes(1.5));
+        await FijarSalida(combinado.S12, Local().AddMinutes(-20));
+        var fotoCombinado = await FotoCompra();
+        var unTramo = await Crear([combinado.S12, combinado.S23]);
+        Comprobar("FIN-047: un viaje de dos tramos con el primero ya salido no se reserva",
+            unTramo.Estado == 400 && unTramo.Cuerpo == Mensaje && await FotoCompra() == fotoCombinado, $"{unTramo.Estado} {unTramo.Cuerpo}");
+
+        // Pagos ya iniciados de un servicio que salió.
+        async Task<(Viaje Viaje, string Intento, string Huella, string Pago)> ConPagoAsync()
+        {
+            var v = await CrearViajeAsync(Local().Date.AddDays(2), 4);
+            var id = Campo((await Crear([v.S13])).Cuerpo, "intentoId") ?? "sin";
+            var huella = Campo((await Cotizar(id)).Cuerpo, "huellaCotizacion") ?? "sin";
+            var pagoId = await PrepararPagoAsync(id);
+            await Sql($"UPDATE pago SET estado = 'Pendiente', checkout_url = 'https://www.mercadopago.com.uy/checkout/prueba' WHERE pago_id = '{pagoId}'");
+            return (v, id, huella, pagoId);
+        }
+        var pendiente = await ConPagoAsync();
+        await FijarSalida(pendiente.Viaje.S13, Local().Date.AddDays(-1).AddHours(9));
+        var antesPago = await FotoCompra();
+        var externas = api.LlamadasExternas;
+        var reintento = await Pagar(pendiente.Intento, pendiente.Huella);
+        Comprobar("FIN-047: repetir el inicio de un pago pendiente de un servicio salido no entrega el checkout",
+            reintento.Estado == 409 && reintento.Cuerpo == Mensaje && await FotoCompra() == antesPago && api.LlamadasExternas == externas, $"{reintento.Estado} {reintento.Cuerpo}");
+        var actual = await api.EnviarAsync(HttpMethod.Get, $"{Intentos}/{pendiente.Intento}/pagos/actual", token);
+        var sinTerminar = await api.EnviarAsync(HttpMethod.Get, $"{Intentos}/pendiente", token);
+        var sincronizacion = await api.EnviarAsync(HttpMethod.Post, $"{Intentos}/{pendiente.Intento}/pagos/sincronizar", token);
+        Comprobar("FIN-047: el pago de un servicio salido se sigue consultando y sincronizando con el proveedor",
+            actual.Estado == 200 && sinTerminar.Estado == 200 && sincronizacion.Cuerpo != Mensaje && api.LlamadasExternas > externas, $"{actual.Estado} {sinTerminar.Estado} {sincronizacion.Estado}");
+        var aprobado = await ConfirmarWebAsync(cliente.Publico, pendiente.Pago);
+        Comprobar("FIN-047: un pago aprobado de un servicio que salió mientras se pagaba se confirma como antes",
+            aprobado.Compra is not null && !aprobado.RequiereDevolucion);
+
+        var rechazado = await ConPagoAsync();
+        await Sql($"UPDATE pago SET estado = 'Rechazado', checkout_url = NULL WHERE pago_id = '{rechazado.Pago}'");
+        await FijarSalida(rechazado.Viaje.S13, Local().Date.AddDays(-1).AddHours(9));
+        antesPago = await FotoCompra();
+        externas = api.LlamadasExternas;
+        var trasRechazo = await Pagar(rechazado.Intento, rechazado.Huella);
+        Comprobar("FIN-047: tras un rechazo no se reintenta el pago de un servicio salido",
+            trasRechazo.Estado == 409 && trasRechazo.Cuerpo == Mensaje && await FotoCompra() == antesPago && api.LlamadasExternas == externas, $"{trasRechazo.Estado} {trasRechazo.Cuerpo}");
+
+        var sinPago = await CrearViajeAsync(Local().Date.AddDays(2), 4);
+        var porCancelar = Campo((await Crear([sinPago.S13])).Cuerpo, "intentoId") ?? "sin";
+        await FijarSalida(sinPago.S13, Local().Date.AddDays(-1).AddHours(9));
+        var cancelacion = await api.EnviarAsync(HttpMethod.Post, $"{Intentos}/{porCancelar}/cancelacion", token);
+        Comprobar("FIN-047: un intento de un servicio salido se puede cancelar", cancelacion.Estado == 204, $"{cancelacion.Estado} {cancelacion.Cuerpo}");
+
+        // La salida ocurre mientras la solicitud espera un bloqueo.
+        async Task<((int Estado, string Cuerpo) Respuesta, bool SinCambios)> EsperandoAsync(string bloqueo, DateTime salida, Func<Task<(int Estado, string Cuerpo)>> solicitar, string? soltar = null)
+        {
+            var foto = await FotoCompra();
+            await using var db = Contexto();
+            await db.Database.OpenConnectionAsync();
+            await using var tx = soltar is null ? await db.Database.BeginTransactionAsync() : null;
+            await db.Database.ExecuteSqlRawAsync(bloqueo);
+            var enCurso = solicitar();
+            var falta = salida - Local() + TimeSpan.FromSeconds(0.7);
+            await Task.Delay(falta > TimeSpan.Zero ? falta : TimeSpan.Zero);
+            var esperaba = !enCurso.IsCompleted;
+            if (tx is not null) await tx.CommitAsync(); else await db.Database.ExecuteSqlRawAsync(soltar!);
+            var respuesta = await enCurso;
+            if (!esperaba) respuesta = (-1, "la solicitud no esperó: " + respuesta.Cuerpo);
+            return (respuesta, await FotoCompra() == foto);
+        }
+        foreach (var (nombre, bloqueo) in new (string, Func<Viaje, string>)[]
+        {
+            ("la salida", v => $"SELECT fecha FROM salida WHERE salida_id = '{v.SalidaId}' FOR UPDATE"),
+            ("el contador", _ => "SELECT ultimo FROM contador_entidad WHERE prefijo = 'IC-' FOR UPDATE"),
+        })
+        {
+            var v = await CrearViajeAsync(Local().Date, 4, TimeSpan.Zero);
+            var salida = Local().AddSeconds(2);
+            await FijarSalida(v.S13, salida);
+            var (r, igual) = await EsperandoAsync(bloqueo(v), salida, () => Crear([v.S13]));
+            Comprobar($"FIN-047: el servicio sale mientras la reserva espera {nombre}: 400 sin cambios", r.Estado == 400 && r.Cuerpo == Mensaje && igual, $"{r.Estado} {r.Cuerpo}");
+        }
+        foreach (var operacion in new[] { "la cotización", "el pago (intento)", "el pago (contador)" })
+        {
+            var v = await CrearViajeAsync(Local().Date, 4, TimeSpan.Zero);
+            var salida = Local().AddSeconds(2.2);
+            await FijarSalida(v.S13, salida);
+            var id = Campo((await Crear([v.S13])).Cuerpo, "intentoId") ?? "sin";
+            var huella = Campo((await Cotizar(id)).Cuerpo, "huellaCotizacion") ?? "sin";
+            var llamadas = api.LlamadasExternas;
+            var (r, igual) = operacion switch
+            {
+                "la cotización" => await EsperandoAsync("LOCK TABLES tarifa WRITE", salida, () => Cotizar(id), "UNLOCK TABLES"),
+                "el pago (intento)" => await EsperandoAsync($"SELECT intento_id FROM intento_compra WHERE intento_id = '{id}' FOR UPDATE", salida, () => Pagar(id, huella)),
+                _ => await EsperandoAsync("SELECT ultimo FROM contador_entidad WHERE prefijo = 'PG-' FOR UPDATE", salida, () => Pagar(id, huella)),
+            };
+            Comprobar($"FIN-047: el servicio sale mientras {operacion} espera un bloqueo: 409 sin cambios",
+                huella != "sin" && r.Estado == 409 && r.Cuerpo == Mensaje && igual && api.LlamadasExternas == llamadas, $"{r.Estado} {r.Cuerpo}");
+        }
+    }
+
+    // ---------- FIN-047: las claves foráneas de usuario se comprueban en todas las filas ----------
+    async Task ClavesForaneasAsync()
+    {
+        var sufijo = Guid.NewGuid().ToString("N")[..10];
+        var (origen, destino, clave) = ("fk-a-" + sufijo, "fk-b-" + sufijo, Guid.NewGuid().ToString());
+        await Sql($"INSERT INTO parada (parada_id, nombre) VALUES ('{origen}', 'FK A {sufijo}'), ('{destino}', 'FK B {sufijo}')");
+        string Intento(string id, string usuario, string claveSql, string canal = "Web") =>
+            "INSERT INTO intento_compra (intento_id, usuario_id, canal, clave_creacion, creado_utc, hold_vence_utc) VALUES "
+            + $"('{id}', {usuario}, '{canal}', {claveSql}, '2026-01-01 00:00:00', '2026-01-01 00:10:00')";
+        string Abonos(string id, string pasajero, bool vigente, string itinerario) =>
+            "INSERT INTO asignacion_abonos (asignacion_id, pasajero_id, origen_id, destino_id, clave_itinerario, vigente_desde, vigente_hasta, generacion, suspendida, vigente, creado_utc, reemplazada_utc) VALUES "
+            + $"('{id}-{sufijo}', '{pasajero}', '{origen}', '{destino}', '{itinerario}', '2026-12-01', '2026-12-31', 1, 0, {(vigente ? "1, UTC_TIMESTAMP(6), NULL" : "NULL, UTC_TIMESTAMP(6), UTC_TIMESTAMP(6)")})";
+        async Task<bool> Rechaza(string sql, int numero) =>
+            await Capturar(() => Sql(sql)) is MySql.Data.MySqlClient.MySqlException e && e.Number == numero;
+        const string Contar = "SELECT (SELECT COUNT(*) FROM intento_compra WHERE usuario_id = 'US-99999') + (SELECT COUNT(*) FROM asignacion_abonos WHERE pasajero_id = 'US-99999')";
+        var (i1, i2, i3) = ("IC-90001", "IC-90002", "IC-90003");
+        await Sql($"DELETE FROM intento_compra WHERE intento_id IN ('{i1}', '{i2}', '{i3}', 'IC-90004', 'IC-90005', 'IC-90010', 'IC-90011')");
+
+        Comprobar("FIN-047: no se inserta un intento de un usuario inexistente, con ni sin clave",
+            await Rechaza(Intento("IC-90010", "'US-99999'", "NULL"), 1452) && await Rechaza(Intento("IC-90011", "'US-99999'", $"'{clave}'"), 1452) && await Escalar(Contar) == 0);
+        await Sql("DELETE FROM intento_compra WHERE usuario_id = 'US-99999'");
+        await Sql(Intento(i1, $"'{pasajero.Id}'", "NULL"));
+        await Sql(Intento(i2, $"'{pasajero.Id}'", $"'{clave}'"));
+        Comprobar("FIN-047: no se cambia un intento a un usuario inexistente, con ni sin clave",
+            await Rechaza($"UPDATE intento_compra SET usuario_id = 'US-99999' WHERE intento_id = '{i1}'", 1452)
+            && await Rechaza($"UPDATE intento_compra SET usuario_id = 'US-99999' WHERE intento_id = '{i2}'", 1452) && await Escalar(Contar) == 0);
+        var otraClave = await Capturar(async () =>
+        {
+            await Sql(Intento(i3, $"'{admin.Id}'", $"'{clave}'"));
+            await Sql(Intento("IC-90004", $"'{pasajero.Id}'", "NULL"));
+            await Sql(Intento("IC-90005", "NULL", "NULL", "Mostrador"));
+        });
+        Comprobar("FIN-047: la clave de creación sigue siendo única por usuario y la venta de mostrador sin usuario es válida",
+            await Rechaza(Intento("IC-90006", $"'{pasajero.Id}'", $"'{clave}'"), 1062) && otraClave is null, otraClave?.Message);
+
+        var itinerario = origen + ">" + destino;
+        Comprobar("FIN-047: no se insertan abonos de un pasajero inexistente, vigentes ni reemplazados",
+            await Rechaza(Abonos("x1", "US-99999", true, itinerario), 1452) && await Rechaza(Abonos("x2", "US-99999", false, itinerario), 1452) && await Escalar(Contar) == 0);
+        await Sql("DELETE FROM asignacion_abonos WHERE pasajero_id = 'US-99999'");
+        await Sql(Abonos("v", pasajero.Id, true, itinerario));
+        await Sql(Abonos("r", pasajero.Id, false, itinerario));
+        Comprobar("FIN-047: no se cambian abonos a un pasajero inexistente, vigentes ni reemplazados",
+            await Rechaza($"UPDATE asignacion_abonos SET pasajero_id = 'US-99999' WHERE asignacion_id = 'v-{sufijo}'", 1452)
+            && await Rechaza($"UPDATE asignacion_abonos SET pasajero_id = 'US-99999' WHERE asignacion_id = 'r-{sufijo}'", 1452) && await Escalar(Contar) == 0);
+        var historial = await Capturar(async () =>
+        {
+            await Sql(Abonos("r2", pasajero.Id, false, itinerario));
+            await Sql(Abonos("o", admin.Id, true, itinerario));
+        });
+        Comprobar("FIN-047: sigue habiendo un solo conjunto vigente por pasajero, itinerario y mes, y el historial se conserva",
+            await Rechaza(Abonos("v2", pasajero.Id, true, itinerario), 1062) && historial is null, historial?.Message);
+
+        var expuestas = await Texto("SELECT u.TABLE_NAME, u.INDEX_NAME FROM information_schema.STATISTICS u "
+            + "JOIN information_schema.KEY_COLUMN_USAGE k ON k.TABLE_SCHEMA = u.TABLE_SCHEMA AND k.TABLE_NAME = u.TABLE_NAME AND k.COLUMN_NAME = u.COLUMN_NAME AND k.REFERENCED_TABLE_NAME IS NOT NULL "
+            + "WHERE u.TABLE_SCHEMA = DATABASE() AND u.NON_UNIQUE = 0 AND u.SEQ_IN_INDEX = 1 AND EXISTS (SELECT 1 FROM information_schema.STATISTICS o "
+            + "WHERE o.TABLE_SCHEMA = u.TABLE_SCHEMA AND o.TABLE_NAME = u.TABLE_NAME AND o.INDEX_NAME = u.INDEX_NAME AND o.SEQ_IN_INDEX > 1 AND o.NULLABLE = 'YES')");
+        Comprobar("FIN-047: ningún índice único con columnas anulables empieza por una columna de clave foránea", expuestas == "", expuestas);
+
+        foreach (var (nombre, consulta) in new[]
+        {
+            ("idempotencia del intento", $"SELECT * FROM intento_compra WHERE usuario_id = '{pasajero.Id}' AND clave_creacion = '{clave}'"),
+            ("compras del pasajero", $"SELECT * FROM intento_compra WHERE usuario_id = '{pasajero.Id}'"),
+            ("conjunto vigente", $"SELECT * FROM asignacion_abonos WHERE pasajero_id = '{pasajero.Id}' AND clave_itinerario = '{itinerario}' AND vigente_desde = '2026-12-01' AND vigente = 1"),
+            ("abonos vigentes del pasajero", $"SELECT * FROM asignacion_abonos WHERE pasajero_id = '{pasajero.Id}' AND vigente = 1"),
+        })
+        {
+            var plan = await Texto("EXPLAIN FORMAT=TRADITIONAL " + consulta);
+            var columnas = plan.Split('|');
+            Console.WriteLine($"INFO: EXPLAIN {nombre}: {plan.TrimEnd()}");
+            Comprobar($"FIN-047: la consulta de {nombre} usa un índice", columnas.Length > 6 && columnas[6] != "NULL", plan);
+        }
+    }
+
     Task<long> TicketsDe(Viaje v) => Escalar("SELECT COUNT(*) FROM ticket t JOIN compra_servicio cs ON cs.compra_servicio_id = t.compra_servicio_id "
         + $"JOIN tramo_intento_compra ti ON ti.intento_id = cs.intento_id AND ti.orden = cs.orden WHERE ti.salida_id = '{v.SalidaId}'");
 
@@ -777,6 +1065,11 @@ sealed class Api : IDisposable
 {
     private readonly Process _proceso;
     private readonly HttpClient _http;
+    private TcpListener? _trampa;
+    private int _llamadasExternas;
+
+    // Intentos del API de salir a la red (FIN-047): todos terminan en la trampa local.
+    public int LlamadasExternas => Volatile.Read(ref _llamadasExternas);
 
     private Api(Process proceso, int puerto)
     {
@@ -804,12 +1097,18 @@ sealed class Api : IDisposable
         inicio.Environment["MercadoPago__TestCredentialOriginConfirmed"] = "true";
         inicio.Environment["MercadoPago__ExpectedSellerId"] = "1";
         inicio.Environment["MercadoPago__ExpectedSiteId"] = "MLU";
+        var trampa = new TcpListener(IPAddress.Loopback, 0);
+        trampa.Start();
+        var proxy = $"http://127.0.0.1:{((IPEndPoint)trampa.LocalEndpoint).Port}";
+        inicio.Environment["HTTPS_PROXY"] = proxy;
+        inicio.Environment["HTTP_PROXY"] = proxy;
         var proceso = Process.Start(inicio)!;
         proceso.OutputDataReceived += (_, _) => { };
         proceso.ErrorDataReceived += (_, _) => { };
         proceso.BeginOutputReadLine();
         proceso.BeginErrorReadLine();
-        var api = new Api(proceso, puerto);
+        var api = new Api(proceso, puerto) { _trampa = trampa };
+        _ = api.AtenderTrampaAsync();
         for (var intento = 0; intento < 100; intento++)
         {
             if (proceso.HasExited) throw new InvalidOperationException($"El API terminó al arrancar ({proceso.ExitCode}).");
@@ -818,6 +1117,19 @@ sealed class Api : IDisposable
         }
         api.Dispose();
         throw new InvalidOperationException("El API no respondió.");
+    }
+
+    private async Task AtenderTrampaAsync()
+    {
+        try
+        {
+            while (true)
+            {
+                using var conexion = await _trampa!.AcceptTcpClientAsync();
+                Interlocked.Increment(ref _llamadasExternas);
+            }
+        }
+        catch (Exception e) when (e is SocketException or ObjectDisposedException) { }
     }
 
     public async Task<(int Estado, string Cuerpo)> EnviarAsync(HttpMethod metodo, string ruta, string? token, object? cuerpo = null)
@@ -841,5 +1153,6 @@ sealed class Api : IDisposable
         if (!_proceso.HasExited) _proceso.Kill(entireProcessTree: true);
         _proceso.Dispose();
         _http.Dispose();
+        _trampa?.Stop();
     }
 }

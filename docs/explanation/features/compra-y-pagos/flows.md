@@ -89,6 +89,7 @@ sequenceDiagram
 - Si ya hay un pago no rechazado, `POST .../pagos` lo devuelve sin crear otra orden.
 - Si la huella no coincide, responde `409` con la cotización actual y el pasajero vuelve a aceptar.
 - Si la compra ya existe, sincronizar la devuelve sin duplicar tickets.
+- Un servicio que ya salió (hora de Uruguay) no se reserva, no se cotiza ni inicia un pago (FIN-047, [detalle](../../../reference/api.md#intentos-de-compra-corte-http)). Sincronizar, confirmar, devolver y cancelar no cambian.
 
 ## Resultado incierto del proveedor y reconciliación
 

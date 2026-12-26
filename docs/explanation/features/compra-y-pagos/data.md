@@ -75,7 +75,7 @@ Las fechas `*_utc` son `datetime(6)` en UTC. `salida` y `llegada` son la hora lo
 | `canal` | `varchar(16)` | `Web` (por defecto) o `Mostrador` (`ck_intento_compra_canal`) | ídem, `VentasMostradorRepository` |
 | `creado_utc` | `datetime(6)` | Alta, truncada a microsegundos | ídem |
 | `hold_vence_utc` | `datetime(6)` | Fin de la reserva, mayor que `creado_utc` (`ck_intento_compra_plazo`). Alta: `creado_utc` + `Compra:HoldMinutos` | `CrearAsync`; lo adelanta `CancelacionesIntentoRepository.ExpirarHoldAsync` |
-| `clave_creacion` | `char(36)`, opcional | GUID del cliente, único por usuario (`uq_intento_compra_usuario_clave`) | `CrearAsync` |
+| `clave_creacion` | `char(36)`, opcional | GUID del cliente, único por usuario (`uq_intento_compra_usuario_clave`: `clave_creacion`, `usuario_id`) | `CrearAsync` |
 
 No hay columna de estado: ver [estados derivados](states.md#intento-de-compra-y-hold).
 

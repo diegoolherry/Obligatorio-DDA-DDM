@@ -46,7 +46,7 @@ stateDiagram-v2
 
 | Desde | Hacia | Disparador y guarda | Código |
 | --- | --- | --- | --- |
-| — | `Desconocido` | `POST …/pagos` con hold vigente, huella coincidente y sin pago no rechazado; bajo lock del intento | `PagosRepository.ReservarAsync` |
+| — | `Desconocido` | `POST …/pagos` con hold vigente, servicio sin salir, huella coincidente y sin pago no rechazado; bajo lock del intento | `PagosRepository.ReservarAsync` |
 | `Desconocido` | `Pendiente` | Orden creada coincidente, sin importe pagado | `RegistrarOrdenAsync` → `ReglasInicioPago.EstadoTrasCrearOrden` |
 | `Desconocido`, `Pendiente` | `Rechazado` | La orden recién creada ya viene rechazada, sin importe pagado | ídem |
 | `Desconocido` | `Rechazado` | `FalloPreEnvioProveedorException` o `ArgumentException` al crear la orden; sin orden ni importe pagado | `PagosService.IniciarAsync` → `PagosRepository.RechazarSinOrdenAsync` |
