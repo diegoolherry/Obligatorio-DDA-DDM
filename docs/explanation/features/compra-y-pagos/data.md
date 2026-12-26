@@ -71,7 +71,8 @@ Las fechas `*_utc` son `datetime(6)` en UTC. `salida` y `llegada` son la hora lo
 | Campo | Tipo | Significado y valores | Lo escribe |
 | --- | --- | --- | --- |
 | `intento_id` | `varchar(8)`, PK | `IC-n` | `IntentosCompraRepository.CrearAsync` |
-| `usuario_id` | `varchar(8)`, FK | Pasajero activo tomado del token | ídem |
+| `usuario_id` | `varchar(8)`, FK, opcional | Pasajero activo tomado del token; `NULL` solo en `canal` `Mostrador` | ídem |
+| `canal` | `varchar(16)` | `Web` (por defecto) o `Mostrador` (`ck_intento_compra_canal`) | ídem, `VentasMostradorRepository` |
 | `creado_utc` | `datetime(6)` | Alta, truncada a microsegundos | ídem |
 | `hold_vence_utc` | `datetime(6)` | Fin de la reserva, mayor que `creado_utc` (`ck_intento_compra_plazo`). Alta: `creado_utc` + `Compra:HoldMinutos` | `CrearAsync`; lo adelanta `CancelacionesIntentoRepository.ExpirarHoldAsync` |
 | `clave_creacion` | `char(36)`, opcional | GUID del cliente, único por usuario (`uq_intento_compra_usuario_clave`) | `CrearAsync` |
@@ -143,6 +144,10 @@ La vigencia sale de `intento_compra.hold_vence_utc`. Las filas no se actualizan 
 | `compra_id`, `intento_id`, `pago_id` | FK compuesta a `compra` | Coherencia compra, intento y pago | ídem |
 | `orden` | entero ≥ 1, único por compra | FK a `tramo_pago` (`pago_id`, `orden`) | ídem |
 | `importe` | `decimal(10,2)`, UYU | Copiado de `tramo_pago` | ídem |
+
+## Venta de mostrador
+
+`VentasMostradorRepository` escribe las mismas tablas con `canal` `Mostrador`, sin `hold_asiento`, más `venta_mostrador` ([modelo](../../data-model.md#venta-de-mostrador-fin-045-02)). Emite con `EmisionCompra.PrepararEfectivo`; `Preparar` sigue exigiendo la orden de Mercado Pago y el hold vigente. Comparte con la Web el bloqueo de `salida`, la revalidación y la asignación de asientos (`ISeleccionCompra`).
 
 ## Reglas de dinero
 

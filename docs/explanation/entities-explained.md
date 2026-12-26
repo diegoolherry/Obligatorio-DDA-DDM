@@ -53,7 +53,7 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 
 ### Intento de compra
 - **Propósito:** mantener una identidad durable para la operación que el pasajero intenta confirmar, aunque no llegue a existir una compra.
-- **Relaciones:** pertenece al pasajero, agrupa y conserva cero o más intentos de pago y genera **a lo sumo una compra confirmada**. Es distinto del hold temporal y de la compra final.
+- **Relaciones:** pertenece al pasajero (el de una venta de mostrador, canal `Mostrador`, no pertenece a ninguna cuenta; FIN-045-02), agrupa y conserva cero o más intentos de pago y genera **a lo sumo una compra confirmada**. Es distinto del hold temporal y de la compra final.
 - **Por qué:** **Acuerdo conceptual:** permite conservar rechazos y resolver resultados pendientes sin duplicar pagos ni compras. El UML lo denomina `IntentoCompra`; sus tablas, claves, índices y retención temporal siguen pendientes de diseño.
 
 ### Compra
@@ -167,6 +167,11 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 - **Propósito:** dejar constancia del aviso al pasajero por una compra confirmada o una devolución (FIN-043), con envío simulado.
 - **Relaciones:** referencia el `pago`; el destinatario es el correo del usuario dueño del intento, copiado al registrar.
 - **Por qué:** se guarda en la misma transacción que la compra o la devolución, así no se pierde ni se duplica; el índice único por tipo y pago lo respalda en la base.
+
+### `venta_mostrador`
+- **Propósito:** registrar quién vendió una compra en efectivo, en qué agencia y con qué clave de idempotencia (FIN-045-02).
+- **Relaciones:** una por `compra`; referencia al vendedor y a la agencia. El nombre y el contacto del pasajero son opcionales.
+- **Por qué:** la compra, el pago y los tickets son los de siempre; solo esto es propio del mostrador.
 
 ## Ampliación final: rutas, salidas y asientos por intervalo
 

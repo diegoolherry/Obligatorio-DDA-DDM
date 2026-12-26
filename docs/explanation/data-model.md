@@ -171,6 +171,20 @@ La migración `VendedoresAgencias` ([script](../../scripts/database/202612261956
 
 El vínculo solo existe mientras la cuenta es vendedora: cambiar el rol lo borra en la misma transacción e incrementa `usuario.version_credencial`, que invalida los JWT anteriores. Desactivar la cuenta no lo borra, pero el mostrador comprueba `activo`.
 
+### Venta de mostrador (FIN-045-02)
+
+Una venta usa las mismas tablas que una compra web (`intento_compra`, `tramo_intento_compra`, `pago`, `tramo_pago`, `compra`, `compra_servicio`, `ticket`), así que ocupación, emisión y validación tienen una sola regla. No crea `hold_asiento` ni `correo_saliente`.
+
+La migración `VentaMostrador` ([script](../../scripts/database/20261226214345_VentaMostrador.sql)):
+
+- agrega `intento_compra.canal` (`Web` o `Mostrador`, `DEFAULT 'Web'`: las filas existentes y la versión anterior de la API durante el despliegue quedan como web) y vuelve `usuario_id` opcional;
+- `ck_intento_compra_canal` exige usuario en `Web` y lo prohíbe en `Mostrador`: no hay cuentas ficticias ni el vendedor figura como comprador;
+- crea `venta_mostrador`: PK y FK `compra_id`, `vendedor_id`, `agencia_id`, `medio_pago` (`Efectivo`), `clave_venta` y `huella` (idempotencia, única por vendedor), `nombre_pasajero` y `contacto_pasajero` opcionales.
+
+El pago en efectivo es un `pago` `Aprobado`, con `importe_pagado` = `importe_esperado` y sin orden ni URL de Mercado Pago. Revertir la migración con ventas de mostrador falla en el primer paso, sin borrar nada.
+
+Alternativas descartadas: tablas paralelas de venta y ticket (obligaban a duplicar ocupación y validación), una cuenta pasajera ficticia y atribuir la compra al vendedor (la mostraban en «Mis compras» de alguien).
+
 ### Identificadores de las entidades
 
 **Formato acordado por el usuario:** los IDs propios son valores reales de tipo `string`, no códigos decorativos sobre otra PK. Se usan abreviaturas de dos letras seguidas de un guion y un correlativo, como `PA-1`. Las tres posiciones iniciales son el prefijo completo (`PA-`), por lo que `Substring(3)` extrae el sufijo (`1`). El corte MVP-004 mantiene este formato para `Salida` e incorpora el prefijo `IC-` aprobado para intentos; no generaliza la asignación al resto de las identidades candidatas.

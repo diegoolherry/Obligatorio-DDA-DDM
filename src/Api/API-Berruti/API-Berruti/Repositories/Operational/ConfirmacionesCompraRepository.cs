@@ -107,7 +107,7 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             {
                 pago.DevolucionConfirmadaUtc = pago.UltimaVerificacionUtc;
                 RegistrarCorreo(ComposicionCorreos.DevolucionConfirmada(
-                    pago, await CorreoPasajeroAsync(intento.UsuarioId, cancellationToken), seleccion, correos), correosNuevos);
+                    pago, await CorreoPasajeroAsync(intento.UsuarioId!, cancellationToken), seleccion, correos), correosNuevos);
             }
             var compraExistente = await CompraActualAsync(intento.Id, cancellationToken);
             if (compraExistente is not null)
@@ -186,7 +186,7 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             ticketsNuevos.AddRange(plan.Tickets);
             // Después de la última salida con rollback al savepoint: una compra revertida no deja correo.
             RegistrarCorreo(ComposicionCorreos.CompraConfirmada(
-                plan.Compra, await CorreoPasajeroAsync(intento.UsuarioId, cancellationToken), seleccion, correos), correosNuevos);
+                plan.Compra, await CorreoPasajeroAsync(intento.UsuarioId!, cancellationToken), seleccion, correos), correosNuevos);
             pago.UltimaVerificacionUtc = confirmadoUtc;
             pago.ActualizadoUtc = confirmadoUtc;
             await contexto.SaveChangesAsync(cancellationToken);
@@ -305,24 +305,28 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
         {
             return null;
         }
-        var tickets = await (from ticket in contexto.Set<Ticket>().AsNoTracking()
-                             join servicio in contexto.Set<CompraServicio>().AsNoTracking() on ticket.CompraServicioId equals servicio.Id
-                             join tramo in contexto.TramosIntentoCompra.AsNoTracking() on new { servicio.IntentoId, servicio.Orden } equals new { tramo.IntentoId, tramo.Orden }
-                             where servicio.CompraId == compra.Id
-                             orderby servicio.Orden
-                             select new TicketEmitidoDto
-                             {
-                                 TicketId = ticket.Id, Orden = servicio.Orden, ServicioId = tramo.ServicioId, TramoId = tramo.TramoId,
-                                 OrigenNombre = tramo.OrigenNombre, DestinoNombre = tramo.DestinoNombre, Salida = tramo.Salida,
-                                 Llegada = tramo.Llegada, Importe = servicio.Importe, PoliticaAsiento = tramo.PoliticaAsiento,
-                                 NumeroAsiento = tramo.NumeroAsiento, QrOpaco = ticket.QrOpaco
-                             }).ToListAsync(ct);
+        var tickets = await TicketsEmitidos(contexto, compra.Id).ToListAsync(ct);
         return new CompraConfirmadaResponseDto
         {
             CompraId = compra.Id, IntentoId = compra.IntentoId, PagoId = compra.PagoId,
             ConfirmadoUtc = compra.ConfirmadoUtc, ImporteTotal = compra.ImporteTotal, Tickets = tickets
         };
     }
+
+    // Los tickets de una compra con su tramo congelado; también los devuelve el mostrador (FIN-045-02).
+    internal static IQueryable<TicketEmitidoDto> TicketsEmitidos(BerrutiDbContext contexto, string compraId) =>
+        from ticket in contexto.Set<Ticket>().AsNoTracking()
+        join servicio in contexto.Set<CompraServicio>().AsNoTracking() on ticket.CompraServicioId equals servicio.Id
+        join tramo in contexto.TramosIntentoCompra.AsNoTracking() on new { servicio.IntentoId, servicio.Orden } equals new { tramo.IntentoId, tramo.Orden }
+        where servicio.CompraId == compraId
+        orderby servicio.Orden
+        select new TicketEmitidoDto
+        {
+            TicketId = ticket.Id, Orden = servicio.Orden, ServicioId = tramo.ServicioId, TramoId = tramo.TramoId,
+            OrigenNombre = tramo.OrigenNombre, DestinoNombre = tramo.DestinoNombre, Salida = tramo.Salida,
+            Llegada = tramo.Llegada, Importe = servicio.Importe, PoliticaAsiento = tramo.PoliticaAsiento,
+            NumeroAsiento = tramo.NumeroAsiento, QrOpaco = ticket.QrOpaco
+        };
 
     private async Task<Pago?> PagoActualAsync(string intentoId, CancellationToken ct) =>
         await contexto.Set<Pago>().AsNoTracking().Where(p => p.IntentoId == intentoId)

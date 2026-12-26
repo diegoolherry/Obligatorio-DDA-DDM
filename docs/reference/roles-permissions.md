@@ -51,6 +51,8 @@ No hay política global de autorización (`AddAuthorization()` sin opciones): **
 | `UsuariosController` | `GET /api/administracion/usuarios`, `PUT …/{identificadorPublico}/rol` | — | — | — | Sí | — |
 | `AgenciasController` | `GET`, `POST /api/administracion/agencias`; `PUT …/agencias/{agenciaId}`; `PUT /api/administracion/usuarios/{identificadorPublico}/agencia` | — | — | — | Sí | — |
 | `MostradorController` | `GET /api/mostrador/agencia` | — | — | — | — | Sí |
+| `VentasMostradorController` | `POST /api/mostrador/ventas` | — | — | — | — | Sí |
+| `VentasMostradorController` | `GET /api/mostrador/ventas/{ventaId}` | — | — | — | Sí | Sí |
 | `AbonosAdministracionController` | `GET /api/administracion/abonos/opciones-itinerario`; `GET`, `POST …/asignaciones`; `POST …/{id}/renovar`, `/suspender`, `/reactivar` | — | — | — | Sí | — |
 | `CatalogoAdministracionController` | `GET /api/administracion/catalogo`; `POST`, `PUT`, `DELETE` de `bloques`, `rutas`, `salidas`, `feriados`, `excepciones` | — | — | — | Sí | — |
 | `GeneracionServiciosController` | `POST /api/administracion/catalogo/servicios` | — | — | — | Sí | — |
@@ -78,6 +80,8 @@ Se aplican además del rol. El propietario sale siempre del claim `sub`, nunca d
 | Cambiar rol | No dejar el sistema sin administradores; un cambio real invalida los JWT de la cuenta | `UsuariosAdministracionRepository` | 409; `401` con el JWT anterior |
 | Vincular una agencia | Solo una cuenta con rol `Vendedor`; a lo sumo una agencia por vendedor | `AgenciasRepository.VincularAsync`, clave primaria de `vendedor_agencia` | 409 |
 | Operar en el mostrador | Vendedor activo, con el rol y una agencia vigentes en la base | `MostradorService.AutorizarAsync` | 403 |
+| Vender en el mostrador | Vendedor y agencia releídos en la transacción, con la fila de la cuenta bloqueada | `VentasMostradorRepository.VenderAsync` | 403 |
+| Consultar una venta de mostrador | Vendedor de la agencia de la venta, o administrador | `VentasMostradorService.ConsultarAsync` | 404 (otra agencia) |
 | Escrituras administrativas auditadas | El actor del token existe en la base (no se comprueba que siga activo ni con rol) | `AuditoriaCatalogoExtensions.ResolverActorAsync`, `AbonosRepository` | 401 |
 
 Sin control de propiedad: `GET /api/ubicacion/servicios[/{servicioId}]` muestra cualquier servicio a cualquier pasajero, y las rutas administrativas no distinguen administradores entre sí.

@@ -107,6 +107,11 @@ Los resultados de validación de QR (`yaUtilizado`, `vencido`, etc.) son respues
 | `CatalogoEscrituraConcurrenteException`, `AsignacionRolConcurrenteException` en agencias (`cambioConcurrente`) | 409 | Escritura simultánea | La API envía «Los datos cambiaron durante otra operación. Recargá y volvé a intentar.» | sí |
 | `VendedorNoAutorizadoException` (`vendedorNoAutorizado`) | 403 | Mostrador: cuenta inactiva o que ya no es vendedora | La API envía «La cuenta no puede operar en el mostrador.» | no |
 | `VendedorNoAutorizadoException` (`vendedorSinAgencia`) | 403 | Mostrador: vendedor sin agencia | La API envía «La cuenta no tiene una agencia asignada. Pedísela al administrador.» | no |
+| `ImporteCambiadoException` (`importeCambiado`) | 409 (con `importeActual`) | Venta de mostrador: la tarifa ya no suma el importe esperado | La API envía «El importe cambió. Confirmá el importe nuevo antes de cobrar.» | corregir (aceptar) |
+| `ServicioYaSalioException` (`servicioYaSalio`) | 409 | Venta de mostrador de un servicio que ya salió | La API envía «El servicio ya salió; no se puede vender.» | no |
+| `ClaveVentaReutilizadaException` (`claveReutilizada`) | 409 | `claveVenta` usada con otro contenido | La API envía «La clave de la venta ya se usó con otro contenido.» | corregir |
+| `AsientoNoDisponibleException` en mostrador (`asientoNoDisponible`) | 409 | Asiento ocupado o sin lugar | La API envía «No queda el asiento pedido para ese viaje.» | corregir |
+| `VentaConcurrenteException` (`ventaConcurrente`) | 409 | Interbloqueo o espera vencida en la base, o servicio editado o borrado mientras se vendía | La API envía «Otra operación estaba usando los mismos datos. Reintentá con la misma clave.» | sí |
 
 ## Asistente
 

@@ -1111,6 +1111,14 @@ namespace API_Berruti.Data.Migrations
                         .HasAnnotation("MySQL:Charset", "ascii")
                         .HasAnnotation("MySQL:Collation", "ascii_bin");
 
+                    b.Property<string>("Canal")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("canal")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
                     b.Property<Guid?>("ClaveCreacion")
                         .HasColumnType("char(36)")
                         .HasColumnName("clave_creacion")
@@ -1126,7 +1134,6 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnName("hold_vence_utc");
 
                     b.Property<string>("UsuarioId")
-                        .IsRequired()
                         .HasMaxLength(8)
                         .HasColumnType("varchar(8)")
                         .HasColumnName("usuario_id")
@@ -1143,6 +1150,8 @@ namespace API_Berruti.Data.Migrations
 
                     b.ToTable("intento_compra", null, t =>
                         {
+                            t.HasCheckConstraint("ck_intento_compra_canal", "(canal = 'Web' AND usuario_id IS NOT NULL) OR (canal = 'Mostrador' AND usuario_id IS NULL)");
+
                             t.HasCheckConstraint("ck_intento_compra_plazo", "hold_vence_utc > creado_utc");
                         });
                 });
@@ -1793,6 +1802,78 @@ namespace API_Berruti.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Operational.VentaMostrador", b =>
+                {
+                    b.Property<string>("CompraId")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("compra_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("AgenciaId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("agencia_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<Guid>("ClaveVenta")
+                        .HasColumnType("char(36)")
+                        .HasColumnName("clave_venta")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("ContactoPasajero")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("contacto_pasajero")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<string>("Huella")
+                        .IsRequired()
+                        .HasColumnType("char(64)")
+                        .HasColumnName("huella")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("MedioPago")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("medio_pago");
+
+                    b.Property<string>("NombrePasajero")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("nombre_pasajero")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<string>("VendedorId")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("vendedor_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.HasKey("CompraId");
+
+                    b.HasIndex("AgenciaId");
+
+                    b.HasIndex("VendedorId", "ClaveVenta")
+                        .IsUnique()
+                        .HasDatabaseName("uq_venta_mostrador_vendedor_clave");
+
+                    b.ToTable("venta_mostrador", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_venta_mostrador_medio", "medio_pago IN ('Efectivo')");
+                        });
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Administration.AuditoriaAdministrativa", b =>
                 {
                     b.HasOne("API_Berruti.Models.Authentication.Usuario", null)
@@ -2071,7 +2152,6 @@ namespace API_Berruti.Data.Migrations
                         .WithMany()
                         .HasForeignKey("UsuarioId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_intento_compra_usuario");
                 });
 
@@ -2238,6 +2318,30 @@ namespace API_Berruti.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_validacion_procesada_cobrador");
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Operational.VentaMostrador", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Administration.Agencia", null)
+                        .WithMany()
+                        .HasForeignKey("AgenciaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_venta_mostrador_agencia");
+
+                    b.HasOne("API_Berruti.Models.Operational.Compra", null)
+                        .WithOne()
+                        .HasForeignKey("API_Berruti.Models.Operational.VentaMostrador", "CompraId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_venta_mostrador_compra");
+
+                    b.HasOne("API_Berruti.Models.Authentication.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("VendedorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_venta_mostrador_vendedor");
                 });
 #pragma warning restore 612, 618
         }

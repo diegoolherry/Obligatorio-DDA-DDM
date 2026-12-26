@@ -25,18 +25,58 @@ public static class EmisionCompra
         ExigirUtc(confirmadoUtc, nameof(confirmadoUtc));
         ExigirUtc(registro.HoldVenceEn, nameof(registro));
 
-        if (pago.Estado != EstadoPago.Aprobado
-            || pago.ImporteEsperado <= 0m
-            || pago.ImportePagado != pago.ImporteEsperado
-            || !string.Equals(pago.Moneda, "UYU", StringComparison.Ordinal)
-            || string.IsNullOrWhiteSpace(pago.Id)
-            || string.IsNullOrWhiteSpace(pago.IntentoId)
+        if (!PagoCompleto(pago)
             || string.IsNullOrWhiteSpace(pago.OrdenProveedorId)
             || confirmadoUtc >= registro.HoldVenceEn)
         {
             throw new InvalidOperationException("El pago no cumple las condiciones para emitir la compra.");
         }
 
+        return Armar(pago, precios, seleccion, compraId, compraServicioIds, ticketIds, confirmadoUtc);
+    }
+
+    // FIN-045-02: camino propio del efectivo. No hay orden ni hold: la venta verifica la disponibilidad en su transacción.
+    // Un pago con rastro del proveedor es web y solo puede emitir por Preparar.
+    public static PlanEmisionCompra PrepararEfectivo(
+        Pago pago,
+        IReadOnlyList<TramoPago> precios,
+        IReadOnlyList<TramoIntentoCompra> seleccion,
+        string compraId,
+        IReadOnlyList<string> compraServicioIds,
+        IReadOnlyList<string> ticketIds,
+        DateTime confirmadoUtc)
+    {
+        ArgumentNullException.ThrowIfNull(pago);
+        ArgumentNullException.ThrowIfNull(precios);
+        ArgumentNullException.ThrowIfNull(seleccion);
+        ArgumentNullException.ThrowIfNull(compraServicioIds);
+        ArgumentNullException.ThrowIfNull(ticketIds);
+        ExigirIdentificador(compraId, nameof(compraId));
+        ExigirUtc(confirmadoUtc, nameof(confirmadoUtc));
+
+        if (!PagoCompleto(pago) || pago.OrdenProveedorId is not null || pago.CheckoutUrl is not null)
+            throw new InvalidOperationException("El pago no cumple las condiciones para emitir una venta en efectivo.");
+
+        return Armar(pago, precios, seleccion, compraId, compraServicioIds, ticketIds, confirmadoUtc);
+    }
+
+    private static bool PagoCompleto(Pago pago) =>
+        pago.Estado == EstadoPago.Aprobado
+        && pago.ImporteEsperado > 0m
+        && pago.ImportePagado == pago.ImporteEsperado
+        && string.Equals(pago.Moneda, "UYU", StringComparison.Ordinal)
+        && !string.IsNullOrWhiteSpace(pago.Id)
+        && !string.IsNullOrWhiteSpace(pago.IntentoId);
+
+    private static PlanEmisionCompra Armar(
+        Pago pago,
+        IReadOnlyList<TramoPago> precios,
+        IReadOnlyList<TramoIntentoCompra> seleccion,
+        string compraId,
+        IReadOnlyList<string> compraServicioIds,
+        IReadOnlyList<string> ticketIds,
+        DateTime confirmadoUtc)
+    {
         if (seleccion.Count == 0
             || precios.Count != seleccion.Count
             || compraServicioIds.Count != seleccion.Count

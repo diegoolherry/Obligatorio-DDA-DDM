@@ -22,6 +22,10 @@ Nobody has contacted the company; no requirement here is ordered or validated by
 - S15 (D14) Refunded web purchases: «Sí, liberar el asiento también en la web». One occupancy rule for every voided ticket (counter cancellation or payment `Devuelto`); `DevolucionPendiente` still occupies. It changes current web behavior.
 - S16 (D10) Agencies: each seller belongs to «una sola agencia». There can be several agencies; their real number is unknown and is just data.
 - S17 (D11) Administrators do not sell: «administrador no venda», they only manage and cancel. The role name `Vendedor` is a technical choice consistent with the existing roles.
+- S18 (D9) Counter price, «El mismo que en la Web (recomendado)»: «Lo calcula el servidor con la tarifa vigente. Sin descuentos ni cambios a mano.»
+- S19 (D8) Counter cutoff, «Hasta la hora de salida, como en la Web (recomendado)»: «Un servicio que ya salió no se ofrece.»
+- S20 (D12) Optional name and contact, «Vendedores de esa agencia y admin (recomendado)»: «Texto libre. El cobrador no los ve y no se imprimen en el ticket.»
+- S21 (D6, D7) Printing, «Que sirva para A4 y rollo térmico (recomendado)»: «Un ticket por tramo, angosto para que entre en un rollo de 80 mm. Se puede reimprimir con el mismo QR y lleva la leyenda «No es un comprobante fiscal».»
 
 ## Code facts that shape the work
 
@@ -40,8 +44,8 @@ Paths under `src/Api/API-Berruti/API-Berruti`.
 - [x] T1a FIN-045-01 [S7, S16, S17] API: `Vendedor` role, agencies, one-agency link, audit — gentle-ai-worker — commit: f66d853
 - [x] T1b FIN-045-01 [S16, S17] Web: agency and seller administration — implemented, checks and local walkthrough passed (L10) — gentle-ai-worker — commit: 1e59e4e, 668f8ee
 - [x] T2 FIN-045-01 [S7, S16, S17] Independent verification: authorization, one agency per seller — gentle-ai-verify — commit: n/a (no commit)
-- T3 FIN-045-02 [S3, S4, S6, S7, S11, S17] Cash sale API, migration, tests, docs — gentle-ai-worker — commit: pending
-- T4 FIN-045-02 [S4, S6, S17] Independent verification: last-seat concurrency, idempotency, authorization — gentle-ai-verify — commit: n/a
+- [x] T3 FIN-045-02 [S3, S4, S6, S7, S11, S17] Cash sale API, migration, tests, docs — gentle-ai-worker — commit: d6f4358
+- [x] T4 FIN-045-02 [S4, S6, S17] Independent verification: last-seat concurrency, idempotency, authorization — gentle-ai-verify — commit: n/a
 - T5 FIN-045-03 [S3, S5, S6] Web counter sale and printable QR ticket — gentle-ai-worker — commit: pending
 - T6 FIN-045-04 [S8, S11-S13, S15] Whole-sale cancellation API and Web; seat release for voided tickets, including refunded web purchases — gentle-ai-worker — commit: pending
 - T7 FIN-045-04 [S8, S12, S13, S15] Independent verification: validation race, double cancellation, seat release and resale races, web-refund regression, authorization — gentle-ai-verify — commit: n/a
@@ -52,17 +56,12 @@ Paths under `src/Api/API-Berruti/API-Berruti`.
 
 ## Open decisions
 
-D1-D4, D10, D11 and D14 are decided (S12-S17). D15 no longer applies (L9). None of the following is approved; each «Proposal» is pending Diego.
+D1-D4, D6-D12 and D14 are decided (S12-S21). D15 no longer applies (L9). None of the following is approved; each «Proposal» is pending Diego.
 
 - D5 Which closing absorbs a return for a sale made by another seller? Also unresolved: an administrator, who has no cash closing, hands back the cash. Proposal for the first case: the closing of whoever hands back the cash; no proposal for the administrator case. (A seller returning their own earlier sale counts in their next closing, S14.)
-- D6 Printer format (A4 or thermal roll, width) and reprinting. Proposal: browser print layout, one ticket per leg, reprint with the same QR.
-- D7 The printed ticket is not a fiscal document; invoicing is unresolved. Proposal: print a legend saying so.
-- D8 Counter sale cutoff relative to departure. Proposal: same as the Web (departed services are not offered).
-- D9 Counter price. Proposal: same tariff as the Web, no discounts.
-- D12 Format, retention and visibility of the optional name and contact. Proposal: free text, visible to seller and administrator only.
 - D13 Occupancy metric (per departure with segmented seats) and report periods. No proposal yet.
 
-No open decision blocks FIN-045-04 (it records who returned the cash; D5 decides the closing). D5 blocks FIN-045-05; D13 blocks the occupancy part of FIN-045-06; D6-D9 affect FIN-045-02/03; no open product decision blocks FIN-045-01, whose completion still waits for FIN-044 to be done.
+No open decision blocks FIN-045-04 (it records who returned the cash; D5 decides the closing). D5 blocks FIN-045-05; D13 blocks the occupancy part of FIN-045-06; no open product decision blocks FIN-045-01, whose completion still waits for FIN-044 to be done.
 
 ## Log
 
@@ -84,3 +83,7 @@ No open decision blocks FIN-045-04 (it records who returned the cash; D5 decides
 - L12 (2026-12-26, T2): independent verification of the API passed with findings: non-ASCII ids answered 500, agency names with no visible character were accepted, the `Down` comment omitted the data loss, unauthenticated actions were not covered, and the 2027 seed could half-commit (pre-existing). Fixed with L11 on the same branch. Also found while fixing: `GuardarConAuditoriaAsync` could commit a change without its audit row, and `MySqlPurchase --run` had failed since the `Vendedor` role was added (no probe route for it).
 - L13 (2026-12-26): RED before the fixes: WebAuthentication 408/410; CounterAuthorization `--migrate` 6/8 and `--run` 70/88; MySqlAdministration stopped at the credential version; the agency rename trigger case 87/88 before the helper fix. GREEN on disposable MySQL 26.7: `--migrate` 8/8, `--run` 88/88, MySqlAdministration 125 PASS, MySqlPurchase 594 PASS, MySqlAbonos 126 PASS.
 - L14 (2026-12-26, T2 second round): PASS on 668f8ee (72 protected routes reject the old token; 60/60 simultaneous resets and role changes keep both increments; six mutations detected; the real Railway database is unverified). Four low findings, fixed after it: a retry could send a choice that had since changed; no deterministic test for the increment under the lock (now `(l2)` in `MySqlAdministration`, which failed with the increment written from a version read before the lock); the top bar kept the administrator links after the own role change; the last-administrator 409 had no body.
+- L15 (Diego, choices, 2026-12-26): D9 = «El mismo que en la Web (recomendado)»; D8 = «Hasta la hora de salida, como en la Web (recomendado)»; D12 = «Vendedores de esa agencia y admin (recomendado)»; D6/D7 = «Que sirva para A4 y rollo térmico (recomendado)». Option texts in S18-S21.
+- L16 (2026-12-26): PR #250 (FIN-045-01) merged as e0445f1 and deployed; the API answered on Railway. FIN-045-02 starts on `feat/fin-045-02-venta-mostrador` while FIN-045-01 still waits for FIN-044, so FIN-045-02 cannot be done before it.
+- L17 (2026-12-26, T3, committed as d6f4358): counter sales reuse the web tables (`intento_compra.canal`, nullable `usuario_id` only for `Mostrador`) plus `venta_mostrador`; `POST`/`GET /api/mostrador/ventas`. RED: `tests/CounterSales` `--migrate` 8/11, `--run` 1/85. GREEN on disposable MySQL 26.7: `--migrate` 12/12, `--run` 85/85, CounterAuthorization 8/8 and 94/94, MySqlPurchase 594, MySqlAbonos 126, MySqlAdministration 126, MySqlTicketValidation 32, MySqlVehicles 173. 35 web requests identical against e0445f1. `MySqlPersistence --mysql` not run (needs a private fixture file).
+- L18 (2026-12-26, T4): independent verification passed with findings (the verified code is included in d6f4358 together with the fixes made after it): all specs and the ten criteria PASS; 200 last-seat rounds plus two-departure and burst races without a double seat or a 5xx; 5 real deadlocks answered 409; the migration over data seeded at e0445f1 left 4,980 rows unchanged; `Down` refuses when there are counter sales; the real Railway database is unverified. Fixed after it: a service edited or deleted while a sale waited answered 500 (now `409 ventaConcurrente`); a departure falling while the sale was being quoted answered 400 (now `409 servicioYaSalio`); `tests/CounterSales --run` could not follow `--migrate` on the same database. Added regression tests for the expired lock wait and the departure during a lock wait, proven by temporary mutation. GREEN on disposable MySQL 26.7: `--migrate` 12/12, `--run` 89/89. Known consequence of S20: a seller who changes agency can no longer read or reprint their earlier sales.

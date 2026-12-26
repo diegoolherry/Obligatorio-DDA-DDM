@@ -41,6 +41,7 @@ El pasajero busca un itinerario, reserva (con asiento si el servicio lo tiene), 
 | Iniciar, consultar y sincronizar el pago | Rol `Pasajero` | `PagosController`, `ConciliacionesPagoController` |
 | Cancelar el intento | Rol `Pasajero` | `CancelacionesIntentoController` |
 | Listar las compras propias | Rol `Pasajero` | `ComprasController` |
+| Vender en efectivo en la agencia | Rol `Vendedor` | `VentasMostradorController` ([contrato](../../../reference/api.md#venta-en-efectivo-fin-045-02)) |
 
 Los contratos HTTP están en la [referencia de la API](../../../reference/api.md#intentos-de-compra-corte-http). Los conceptos de concurrencia e idempotencia se explican en [la guía de defensa de MVP-004](../../mvp-004-defensa-conceptos.md).
 

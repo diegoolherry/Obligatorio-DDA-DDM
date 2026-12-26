@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace API_Berruti.Repositories.Operational;
 
-public class IntentosCompraRepository : IIntentosCompraRepository
+public class IntentosCompraRepository : IIntentosCompraRepository, ISeleccionCompra
 {
     private const string PrefijoIntento = "IC-";
     private readonly BerrutiDbContext contexto;
@@ -42,6 +42,125 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             .ToListAsync();
     }
 
+    public async Task<SalidasBloqueadas> BloquearSalidasAsync(
+        ItinerarioDto itinerario, IDbContextTransaction transaccion, CancellationToken cancellationToken)
+    {
+        var cotizacionPorServicio = itinerario.Tramos.ToDictionary(tramo => tramo.ServicioId, StringComparer.Ordinal);
+        var iniciales = await contexto.Servicios.AsNoTracking()
+            .Where(servicio => cotizacionPorServicio.Keys.Contains(servicio.Id))
+            .Select(servicio => new { servicio.Id, servicio.SalidaId, servicio.PoliticaAsiento })
+            .ToListAsync(cancellationToken);
+        if (iniciales.Count != itinerario.Tramos.Count)
+            throw new InvalidOperationException("El itinerario ofrecido cambió antes de crear el intento.");
+
+        var salidasInicialesPorServicio = iniciales.ToDictionary(
+            item => item.Id,
+            item => (item.SalidaId, item.PoliticaAsiento),
+            StringComparer.Ordinal);
+        var salidas = iniciales.Where(item => item.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica)
+            .Select(item => item.SalidaId)
+            .Where(id => id is not null)
+            .Select(id => id!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
+        var fechasSalidasBloqueadas = new Dictionary<string, DateOnly>(StringComparer.Ordinal);
+        foreach (var salidaId in salidas)
+            fechasSalidasBloqueadas.Add(salidaId, await BloquearSalidaAsync(salidaId, transaccion, cancellationToken));
+        return new SalidasBloqueadas(salidasInicialesPorServicio, fechasSalidasBloqueadas);
+    }
+
+    public async Task<IReadOnlyDictionary<string, ServicioCompra>> ValidarOfertaAsync(
+        ItinerarioDto itinerario, SalidasBloqueadas bloqueadas, CancellationToken cancellationToken)
+    {
+        var salidasInicialesPorServicio = bloqueadas.ServiciosIniciales;
+        var fechasSalidasBloqueadas = bloqueadas.Fechas;
+        var cotizacionPorServicio = itinerario.Tramos.ToDictionary(tramo => tramo.ServicioId, StringComparer.Ordinal);
+        var serviciosActuales = await BuscarServiciosAsync(cotizacionPorServicio.Keys.ToArray());
+        if (serviciosActuales.Count != itinerario.Tramos.Count)
+            throw new InvalidOperationException("El itinerario ofrecido cambió durante la reserva del intento.");
+        var serviciosPorId = serviciosActuales.ToDictionary(item => item.Servicio.Id, StringComparer.Ordinal);
+        ValidarSalidasYFechasBloqueadas(salidasInicialesPorServicio, serviciosPorId, fechasSalidasBloqueadas);
+
+        foreach (var cotizado in itinerario.Tramos)
+        {
+            if (!serviciosPorId.TryGetValue(cotizado.ServicioId, out var actual))
+                throw new InvalidOperationException("El servicio cotizado ya no está disponible.");
+            ValidarServicioCotizado(cotizado, actual);
+            if (actual.Servicio.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica)
+            {
+                if (actual.Servicio.SalidaId is null || actual.Servicio.OrdenEmbarque is null || actual.Servicio.OrdenDesembarque is null)
+                    throw new AsientoNoDisponibleException("El servicio no tiene una salida y un intervalo de asiento válidos.");
+                await ValidarParadasServicioAsync(actual.Servicio, actual.OrigenId, actual.DestinoId, cancellationToken);
+            }
+        }
+        return serviciosPorId;
+    }
+
+    public async Task<(List<TramoIntentoCompra> Tramos, List<HoldAsiento> Holds)> AsignarAsientosAsync(
+        string intentoId,
+        ItinerarioDto itinerario,
+        IReadOnlyDictionary<string, ServicioCompra> serviciosPorId,
+        IReadOnlyDictionary<int, int> asientosElegidos,
+        DateTime ahoraUtc,
+        CancellationToken cancellationToken)
+    {
+        var agregado = new List<TramoIntentoCompra>();
+        var holds = new List<HoldAsiento>();
+        var asignacionesPendientes = new List<(string SalidaId, int Asiento, int Embarque, int Desembarque)>();
+        // Los tramos con asiento elegido se reservan primero para que la asignación automática no se lo quite.
+        foreach (var cotizado in itinerario.Tramos.OrderBy(tramo => asientosElegidos.ContainsKey(tramo.Orden) ? 0 : 1).ThenBy(tramo => tramo.Orden))
+        {
+            if (!serviciosPorId.TryGetValue(cotizado.ServicioId, out var actual))
+                throw new InvalidOperationException("El servicio cotizado ya no está disponible.");
+            ValidarServicioCotizado(cotizado, actual);
+
+            var servicio = actual.Servicio;
+            int? numeroAsiento = null;
+            if (servicio.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica)
+            {
+                if (servicio.SalidaId is null || servicio.OrdenEmbarque is null || servicio.OrdenDesembarque is null)
+                    throw new AsientoNoDisponibleException("El servicio no tiene una salida y un intervalo de asiento válidos.");
+                await ValidarParadasServicioAsync(servicio, actual.OrigenId, actual.DestinoId, cancellationToken);
+                numeroAsiento = await SeleccionarAsientoAsync(
+                    intentoId, servicio, asignacionesPendientes, ahoraUtc, asientosElegidos.TryGetValue(cotizado.Orden, out var elegido) ? elegido : null, cancellationToken);
+                asignacionesPendientes.Add((servicio.SalidaId, numeroAsiento.Value, servicio.OrdenEmbarque.Value, servicio.OrdenDesembarque.Value));
+            }
+
+            agregado.Add(new TramoIntentoCompra
+            {
+                IntentoId = intentoId,
+                Orden = cotizado.Orden,
+                ServicioId = servicio.Id,
+                TramoId = servicio.TramoId,
+                OrigenId = cotizado.Origen.Id ?? throw new InvalidOperationException("La cotización no contiene el identificador del origen."),
+                OrigenNombre = cotizado.Origen.Nombre ?? string.Empty,
+                DestinoId = cotizado.Destino.Id ?? throw new InvalidOperationException("La cotización no contiene el identificador del destino."),
+                DestinoNombre = cotizado.Destino.Nombre ?? string.Empty,
+                Salida = servicio.Salida,
+                Llegada = servicio.Llegada,
+                Importe = cotizado.Importe,
+                PoliticaAsiento = servicio.PoliticaAsiento,
+                NumeroAsiento = numeroAsiento,
+                SalidaId = numeroAsiento is null ? null : servicio.SalidaId,
+                OrdenEmbarque = numeroAsiento is null ? null : servicio.OrdenEmbarque,
+                OrdenDesembarque = numeroAsiento is null ? null : servicio.OrdenDesembarque
+            });
+
+            if (numeroAsiento is not null)
+                holds.Add(new HoldAsiento
+                {
+                    IntentoId = intentoId,
+                    Orden = cotizado.Orden,
+                    SalidaId = servicio.SalidaId!,
+                    NumeroAsiento = numeroAsiento.Value,
+                    OrdenEmbarque = servicio.OrdenEmbarque!.Value,
+                    OrdenDesembarque = servicio.OrdenDesembarque!.Value
+                });
+        }
+        return (agregado, holds);
+    }
+
     public async Task<CreacionIntento> CrearAsync(
         string identificadorPublico,
         ItinerarioDto itinerario,
@@ -64,28 +183,7 @@ public class IntentosCompraRepository : IIntentosCompraRepository
         try
         {
             pasajeroId = await BuscarPasajeroActivoAsync(identificadorPublico, cancellationToken);
-            var cotizacionPorServicio = itinerario.Tramos.ToDictionary(tramo => tramo.ServicioId, StringComparer.Ordinal);
-            var iniciales = await contexto.Servicios.AsNoTracking()
-                .Where(servicio => cotizacionPorServicio.Keys.Contains(servicio.Id))
-                .Select(servicio => new { servicio.Id, servicio.SalidaId, servicio.PoliticaAsiento })
-                .ToListAsync(cancellationToken);
-            if (iniciales.Count != itinerario.Tramos.Count)
-                throw new InvalidOperationException("El itinerario ofrecido cambió antes de crear el intento.");
-
-            var salidasInicialesPorServicio = iniciales.ToDictionary(
-                item => item.Id,
-                item => (item.SalidaId, item.PoliticaAsiento),
-                StringComparer.Ordinal);
-            var salidas = iniciales.Where(item => item.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica)
-                .Select(item => item.SalidaId)
-                .Where(id => id is not null)
-                .Select(id => id!)
-                .Distinct(StringComparer.Ordinal)
-                .OrderBy(id => id, StringComparer.Ordinal)
-                .ToArray();
-            var fechasSalidasBloqueadas = new Dictionary<string, DateOnly>(StringComparer.Ordinal);
-            foreach (var salidaId in salidas)
-                fechasSalidasBloqueadas.Add(salidaId, await BloquearSalidaAsync(salidaId, transaccion, cancellationToken));
+            var bloqueadas = await BloquearSalidasAsync(itinerario, transaccion, cancellationToken);
 
             // Con los locks tomados y antes de reservar asientos o consumir el contador: una clave ya usada
             // devuelve el intento guardado (la transacción de solo lectura se revierte al liberarla).
@@ -93,24 +191,7 @@ public class IntentosCompraRepository : IIntentosCompraRepository
                 await BuscarPorClaveAsync(pasajeroId, clave, itinerario, asientosElegidos, cancellationToken) is { } existente)
                 return existente;
 
-            var serviciosActuales = await BuscarServiciosAsync(cotizacionPorServicio.Keys.ToArray());
-            if (serviciosActuales.Count != itinerario.Tramos.Count)
-                throw new InvalidOperationException("El itinerario ofrecido cambió durante la reserva del intento.");
-            var serviciosPorId = serviciosActuales.ToDictionary(item => item.Servicio.Id, StringComparer.Ordinal);
-            ValidarSalidasYFechasBloqueadas(salidasInicialesPorServicio, serviciosPorId, fechasSalidasBloqueadas);
-
-            foreach (var cotizado in itinerario.Tramos)
-            {
-                if (!serviciosPorId.TryGetValue(cotizado.ServicioId, out var actual))
-                    throw new InvalidOperationException("El servicio cotizado ya no está disponible.");
-                ValidarServicioCotizado(cotizado, actual);
-                if (actual.Servicio.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica)
-                {
-                    if (actual.Servicio.SalidaId is null || actual.Servicio.OrdenEmbarque is null || actual.Servicio.OrdenDesembarque is null)
-                        throw new AsientoNoDisponibleException("El servicio no tiene una salida y un intervalo de asiento válidos.");
-                    await ValidarParadasServicioAsync(actual.Servicio, actual.OrigenId, actual.DestinoId, cancellationToken);
-                }
-            }
+            var serviciosPorId = await ValidarOfertaAsync(itinerario, bloqueadas, cancellationToken);
 
             var ahoraUtc = TruncarMicrosegundos(reloj.GetUtcNow().UtcDateTime);
             intento = new IntentoCompra
@@ -122,57 +203,7 @@ public class IntentosCompraRepository : IIntentosCompraRepository
             };
             intento.Id = await contadores.IncrementarAsync(PrefijoIntento);
 
-            var asignacionesPendientes = new List<(string SalidaId, int Asiento, int Embarque, int Desembarque)>();
-            // Los tramos con asiento elegido se reservan primero para que la asignación automática no se lo quite.
-            foreach (var cotizado in itinerario.Tramos.OrderBy(tramo => asientosElegidos.ContainsKey(tramo.Orden) ? 0 : 1).ThenBy(tramo => tramo.Orden))
-            {
-                if (!serviciosPorId.TryGetValue(cotizado.ServicioId, out var actual))
-                    throw new InvalidOperationException("El servicio cotizado ya no está disponible.");
-                ValidarServicioCotizado(cotizado, actual);
-
-                var servicio = actual.Servicio;
-                int? numeroAsiento = null;
-                if (servicio.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica)
-                {
-                    if (servicio.SalidaId is null || servicio.OrdenEmbarque is null || servicio.OrdenDesembarque is null)
-                        throw new AsientoNoDisponibleException("El servicio no tiene una salida y un intervalo de asiento válidos.");
-                    await ValidarParadasServicioAsync(servicio, actual.OrigenId, actual.DestinoId, cancellationToken);
-                    numeroAsiento = await SeleccionarAsientoAsync(
-                        intento.Id, servicio, asignacionesPendientes, ahoraUtc, asientosElegidos.TryGetValue(cotizado.Orden, out var elegido) ? elegido : null, cancellationToken);
-                    asignacionesPendientes.Add((servicio.SalidaId, numeroAsiento.Value, servicio.OrdenEmbarque.Value, servicio.OrdenDesembarque.Value));
-                }
-
-                agregado.Add(new TramoIntentoCompra
-                {
-                    IntentoId = intento.Id,
-                    Orden = cotizado.Orden,
-                    ServicioId = servicio.Id,
-                    TramoId = servicio.TramoId,
-                    OrigenId = cotizado.Origen.Id ?? throw new InvalidOperationException("La cotización no contiene el identificador del origen."),
-                    OrigenNombre = cotizado.Origen.Nombre ?? string.Empty,
-                    DestinoId = cotizado.Destino.Id ?? throw new InvalidOperationException("La cotización no contiene el identificador del destino."),
-                    DestinoNombre = cotizado.Destino.Nombre ?? string.Empty,
-                    Salida = servicio.Salida,
-                    Llegada = servicio.Llegada,
-                    Importe = cotizado.Importe,
-                    PoliticaAsiento = servicio.PoliticaAsiento,
-                    NumeroAsiento = numeroAsiento,
-                    SalidaId = numeroAsiento is null ? null : servicio.SalidaId,
-                    OrdenEmbarque = numeroAsiento is null ? null : servicio.OrdenEmbarque,
-                    OrdenDesembarque = numeroAsiento is null ? null : servicio.OrdenDesembarque
-                });
-
-                if (numeroAsiento is not null)
-                    holds.Add(new HoldAsiento
-                    {
-                        IntentoId = intento.Id,
-                        Orden = cotizado.Orden,
-                        SalidaId = servicio.SalidaId!,
-                        NumeroAsiento = numeroAsiento.Value,
-                        OrdenEmbarque = servicio.OrdenEmbarque!.Value,
-                        OrdenDesembarque = servicio.OrdenDesembarque!.Value
-                    });
-            }
+            (agregado, holds) = await AsignarAsientosAsync(intento.Id, itinerario, serviciosPorId, asientosElegidos, ahoraUtc, cancellationToken);
 
             contexto.IntentosCompra.Add(intento);
             contexto.TramosIntentoCompra.AddRange(agregado);
