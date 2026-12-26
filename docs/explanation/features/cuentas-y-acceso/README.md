@@ -98,7 +98,7 @@ flowchart TB
 - `LimiteAutenticacion` atrapa cualquier excepción no manejada de **toda** solicitud Bearer y responde `autenticacionNoDisponible`, aunque la falla no sea de autenticación.
 - No hay camino en la aplicación para desactivar una cuenta: `Usuario.Activo` solo se lee (`AutenticacionService.IngresarAsync` y repositorios operativos).
 - La regla del último administrador cuenta membresías `Administrador` sin mirar `activo` (`UsuariosAdministracionRepository.AsignarRolAsync`).
-- La Web muestra el `mensaje` de un `409` JSON (concurrencia al asignar rol, nombre de agencia repetido, cuenta no vendedora). El último administrador y el rol inexistente responden `Conflict()` sin `mensaje`, así que la Web muestra el texto genérico.
+- La Web muestra el `mensaje` de un `409` JSON (último administrador, concurrencia al asignar rol, nombre de agencia repetido, cuenta no vendedora). El rol inexistente responde `Conflict()` sin `mensaje`, así que la Web muestra el texto genérico.
 - Mobile no conoce el rol `Vendedor`: rechaza ese ingreso con «Respuesta inválida del servidor. Reintentá.». Los vendedores no usan Mobile (fuera del alcance de FIN-045).
 - La auditoría no cubre todas las escrituras administrativas. Ver [flujos](flows.md#auditoría-de-catálogo-y-abonos).
 

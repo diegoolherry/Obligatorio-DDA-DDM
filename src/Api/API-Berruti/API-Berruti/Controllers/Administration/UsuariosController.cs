@@ -32,9 +32,9 @@ public sealed class UsuariosController(IUsuariosAdministracionService service) :
         {
             return Unauthorized();
         }
-        catch (UltimoAdministradorException)
+        catch (UltimoAdministradorException e)
         {
-            return Conflict();
+            return Conflict(new { codigo = "ultimoAdministrador", mensaje = e.Message });
         }
         catch (RolNoDisponibleException)
         {

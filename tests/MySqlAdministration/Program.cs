@@ -148,6 +148,7 @@ static async Task RunAsync()
     await AuditoriaGeneracionAsync(f);
     await AuditoriaBorradosCatalogoAsync(f);
     await AuditoriaCalendarioYSalidasAsync(f);
+    await IncrementoDuranteLaEsperaAsync(f);
     await RestablecimientoYCambioDeRolAsync(f);
     await IngresoDuranteCambioDeRolAsync(f);
     await AuditoriaEnTransaccionAbiertaAsync(f);
@@ -447,6 +448,22 @@ static async Task AuditoriaGeneracionAsync(Fixture f)
         "(i) a null actor (local reset) generates the next day without writing audit rows");
 }
 
+
+// Determinista: el cambio de rol ya leyó la cuenta y espera la fila mientras otra transacción suma su incremento.
+static async Task IncrementoDuranteLaEsperaAsync(Fixture f)
+{
+    var objetivo = await f.NuevoUsuarioAsync(nameof(RolIngreso.Pasajero));
+    await using var contexto = f.CrearContexto();
+    await using var bloqueo = await contexto.Database.BeginTransactionAsync();
+    await contexto.Database.ExecuteSqlInterpolatedAsync($"UPDATE usuario SET version_credencial = version_credencial + 1 WHERE usuario_id = {objetivo.Id}");
+    var cambio = f.AsignarAsync(objetivo.Publico, nameof(RolIngreso.Cobrador), f.AdminA.Publico);
+    await Task.Delay(1000);
+    var esperaba = !cambio.IsCompleted;
+    await bloqueo.CommitAsync();
+    await cambio;
+    var version = (await f.EstadoAsync(objetivo)).Version;
+    Verificar(esperaba && version == 2, $"(l2) a role change that waited for another increment keeps both (version {version})");
+}
 
 // Restablecer la contraseña y cambiar el rol a la vez: los dos incrementos de versión quedan.
 static async Task RestablecimientoYCambioDeRolAsync(Fixture f)

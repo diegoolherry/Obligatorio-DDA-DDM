@@ -1,4 +1,5 @@
 @page "/admin/usuarios"
+@using Web_App.Components.Layout
 @using Web_App.Models.Administration
 @using Web_App.Services.Administration
 @using Web_App.Services.Authentication
@@ -61,7 +62,7 @@ else if (_usuarios is not null)
                 <td>@usuario.Correo</td>
                 <td>@(usuario.Rol ?? "Sin rol asignado")</td>
                 <td>
-                    <select class="form-select" aria-label="@($"Rol para {usuario.Correo}")" @bind="_rolesSeleccionados[usuario.IdentificadorPublico]" disabled="@_guardando">
+                    <select class="form-select" aria-label="@($"Rol para {usuario.Correo}")" @bind="_rolesSeleccionados[usuario.IdentificadorPublico]" @bind:after="() => OlvidarRolPendiente(usuario.IdentificadorPublico)" disabled="@_guardando">
                         @if (!RolesDisponibles.Contains(usuario.Rol))
                         {
                             <option value="">Elegí un rol</option>
@@ -91,7 +92,7 @@ else if (_usuarios is not null)
                         }
                         else
                         {
-                            <select class="form-select" aria-label="@($"Agencia para {usuario.Correo}")" @bind="_agenciasSeleccionadas[usuario.IdentificadorPublico]" disabled="@_guardando">
+                            <select class="form-select" aria-label="@($"Agencia para {usuario.Correo}")" @bind="_agenciasSeleccionadas[usuario.IdentificadorPublico]" @bind:after="() => OlvidarVinculoPendiente(usuario.IdentificadorPublico)" disabled="@_guardando">
                                 @if (usuario.AgenciaId is null)
                                 {
                                     <option value="">Elegí una agencia</option>
@@ -119,7 +120,7 @@ else if (_usuarios is not null)
 }
 @if (_errorVinculo is not null)
 {
-    <Alerta Tipo="TipoAviso.Error" Titulo="No se pudo vincular la agencia">
+    <Alerta Tipo="TipoAviso.Error" Titulo="@($"No se pudo vincular la agencia «{NombreAgencia(_vinculoPendiente!.Value.Agencia)}»")">
         @_errorVinculo
         <br /><button type="button" class="btn btn-secondary" @onclick="EnviarVinculoAsync" disabled="@_guardando">Reintentar</button>
     </Alerta>
@@ -130,13 +131,14 @@ else if (_usuarios is not null)
 }
 @if (_errorAsignacion is not null)
 {
-    <Alerta Tipo="TipoAviso.Error" Titulo="No se pudo asignar el rol">
+    <Alerta Tipo="TipoAviso.Error" Titulo="@($"No se pudo asignar el rol {_rolPendiente}")">
         @_errorAsignacion
         <br /><button type="button" class="btn btn-secondary" @onclick="ReintentarAsignacionAsync" disabled="@_guardando">Reintentar</button>
     </Alerta>
 }
 
 @code {
+    [CascadingParameter] private MainLayout? Layout { get; set; }
     private IReadOnlyList<UsuarioDirectorioDto>? _usuarios;
     private static readonly string[] RolesDisponibles = ["Pasajero", "Cobrador", "Administrador", "Vendedor"];
     private readonly Dictionary<string, string> _rolesSeleccionados = new(StringComparer.Ordinal);
@@ -179,6 +181,7 @@ else if (_usuarios is not null)
         finally
         {
             _cargando = false;
+            AvisarSiTerminoLaSesion();
         }
     }
 
@@ -202,13 +205,38 @@ else if (_usuarios is not null)
                 await CargarAgenciasAsync();
             }
         }
-        finally { _cargando = false; }
+        finally
+        {
+            _cargando = false;
+            AvisarSiTerminoLaSesion();
+        }
     }
 
     private async Task CargarAgenciasAsync()
     {
         _errorAgencias = null;
         (_agencias, _errorAgencias) = await Agencias.ListarAsync();
+        AvisarSiTerminoLaSesion();
+    }
+
+    // Un 401 descarta la sesión: la barra superior tiene que dejar de ofrecer lo que ya no se puede usar.
+    private void AvisarSiTerminoLaSesion()
+    {
+        if (!Sesion.Estado.Autenticada) Layout?.Actualizar();
+    }
+
+    // «Reintentar» repite exactamente lo elegido: al cambiar la selección de esa cuenta, el intento fallido se descarta.
+    private void OlvidarVinculoPendiente(string usuario)
+    {
+        if (_vinculoPendiente?.Usuario != usuario) return;
+        _vinculoPendiente = null;
+        _errorVinculo = null;
+    }
+
+    private void OlvidarRolPendiente(string usuario)
+    {
+        if (_objetivoPendiente != usuario) return;
+        _objetivoPendiente = _rolPendiente = _errorAsignacion = null;
     }
 
     private string NombreAgencia(string agenciaId) => _agencias?.FirstOrDefault(a => a.Id == agenciaId)?.Nombre ?? "Agencia sin nombre disponible";
@@ -242,7 +270,11 @@ else if (_usuarios is not null)
             _mensaje = resultado.Datos!.CambioRealizado ? "Agencia vinculada." : "El vendedor ya tenía esa agencia; no se registró un cambio.";
             await CargarAsync();
         }
-        finally { _guardando = false; }
+        finally
+        {
+            _guardando = false;
+            AvisarSiTerminoLaSesion();
+        }
     }
 
     private void LimpiarAvisos() => _errorAsignacion = _errorVinculo = _mensaje = null;
@@ -283,6 +315,10 @@ else if (_usuarios is not null)
             _mensaje = resultado.Datos!.CambioRealizado ? "Rol asignado." : "El usuario ya tenía ese rol; no se registró un cambio.";
             await CargarAsync();
         }
-        finally { _guardando = false; }
+        finally
+        {
+            _guardando = false;
+            AvisarSiTerminoLaSesion();
+        }
     }
 }

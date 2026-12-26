@@ -2354,7 +2354,7 @@
         "Las operaciones de mostrador comprueban en la base que la cuenta siga activa, con el rol y la agencia vigentes, aunque su JWT todavía no haya vencido.",
         "Pruebas automatizadas cubren esta autorización y la unicidad de la agencia por vendedor, incluido el caso concurrente; la migración incluye su script SQL generado."
       ],
-      "evidence": "PR: pendiente. Commits: API f66d853 y bbf28f3 (corrige la compilación de tests/OperationalAdministration); Web 1e59e4e; hallazgos de la verificación pendientes de commit. Plan: odd/tasks/fin-045-venta-agencia.md.\n2026-12-26: builds API y Web 0 advertencias; suites API y Web en verde; MySQL 26.7 descartable: CounterAuthorization 8/8 y 88/88, MySqlAdministration 125, MySqlPurchase 594, MySqlAbonos 126 PASS; falla previa de main: MySqlInspection 5/6.\nVerificación independiente de la API: PASS con hallazgos, corregidos; aprobación de Diego pendiente. No pasa a done hasta que FIN-044 esté en done (Diego eligió empezar sin el recorrido Mobile)."
+      "evidence": "PR: pendiente. Commits: API f66d853 y bbf28f3; Web 1e59e4e; verificación 668f8ee; cuatro hallazgos menores pendientes de commit. Plan: odd/tasks/fin-045-venta-agencia.md.\n2026-12-26: builds API y Web 0 advertencias; WebAuthentication 419/419, AdministrativeRoles 41, AdministrativeDirectory 9, AuthenticationContracts 98, OperationalAdministration 1 PASS; MySQL 26.7 descartable: CounterAuthorization 88/88, MySqlAdministration 126 PASS.\nVerificación independiente (segunda ronda, 668f8ee): PASS; la base real de Railway no se verificó. Aprobación de Diego pendiente; no pasa a done hasta que FIN-044 esté en done."
     },
     {
       "id": "FIN-045-02",

@@ -42,7 +42,7 @@ static class VendedorChecks
             services.AddScoped<NavigationManager>(_ => new TestNavigation("https://web.example.invalid/"));
             services.AddSingleton<IJSRuntime>(Js);
             // Los clientes tipados de Web se registran por nombre: antes de existir, la página falla y la comprobación lo informa.
-            foreach (var nombre in new[] { "Administration.UsuariosAdministracionCliente", "Administration.AgenciasAdministracionCliente", "Operational.MostradorCliente" })
+            foreach (var nombre in new[] { "Administration.UsuariosAdministracionCliente", "Administration.AgenciasAdministracionCliente", "Operational.MostradorCliente", "Assistant.AsistenteCliente" })
                 if (typeof(ISesionCliente).Assembly.GetType("Web_App.Services." + nombre) is { } cliente) services.AddScoped(cliente);
             Proveedor = services.BuildServiceProvider();
             Alcance = Proveedor.CreateAsyncScope();
@@ -103,6 +103,8 @@ static class VendedorChecks
         await Navegacion(check);
         await Usuarios(check);
         await RolPropio(check);
+        await Reintentos(check);
+        await BarraAlTerminarLaSesion(check);
         await Agencias(check);
         await Mostrador(check);
         await Mensajes(check);
@@ -248,6 +250,74 @@ static class VendedorChecks
         e.Ruta = (clave, cuerpo) => clave == "GET /api/administracion/agencias" ? Task.FromResult(Json(200, "[]")) : normal(clave, cuerpo);
         var sinAgencias = await e.MontarAsync("Pages.Admin.AdministracionUsuarios");
         check(sinAgencias.ContieneMarcado("<a href=\"admin/agencias\">Creá una agencia</a>"), "FIN-045 with no agencies the seller row links to create one");
+    }
+
+    // «Reintentar» nunca envía una elección anterior: cambiar la selección descarta el intento fallido de esa cuenta.
+    static async Task Reintentos(Action<bool, string> check)
+    {
+        await using var e = new Escenario();
+        await e.IngresarAsync("administrador");
+        e.Ruta = (clave, _) => clave switch
+        {
+            "GET /api/autenticacion/prueba-administrador" => Task.FromResult(Json(200, "{\"identificadorUsuario\":\"" + Id + "\",\"rol\":\"administrador\"}")),
+            "GET /api/administracion/usuarios" => Task.FromResult(Json(200, Directorio())),
+            "GET /api/administracion/agencias" => Task.FromResult(Json(200, DosAgencias())),
+            _ => clave.StartsWith("PUT ") ? Task.FromResult(Json(500)) : null
+        };
+        var page = await e.MontarAsync("Pages.Admin.AdministracionUsuarios");
+        int Escrituras() => e.Pedidos.Count(p => p.StartsWith("PUT "));
+        Nodo? Agencia(string correo) => page.Buscar("select", "aria-label", "Agencia para " + correo);
+        Nodo? Rol(string correo) => page.Buscar("select", "aria-label", "Rol para " + correo);
+
+        await page.Cambiar(Agencia("nueva@example.invalid"), "AG-1");
+        await page.Clic(page.Buscar("button", "aria-label", "Vincular agencia a nueva@example.invalid"));
+        check(page.Texto.Contains("No se pudo vincular la agencia «Centro»") && page.Boton("Reintentar") is not null, "FIN-045 the failed link names its agency");
+        await page.Cambiar(Agencia("vendedora@example.invalid"), "AG-2");
+        check(page.Boton("Reintentar") is not null, "FIN-045 changing another account's agency keeps the pending retry");
+        await page.Cambiar(Agencia("nueva@example.invalid"), "AG-2");
+        check(page.Boton("Reintentar") is null && !page.Texto.Contains("No se pudo vincular") && Escrituras() == 1,
+            "FIN-045 changing the chosen agency drops the failed attempt and its retry");
+
+        await page.Cambiar(Rol("cobra@example.invalid"), "Pasajero");
+        await page.Clic(page.Buscar("button", "aria-label", "Asignar rol a cobra@example.invalid"));
+        check(page.Texto.Contains("No se pudo asignar el rol Pasajero") && page.Boton("Reintentar") is not null, "FIN-045 the failed assignment names its role");
+        var antes = Escrituras();
+        await page.Clic(page.Boton("Reintentar"));
+        check(Escrituras() == antes + 1, "FIN-045 a failed assignment can be retried while the choice stands");
+        await page.Cambiar(Rol("nueva@example.invalid"), "Pasajero");
+        check(page.Boton("Reintentar") is not null, "FIN-045 changing another account's role keeps the pending retry");
+        await page.Cambiar(Rol("cobra@example.invalid"), "Vendedor");
+        check(page.Boton("Reintentar") is null && !page.Texto.Contains("No se pudo asignar"),
+            "FIN-045 changing the chosen role drops the failed attempt and its retry");
+    }
+
+    // Con la sesión terminada, la barra superior deja de ofrecer las pantallas de administrador sin esperar a navegar.
+    static async Task BarraAlTerminarLaSesion(Action<bool, string> check)
+    {
+        await using var e = new Escenario();
+        await e.IngresarAsync("administrador");
+        var cambiado = false;
+        e.Ruta = (clave, _) => clave switch
+        {
+            "GET /api/autenticacion/prueba-administrador" => Task.FromResult(Json(200, "{\"identificadorUsuario\":\"" + Id + "\",\"rol\":\"administrador\"}")),
+            "GET /api/administracion/usuarios" => Task.FromResult(cambiado ? Json(401) : Json(200, Lista(Usuario("US-00001", "yo@example.invalid", "Administrador")))),
+            "GET /api/administracion/agencias" => Task.FromResult(Json(200, DosAgencias())),
+            "PUT /api/administracion/usuarios/US-00001/rol" => Cambiar(),
+            _ => null
+        };
+        Task<HttpResponseMessage> Cambiar()
+        {
+            cambiado = true;
+            return Task.FromResult(Json(200, JsonSerializer.Serialize(new { usuario = Usuario("US-00001", "yo@example.invalid", "Pasajero"), cambioRealizado = true })));
+        }
+        var tipo = typeof(ISesionCliente).Assembly.GetType("Web_App.Components.Pages.Admin.AdministracionUsuarios")!;
+        RenderFragment cuerpo = builder => { builder.OpenComponent(0, tipo); builder.CloseComponent(); };
+        var pantalla = await e.MontarAsync("Layout.MainLayout", new() { ["Body"] = cuerpo });
+        bool EnlaceDeAdministrador() => pantalla.Buscar("a", "href", "admin/usuarios") is not null;
+        check(EnlaceDeAdministrador(), "FIN-045 the top bar shows the administrator links while the session lasts");
+        await pantalla.Cambiar(pantalla.Buscar("select", "aria-label", "Rol para yo@example.invalid"), "Pasajero");
+        await pantalla.Clic(pantalla.Buscar("button", "aria-label", "Asignar rol a yo@example.invalid"));
+        check(!e.Sesion.Estado.Autenticada && !EnlaceDeAdministrador(), "FIN-045 the top bar drops the administrator links when the own role change ends the session");
     }
 
     // El administrador que cambia su propio rol recibe 401 en el siguiente pedido y la pantalla pide ingresar.

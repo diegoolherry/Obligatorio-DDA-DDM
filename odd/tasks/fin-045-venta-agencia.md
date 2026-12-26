@@ -37,9 +37,9 @@ Paths under `src/Api/API-Berruti/API-Berruti`.
 
 ## Tasks
 
-- T1a FIN-045-01 [S7, S16, S17] API: `Vendedor` role, agencies, one-agency link, audit — gentle-ai-worker — commit: f66d853
-- T1b FIN-045-01 [S16, S17] Web: agency and seller administration — implemented, checks and local walkthrough passed (L10) — gentle-ai-worker — commit: pending
-- T2 FIN-045-01 [S7, S16, S17] Independent verification: authorization, one agency per seller — gentle-ai-verify — commit: n/a
+- [x] T1a FIN-045-01 [S7, S16, S17] API: `Vendedor` role, agencies, one-agency link, audit — gentle-ai-worker — commit: f66d853
+- [x] T1b FIN-045-01 [S16, S17] Web: agency and seller administration — implemented, checks and local walkthrough passed (L10) — gentle-ai-worker — commit: 1e59e4e, 668f8ee
+- [x] T2 FIN-045-01 [S7, S16, S17] Independent verification: authorization, one agency per seller — gentle-ai-verify — commit: n/a (no commit)
 - T3 FIN-045-02 [S3, S4, S6, S7, S11, S17] Cash sale API, migration, tests, docs — gentle-ai-worker — commit: pending
 - T4 FIN-045-02 [S4, S6, S17] Independent verification: last-seat concurrency, idempotency, authorization — gentle-ai-verify — commit: n/a
 - T5 FIN-045-03 [S3, S5, S6] Web counter sale and printable QR ticket — gentle-ai-worker — commit: pending
@@ -83,3 +83,4 @@ No open decision blocks FIN-045-04 (it records who returned the cash; D5 decides
 - L11 (Diego, choice, 2026-12-26): «Sí: cambiar el rol cierra sus sesiones (recomendado)». Option text: «Reutiliza lo que ya hace el cambio de contraseña: la cuenta tiene que volver a ingresar y toma el rol nuevo. No agrega consultas ni migraciones, y va en este mismo PR.»
 - L12 (2026-12-26, T2): independent verification of the API passed with findings: non-ASCII ids answered 500, agency names with no visible character were accepted, the `Down` comment omitted the data loss, unauthenticated actions were not covered, and the 2027 seed could half-commit (pre-existing). Fixed with L11 on the same branch. Also found while fixing: `GuardarConAuditoriaAsync` could commit a change without its audit row, and `MySqlPurchase --run` had failed since the `Vendedor` role was added (no probe route for it).
 - L13 (2026-12-26): RED before the fixes: WebAuthentication 408/410; CounterAuthorization `--migrate` 6/8 and `--run` 70/88; MySqlAdministration stopped at the credential version; the agency rename trigger case 87/88 before the helper fix. GREEN on disposable MySQL 26.7: `--migrate` 8/8, `--run` 88/88, MySqlAdministration 125 PASS, MySqlPurchase 594 PASS, MySqlAbonos 126 PASS.
+- L14 (2026-12-26, T2 second round): PASS on 668f8ee (72 protected routes reject the old token; 60/60 simultaneous resets and role changes keep both increments; six mutations detected; the real Railway database is unverified). Four low findings, fixed after it: a retry could send a choice that had since changed; no deterministic test for the increment under the lock (now `(l2)` in `MySqlAdministration`, which failed with the increment written from a version read before the lock); the top bar kept the administrator links after the own role change; the last-administrator 409 had no body.

@@ -93,7 +93,11 @@ async Task<IActionResult?> LlamarAsync(Exception? error)
     };
     return (await instancia.AsignarRol("usuario-publico", new AsignarRolDto { Rol = "Pasajero" }, CancellationToken.None)).Result;
 }
-Comprobar("último administrador responde 409", await LlamarAsync(new UltimoAdministradorException()) is ConflictResult);
+var ultimoAdministrador = await LlamarAsync(new UltimoAdministradorException()) as ConflictObjectResult;
+Comprobar("último administrador responde 409 con código y mensaje", ultimoAdministrador?.StatusCode == 409
+    && System.Text.Json.JsonSerializer.SerializeToElement(ultimoAdministrador.Value) is var motivo
+    && motivo.GetProperty("codigo").GetString() == "ultimoAdministrador"
+    && motivo.GetProperty("mensaje").GetString() == "No se puede dejar el sistema sin administradores.");
 Comprobar("rol no disponible responde 409", await LlamarAsync(new RolNoDisponibleException()) is ConflictResult);
 Comprobar("actor inexistente responde 401 (no 404)", await LlamarAsync(new ActorAdministrativoInexistenteException()) is UnauthorizedResult);
 Comprobar("usuario objetivo inexistente responde 404", await LlamarAsync(new KeyNotFoundException()) is NotFoundResult);
