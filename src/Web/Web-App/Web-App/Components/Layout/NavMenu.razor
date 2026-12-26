@@ -24,6 +24,11 @@
             <li><NavLink class="nav-link" href="admin/catalogo">Catálogo de rutas</NavLink></li>
             <li><NavLink class="nav-link" href="admin/abonos">Abonos</NavLink></li>
             <li><NavLink class="nav-link" href="admin/usuarios">Usuarios</NavLink></li>
+            <li><NavLink class="nav-link" href="admin/agencias">Agencias</NavLink></li>
+        }
+        @if (EsVendedor)
+        {
+            <li><NavLink class="nav-link" href="mostrador">Mi agencia</NavLink></li>
         }
     </ul>
     <div class="nav-session">
@@ -43,6 +48,7 @@
     [Parameter] public bool Autenticada { get; set; }
     [Parameter] public bool EsPasajero { get; set; }
     [Parameter] public bool EsAdministrador { get; set; }
+    [Parameter] public bool EsVendedor { get; set; }
     [Parameter] public EventCallback AlCambiarSesion { get; set; }
 
     private bool _abierto;

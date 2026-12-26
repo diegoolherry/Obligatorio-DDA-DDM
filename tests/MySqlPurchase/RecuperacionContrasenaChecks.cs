@@ -215,8 +215,12 @@ static class RecuperacionContrasenaChecks
             Verificar(await RestablecerAsync(api, tokenRol, "clave-de-rol-1") == (204, "") && commits.UnaSolaTransaccion,
                 $"recovery: a {rol} can reset the password, with exactly one commit");
             var ingreso = await IngresarAsync(api, deRol.Correo, "clave-de-rol-1");
-            var sonda = await api.GetAsync("/api/autenticacion/prueba-" + rol.ToString().ToLowerInvariant(), ingreso);
-            Verificar(sonda == (200, ""), $"recovery: the new {rol} session keeps its role");
+            // Vendedor no tiene ruta de prueba: se comprueba que la sesión autentica y que el token lleva el rol.
+            var sonda = rol == RolIngreso.Vendedor
+                ? await api.IdentidadAsync(ingreso)
+                : await api.GetAsync("/api/autenticacion/prueba-" + rol.ToString().ToLowerInvariant(), ingreso);
+            Verificar(sonda == (200, "") && new JwtSecurityTokenHandler().ReadJwtToken(ingreso).Claims.Any(c => c.Value == rol.ToString()),
+                $"recovery: the new {rol} session keeps its role");
         }
 
         // ---------- Concurrencia: primeros pedidos (sin fila), pedidos con fila y restablecimientos ----------

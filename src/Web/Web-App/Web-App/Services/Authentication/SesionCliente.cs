@@ -75,15 +75,19 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
         catch (TaskCanceledException) { return new(false, null, null, "La solicitud agotó el tiempo de espera. Reintentá."); }
     }
 
-    // Opt-in: solo 400 y 409 con cuerpo de texto plano (o una cadena JSON) exponen el motivo de la API; el resto de
-    // las respuestas conserva su mensaje fijo. El texto se recorta y se acota para no volcar cuerpos arbitrarios.
+    // Opt-in: solo 400 y 409 con cuerpo de texto plano (o una cadena JSON), 409 con un objeto JSON que trae «mensaje»
+    // y los dos 403 del mostrador exponen el motivo de la API; el resto de las respuestas conserva su mensaje fijo.
+    // El texto se recorta y se acota para no volcar cuerpos arbitrarios.
     private const int LimiteMotivoApi = 300;
     private static string? MotivoDeApi(HttpResponseMessage response, string body)
     {
-        if (response.StatusCode is not (System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)) return null;
+        bool denegado = response.StatusCode == System.Net.HttpStatusCode.Forbidden;
+        if (!denegado && response.StatusCode is not (System.Net.HttpStatusCode.BadRequest or System.Net.HttpStatusCode.Conflict)) return null;
         string? media = response.Content.Headers.ContentType?.MediaType;
         string? texto = null;
-        if (string.Equals(media, "text/plain", StringComparison.OrdinalIgnoreCase)) texto = body;
+        if (denegado || (response.StatusCode == System.Net.HttpStatusCode.Conflict && body.TrimStart().StartsWith('{')))
+            texto = string.Equals(media, "application/json", StringComparison.OrdinalIgnoreCase) ? MensajeDeObjeto(body, denegado) : null;
+        else if (string.Equals(media, "text/plain", StringComparison.OrdinalIgnoreCase)) texto = body;
         else if (body.TrimStart().StartsWith('"'))
         {
             try { texto = System.Text.Json.JsonSerializer.Deserialize<string>(body); }
@@ -92,6 +96,21 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
         texto = texto?.Trim();
         if (string.IsNullOrEmpty(texto)) return null;
         return texto.Length > LimiteMotivoApi ? texto[..LimiteMotivoApi] : texto;
+    }
+
+    // Contrato {codigo, mensaje} de la API. En un 403 solo se aceptan los códigos del mostrador.
+    private static string? MensajeDeObjeto(string body, bool soloMostrador)
+    {
+        try
+        {
+            using var documento = JsonDocument.Parse(body);
+            var raiz = documento.RootElement;
+            if (raiz.ValueKind != JsonValueKind.Object || !raiz.TryGetProperty("mensaje", out var mensaje) || mensaje.ValueKind != JsonValueKind.String) return null;
+            if (soloMostrador && !(raiz.TryGetProperty("codigo", out var codigo) && codigo.ValueKind == JsonValueKind.String
+                && codigo.GetString() is "vendedorSinAgencia" or "vendedorNoAutorizado")) return null;
+            return mensaje.GetString();
+        }
+        catch (JsonException) { return null; }
     }
 
     private async Task<ResultadoAutenticacion> EjecutarAsync(string operacion, SolicitudIngresoDto? solicitud = null)

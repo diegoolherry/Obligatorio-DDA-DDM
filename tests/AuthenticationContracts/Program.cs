@@ -43,7 +43,7 @@ foreach (var surface in surfaces)
 
     Check(new[] { request, success, rejection, roles }.All(t => t.Assembly == assembly),
         $"{surface.Assembly}: types belong to its own assembly");
-    Check(Enum.GetNames(roles).SequenceEqual(new[] { "Pasajero", "Cobrador", "Administrador" }),
+    Check(Enum.GetNames(roles).SequenceEqual(new[] { "Pasajero", "Cobrador", "Administrador", "Vendedor" }),
         $"{surface.Assembly}: role names preserved");
 
     var examples = new[]

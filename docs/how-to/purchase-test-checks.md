@@ -138,6 +138,21 @@ Qué comprueba `--run` (sale con código 0 si todo pasa, 1 ante el primer fallo 
 
 La suite no prueba permisos del rol Administrador ni el HTTP real: llama al controlador directamente. La carrera es probabilística: no garantiza haber observado ambos desenlaces en una corrida.
 
+## Suite MySQL de agencias y mostrador (FIN-045-01)
+
+`tests/CounterAuthorization` comprueba las agencias, el rol `Vendedor` y la autorización de mostrador por HTTP contra el API real (proceso aparte en `Production`, con HTTPS declarado por un proxy simulado) y MySQL real. Usa la misma base y cuenta de `PurchaseTests`, con `BERUTI_MYSQL_PURCHASE_TEST_CONNECTION` y `DemoSeed__Contrasena`.
+
+```powershell
+dotnet run --project tests/CounterAuthorization -- --migrate --allow-test-db-writes
+dotnet run --project tests/CounterAuthorization -- --run --allow-test-db-writes
+```
+
+- `--migrate` exige la base **vacía**: la deja con el esquema anterior, la puebla y aplica las migraciones pendientes.
+- `--migrate` comprueba además que la siembra 2027 no quede a medias y que revertir la migración con un vendedor no borre nada.
+- `--run` exige la base migrada (sirve la que deja `--migrate` o `tests/MySqlPurchase --prepare`; si falta el rol `Vendedor`, lo crea). Crea y borra un trigger sobre `auditoria_administrativa` para forzar fallas, así que la cuenta necesita ese permiso. Las filas se conservan.
+
+**Ejecutada el 2026-12-26** sobre instancias descartables de MySQL 26.7.0 en loopback:3306: `--migrate` 8/8 PASS y `--run` 88/88 PASS. En la misma jornada, `tests/MySqlAdministration --run` dio 125 PASS (sobre la base ya usada por `--run`, que tiene todos los roles), `tests/MySqlPurchase --run` 594 PASS y `tests/MySqlAbonos --run` 126 PASS.
+
 ## Pantallas Web de abonos (MVP-006, T3)
 
 Rutas de Blazor: `/admin/abonos` (lista, renovar, suspender y reactivar), `/admin/abonos/asignar` (asignar) y `/pasajero/abonos` («Mis abonos» con el QR). Consumen los endpoints de [Abonos (MVP-006)](../reference/api.md#abonos-mvp-006-corte-api-de-asignación-y-consulta); el diseño sale de `design/fin-010-03` (W10–W16).

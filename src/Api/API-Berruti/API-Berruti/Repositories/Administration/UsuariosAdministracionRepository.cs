@@ -8,18 +8,22 @@ namespace API_Berruti.Repositories.Administration;
 
 public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsuariosAdministracionRepository
 {
-    public async Task<IReadOnlyList<(string IdentificadorPublico, string Correo, string? Rol)>> ListarAsync(CancellationToken cancellationToken) =>
+    public async Task<IReadOnlyList<(string IdentificadorPublico, string Correo, string? Rol, string? AgenciaId)>> ListarAsync(CancellationToken cancellationToken) =>
         await (from usuario in db.Usuarios.AsNoTracking()
                join membresia in db.UsuariosRoles.AsNoTracking() on usuario.Identificador equals membresia.UsuarioId into membresias
                from membresia in membresias.DefaultIfEmpty()
                join rol in db.Roles.AsNoTracking() on membresia.RolId equals rol.Identificador into roles
                from rol in roles.DefaultIfEmpty()
+               join vinculo in db.VendedoresAgencia.AsNoTracking() on usuario.Identificador equals vinculo.UsuarioId into vinculos
+               from vinculo in vinculos.DefaultIfEmpty()
                orderby usuario.Correo
-               select new ValueTuple<string, string, string?>(usuario.IdentificadorPublico, usuario.Correo, rol == null ? null : rol.Nombre))
+               select new ValueTuple<string, string, string?, string?>(usuario.IdentificadorPublico, usuario.Correo,
+                   rol == null ? null : rol.Nombre, vinculo == null ? null : vinculo.AgenciaId))
             .ToListAsync(cancellationToken);
 
     public async Task<AsignacionRolRegistro> AsignarRolAsync(string identificadorPublico, string rolNombre, string actorIdentificadorPublico, DateTime ahoraUtc, CancellationToken cancellationToken)
     {
+        IdentificadorRecibido.Exigir(identificadorPublico);
         var objetivo = await db.Usuarios.SingleOrDefaultAsync(u => u.IdentificadorPublico == identificadorPublico, cancellationToken)
             ?? throw new KeyNotFoundException();
         var actorId = await db.Usuarios.AsNoTracking()
@@ -60,8 +64,10 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
 
             var membresia = (await db.UsuariosRoles.FromSqlInterpolated($"SELECT * FROM usuario_rol WHERE usuario_id = {objetivo.Identificador} FOR UPDATE")
                 .ToListAsync(cancellationToken)).SingleOrDefault();
+            // Se lee después del bloqueo del usuario, el mismo que toma AgenciasRepository para vincular.
+            var vinculo = await db.VendedoresAgencia.SingleOrDefaultAsync(v => v.UsuarioId == objetivo.Identificador, cancellationToken);
             if (membresia?.RolId == rol.Identificador)
-                return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, false); // sin auditoría; el rollback libera los bloqueos
+                return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, false, vinculo?.AgenciaId); // sin auditoría; el rollback libera los bloqueos
 
             // Regla: el sistema no puede quedar sin administradores. Con las filas bloqueadas, la cuenta es definitiva;
             // al lanzar, la transacción se descarta (rollback) sin tocar usuario_rol ni auditoría.
@@ -87,7 +93,16 @@ public sealed class UsuariosAdministracionRepository(BerrutiDbContext db) : IUsu
                 IdentificadorPublicoObjetivo = objetivo.IdentificadorPublico,
                 DetalleSeguro = rol.Nombre
             });
+            // FIN-045-01: un cambio de rol nunca conserva el vínculo con una agencia; volver a ser vendedor exige vincular de nuevo.
+            if (vinculo is not null)
+            {
+                db.VendedoresAgencia.Remove(vinculo);
+                db.AgregarAuditoria(actorId, ahoraUtc, "desvincular_agencia", "usuario", objetivo.IdentificadorPublico, vinculo.AgenciaId);
+            }
             await db.SaveChangesAsync(cancellationToken);
+            // El cambio de rol cierra las sesiones de la cuenta (decisión de Diego, 2026-12-26): los JWT con la versión anterior
+            // reciben 401. Se suma en la base, bajo el bloqueo de la fila, para no pisar el incremento de un restablecimiento.
+            await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE usuario SET version_credencial = version_credencial + 1 WHERE usuario_id = {objetivo.Identificador}", cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
             return new(objetivo.IdentificadorPublico, objetivo.Correo, rol.Nombre, true);
         }

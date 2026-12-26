@@ -18,7 +18,7 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 ## Preparar la oferta
 
 ### Usuario
-- **Propósito:** representar identidad, estado y el único rol de la cuenta: pasajero, cobrador o administrador.
+- **Propósito:** representar identidad, estado y el único rol de la cuenta: pasajero, cobrador, administrador o vendedor. Un vendedor pertenece a una sola agencia (FIN-045-01, ver [modelo](data-model.md#agencias-y-vendedores-fin-045-01)).
 - **Relaciones:** el pasajero realiza compras y recibe asignaciones de abonos; el cobrador registra validaciones; el administrador figura como actor de cambios administrativos. En el ER, `usuario_rol` conecta usuarios y roles.
 - **Por qué:** *rationale:* separa quién compra, quién controla y quién modifica la configuración. **Regla:** la API autoriza las operaciones sensibles por rol (RN-12); una pantalla oculta no sustituye esa autorización.
 

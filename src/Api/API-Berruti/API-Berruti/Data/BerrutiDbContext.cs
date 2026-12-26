@@ -43,6 +43,8 @@ public class BerrutiDbContext : DbContext
     public DbSet<Vehiculo> Vehiculos => Set<Vehiculo>();
     public DbSet<MensajeAsistente> MensajesAsistente => Set<MensajeAsistente>();
     public DbSet<AuditoriaAdministrativa> AuditoriasAdministrativas => Set<AuditoriaAdministrativa>();
+    public DbSet<Agencia> Agencias => Set<Agencia>();
+    public DbSet<VendedorAgencia> VendedoresAgencia => Set<VendedorAgencia>();
     public DbSet<CorreoSaliente> CorreosSalientes => Set<CorreoSaliente>();
     public DbSet<RecuperacionContrasena> RecuperacionesContrasena => Set<RecuperacionContrasena>();
 
@@ -87,7 +89,7 @@ public class BerrutiDbContext : DbContext
         rol.ToTable("rol", t =>
         {
             t.HasCheckConstraint("ck_rol_id", $"rol_id REGEXP '{RangoId("RO-")}'");
-            t.HasCheckConstraint("ck_rol_nombre", "nombre IN ('Pasajero', 'Cobrador', 'Administrador')");
+            t.HasCheckConstraint("ck_rol_nombre", "nombre IN ('Pasajero', 'Cobrador', 'Administrador', 'Vendedor')");
         });
         rol.HasKey(r => r.Identificador);
         rol.Property(r => r.Identificador).HasColumnName("rol_id").HasMaxLength(8).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
@@ -243,6 +245,33 @@ public class BerrutiDbContext : DbContext
         ConfigurarAbonos(modelo);
         ConfigurarVehiculos(modelo);
         ConfigurarAsistente(modelo);
+        ConfigurarAgencias(modelo);
+    }
+
+    // FIN-045-01: agencias y vínculo de cada vendedor con una sola.
+    private static void ConfigurarAgencias(ModelBuilder modelo)
+    {
+        var agencia = modelo.Entity<Agencia>();
+        agencia.ToTable("agencia");
+        agencia.HasKey(a => a.Id);
+        agencia.Property(a => a.Id).HasColumnName("agencia_id").HasMaxLength(36)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
+        // Intercalación sin distinguir mayúsculas ni tildes: «Centro» y «centro» son el mismo nombre.
+        agencia.Property(a => a.Nombre).HasColumnName("nombre").HasMaxLength(100)
+            .ForMySQLHasCharset("utf8mb4").ForMySQLHasCollation("utf8mb4_0900_ai_ci").IsRequired();
+        agencia.HasIndex(a => a.Nombre).IsUnique().HasDatabaseName("uq_agencia_nombre");
+
+        var vinculo = modelo.Entity<VendedorAgencia>();
+        vinculo.ToTable("vendedor_agencia");
+        vinculo.HasKey(v => v.UsuarioId);
+        vinculo.Property(v => v.UsuarioId).HasColumnName("usuario_id").HasMaxLength(8)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).ValueGeneratedNever();
+        vinculo.Property(v => v.AgenciaId).HasColumnName("agencia_id").HasMaxLength(36)
+            .ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired();
+        vinculo.HasOne<Usuario>().WithOne().HasForeignKey<VendedorAgencia>(v => v.UsuarioId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_vendedor_agencia_usuario");
+        vinculo.HasOne<Agencia>().WithMany().HasForeignKey(v => v.AgenciaId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_vendedor_agencia_agencia");
     }
 
     // FIN-022: mensajes del asistente de IA; la conversación pertenece al pasajero por su identificador público.

@@ -1,0 +1,182 @@
+@page "/admin/agencias"
+@using Web_App.Components.Admin
+@using Web_App.Models.Administration
+@using Web_App.Services.Administration
+@using Web_App.Services.Authentication
+@inject ISesionCliente Sesion
+@inject AgenciasAdministracionCliente Cliente
+
+<PageTitle>Agencias · Berrutti</PageTitle>
+<div class="page-header"><h1>Agencias</h1><p>Lugares de venta. Los vendedores se vinculan desde <a href="admin/usuarios">Usuarios</a>.</p></div>
+@if (!Sesion.Estado.Autenticada)
+{
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
+        Ingresá con la cuenta de administrador para continuar.
+        <br /><a class="btn btn-primary" href="ingreso">Ir al ingreso</a>
+    </Alerta>
+}
+else if (!_autorizado)
+{
+    <Alerta Tipo="TipoAviso.Advertencia" Titulo="Acceso no confirmado">
+        @_mensajeAcceso
+        <br /><button type="button" class="btn btn-secondary" @onclick="ComprobarAccesoAsync" disabled="@_cargando">Comprobar acceso</button>
+    </Alerta>
+}
+else
+{
+    <Tarjeta Clase="mb-section">
+        <h2 class="h3">Nueva agencia</h2>
+        <EditForm Model="_nueva" OnValidSubmit="CrearAsync" FormName="agencia-nueva">
+            <DataAnnotationsValidator />
+            <div class="field">
+                <label for="nombre-agencia">Nombre</label>
+                <InputText id="nombre-agencia" autocomplete="off" @bind-Value="_nueva.Nombre" />
+                <ValidationMessage For="() => _nueva.Nombre" />
+            </div>
+            <button type="submit" class="btn btn-primary" disabled="@_guardando">@(_guardando && _editando is null ? "Guardando…" : "Crear agencia")</button>
+        </EditForm>
+    </Tarjeta>
+
+    @if (_mensaje is not null)
+    {
+        <Alerta Tipo="TipoAviso.Exito">@_mensaje</Alerta>
+    }
+    @if (_errorEscritura is not null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No se pudo guardar la agencia">@_errorEscritura</Alerta>
+    }
+
+    @if (_cargando)
+    {
+        <Alerta>Cargando agencias…</Alerta>
+    }
+    else if (_agencias is null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No se pudieron cargar las agencias">
+            @_errorLista
+            <br /><button type="button" class="btn btn-secondary" @onclick="CargarAsync">Reintentar</button>
+        </Alerta>
+    }
+    else if (_agencias.Count == 0)
+    {
+        <Alerta>Todavía no hay agencias.</Alerta>
+    }
+    else
+    {
+        <ul class="list-plain list-rows" aria-label="Agencias">
+            @foreach (var agencia in _agencias)
+            {
+                <li class="cluster" @key="agencia.Id">
+                    @if (_editando == agencia.Id)
+                    {
+                        <EditForm Model="_edicion" OnValidSubmit="RenombrarAsync" FormName="agencia-edicion">
+                            <DataAnnotationsValidator />
+                            <div class="field">
+                                <label for="@($"renombrar-{agencia.Id}")">Nuevo nombre de @agencia.Nombre</label>
+                                <InputText id="@($"renombrar-{agencia.Id}")" autocomplete="off" @bind-Value="_edicion.Nombre" @ref="_campoEdicion" />
+                                <ValidationMessage For="() => _edicion.Nombre" />
+                            </div>
+                            <div class="cluster">
+                                <button type="submit" class="btn btn-primary" disabled="@_guardando">@(_guardando ? "Guardando…" : "Guardar")</button>
+                                <button type="button" class="btn btn-secondary" disabled="@_guardando" @onclick="Cancelar">Cancelar</button>
+                            </div>
+                        </EditForm>
+                    }
+                    else
+                    {
+                        <strong>@agencia.Nombre</strong>
+                        <button type="button" class="btn btn-secondary" aria-label="@($"Renombrar {agencia.Nombre}")" disabled="@_guardando"
+                                @onclick="() => Editar(agencia)">Renombrar</button>
+                    }
+                </li>
+            }
+        </ul>
+    }
+}
+
+@code {
+    private IReadOnlyList<AgenciaDto>? _agencias;
+    private FormularioAgencia _nueva = new();
+    private FormularioAgencia _edicion = new();
+    private InputText? _campoEdicion;
+    private string _mensajeAcceso = "Verificando permisos…";
+    private string? _editando, _errorLista, _errorEscritura, _mensaje;
+    private bool _autorizado, _cargando, _guardando, _enfocar;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Sesion.Estado.Autenticada) await ComprobarAccesoAsync();
+    }
+
+    // El botón «Renombrar» desaparece al pulsarlo: el foco pasa al campo para seguir con el teclado.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_enfocar || _campoEdicion?.Element is not { Context: not null } campo) return;
+        _enfocar = false;
+        await campo.FocusAsync();
+    }
+
+    private async Task ComprobarAccesoAsync()
+    {
+        _cargando = true;
+        try
+        {
+            var acceso = await Sesion.ProbarAdministradorAsync();
+            _autorizado = acceso.Exito;
+            _mensajeAcceso = acceso.Mensaje;
+            if (_autorizado) await CargarAsync();
+        }
+        finally { _cargando = false; }
+    }
+
+    private async Task CargarAsync()
+    {
+        _cargando = true;
+        try { (_agencias, _errorLista) = await Cliente.ListarAsync(); }
+        finally { _cargando = false; }
+    }
+
+    private void Editar(AgenciaDto agencia)
+    {
+        _editando = agencia.Id;
+        _edicion = new() { Nombre = agencia.Nombre };
+        _mensaje = _errorEscritura = null;
+        _enfocar = true;
+    }
+
+    private void Cancelar()
+    {
+        _editando = null;
+        _errorEscritura = null;
+    }
+
+    private Task CrearAsync() => GuardarAsync(() => Cliente.CrearAsync(_nueva.Nombre), "Agencia creada.", () => _nueva = new());
+
+    private Task RenombrarAsync()
+    {
+        var id = _editando;
+        return id is null ? Task.CompletedTask
+            : GuardarAsync(() => Cliente.RenombrarAsync(id, _edicion.Nombre), "Agencia renombrada.", () => _editando = null);
+    }
+
+    // Si falla, el formulario conserva lo escrito y volver a enviarlo reintenta.
+    private async Task GuardarAsync(Func<Task<(AgenciaDto? Datos, string? Error)>> enviar, string exito, Action alGuardar)
+    {
+        if (_guardando) return;
+        _guardando = true;
+        _mensaje = _errorEscritura = null;
+        try
+        {
+            var (_, error) = await enviar();
+            if (error is not null)
+            {
+                _errorEscritura = error;
+                return;
+            }
+            alGuardar();
+            _mensaje = exito;
+            await CargarAsync();
+        }
+        finally { _guardando = false; }
+    }
+}

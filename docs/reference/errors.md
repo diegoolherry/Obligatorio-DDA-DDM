@@ -99,8 +99,14 @@ Los resultados de validación de QR (`yaUtilizado`, `vencido`, etc.) son respues
 | `GeneracionConcurrenteException` | 409 | Otra generación guardó lo mismo | Web: motivo de la API | sí (no duplica) |
 | `VehiculoIncompatibleException`, `ConfiguracionAsientosException`, `DbException` (salidas) | 409 | Vehículo incompatible o bloqueo | Web: motivo de la API | según el motivo |
 | `DbUpdateException` (parada, tramo, servicio) | 409 | Restricción referencial o escritura en uso | Web: motivo de la API | corregir |
-| `UltimoAdministradorException`, `RolNoDisponibleException` | 409 (sin cuerpo) | Quedaría sin administradores; rol inexistente | — | no |
+| `UltimoAdministradorException` (`ultimoAdministrador`) | 409 | Quedaría sin administradores | La API envía «No se puede dejar el sistema sin administradores.» | no |
+| `RolNoDisponibleException` | 409 (sin cuerpo) | Rol inexistente | — | no |
 | `AsignacionRolConcurrenteException` | 409 | Cambio simultáneo de rol | La API envía «La asignación cambió durante otra operación. Recargá y volvé a intentar.» | sí |
+| `AgenciaNombreRepetidoException` (`agenciaNombreRepetido`) | 409 | Otra agencia usa ese nombre | La API envía «Ya existe una agencia con ese nombre.» | corregir |
+| `CuentaNoVendedoraException` (`cuentaNoVendedora`) | 409 | Vincular una cuenta sin rol `Vendedor` | La API envía «La cuenta no tiene el rol Vendedor.» | corregir |
+| `CatalogoEscrituraConcurrenteException`, `AsignacionRolConcurrenteException` en agencias (`cambioConcurrente`) | 409 | Escritura simultánea | La API envía «Los datos cambiaron durante otra operación. Recargá y volvé a intentar.» | sí |
+| `VendedorNoAutorizadoException` (`vendedorNoAutorizado`) | 403 | Mostrador: cuenta inactiva o que ya no es vendedora | La API envía «La cuenta no puede operar en el mostrador.» | no |
+| `VendedorNoAutorizadoException` (`vendedorSinAgencia`) | 403 | Mostrador: vendedor sin agencia | La API envía «La cuenta no tiene una agencia asignada. Pedísela al administrador.» | no |
 
 ## Asistente
 

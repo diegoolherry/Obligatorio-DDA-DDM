@@ -25,7 +25,7 @@ public sealed class UsuariosAdministracionCliente(ISesionCliente sesion)
         var cuerpo = JsonSerializer.Serialize(new AsignarRolDto(rol), Json);
         var respuesta = await sesion.SolicitarAdministradorAsync(HttpMethod.Put,
             $"api/administracion/usuarios/{Uri.EscapeDataString(identificadorPublico)}/rol", cuerpo);
-        if (!respuesta.Exito) return (null, respuesta.Mensaje);
+        if (!respuesta.Exito) return (null, respuesta.MotivoApi ?? respuesta.Mensaje);
         try
         {
             var datos = JsonSerializer.Deserialize<AsignarRolRespuestaDto>(respuesta.Contenido ?? "", Json);

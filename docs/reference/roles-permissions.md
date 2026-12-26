@@ -14,7 +14,7 @@ status: current
 
 # Roles y permisos
 
-Hay tres roles (`RolIngreso`): `Pasajero`, `Cobrador` y `Administrador`; cada usuario tiene exactamente uno (`PoliticaSesion.Rol`). El mecanismo del JWT, su vigencia y el riesgo de no poder revocarlo están en [contratos de autenticación](auth-contracts.md).
+Hay cuatro roles (`RolIngreso`): `Pasajero`, `Cobrador`, `Administrador` y `Vendedor` (FIN-045-01); cada usuario tiene exactamente uno (`PoliticaSesion.Rol`). El mecanismo del JWT, su vigencia y sus límites de revocación están en [contratos de autenticación](auth-contracts.md). Un cambio de rol cierra las sesiones de la cuenta (decisión de Diego, 2026-12-26): la cuenta tiene que volver a ingresar y toma el rol nuevo.
 
 No hay política global de autorización (`AddAuthorization()` sin opciones): **una ruta sin atributo es pública**. Los permisos salen de los atributos de cada controller; ocultar un enlace o pestaña no autoriza nada.
 
@@ -22,41 +22,43 @@ No hay política global de autorización (`AddAuthorization()` sin opciones): **
 
 `Sí` = permitido; `—` = 401 sin sesión, 403 con otro rol.
 
-| Controller | Rutas | Anónimo | Pasajero | Cobrador | Administrador |
-|---|---|---|---|---|---|
-| `AuthenticationController` | `POST /api/autenticacion/ingreso`, `POST …/registro` (`[AllowAnonymous]`) | Sí | Sí | Sí | Sí |
-| `AuthenticationController` | `POST …/salida`, `GET …/identidad` (`[Authorize]`) | — | Sí | Sí | Sí |
-| `AuthenticationController` | `GET …/prueba-pasajero` | — | Sí | — | — |
-| `AuthenticationController` | `GET …/prueba-cobrador` | — | — | Sí | — |
-| `AuthenticationController` | `GET …/prueba-administrador` | — | — | — | Sí |
-| `WeatherForecastController` | `GET /WeatherForecast` (sin atributo) | Sí | Sí | Sí | Sí |
-| `CatalogoController` | `GET /api/catalogo`, `GET /api/catalogo/salidas` | Sí | Sí | Sí | Sí |
-| `ItinerariosController` | `GET /api/itinerarios` | Sí | Sí | Sí | Sí |
-| `ParadasPublicasController` | `GET /api/paradas` | Sí | Sí | Sí | Sí |
-| `AsientosServicioController` | `GET /api/servicios/{servicioId}/asientos` | Sí | Sí | Sí | Sí |
-| `MapaPublicoController` | `GET /api/mapa/viajes` | Sí | Sí | Sí | Sí |
-| `IntentosCompraController` | `POST /api/intentos-compra`, `GET …/{intentoId}` | — | Sí | — | — |
-| `IntentosPendientesController` | `GET /api/intentos-compra/pendiente` | — | Sí | — | — |
-| `CotizacionesCompraController` | `GET …/{intentoId}/cotizacion` | — | Sí | — | — |
-| `PagosController` | `POST …/{intentoId}/pagos`, `GET …/pagos/actual` | — | Sí | — | — |
-| `ConciliacionesPagoController` | `POST …/{intentoId}/pagos/sincronizar` | — | Sí | — | — |
-| `CancelacionesIntentoController` | `POST …/{intentoId}/cancelacion` | — | Sí | — | — |
-| `ComprasController` | `GET /api/compras` | — | Sí | — | — |
-| `TicketsController` | `GET /api/tickets` | — | Sí | — | — |
-| `AbonosController` | `GET /api/abonos` | — | Sí | — | — |
-| `AsistenteController` | `POST /api/asistente/enviar`, `GET …/historial/{conversacionId}` | — | Sí | — | — |
-| `UbicacionController` | `GET /api/ubicacion/servicios`, `GET …/servicios/{servicioId}` | — | Sí | — | — |
-| `UbicacionController` | `GET /api/ubicacion/cobrador/servicios`, `POST …/servicios/{servicioId}/posiciones` | — | — | Sí | — |
-| `ValidacionesTicketController` | `POST /api/validaciones-ticket` | — | — | Sí | — |
-| `UsuariosController` | `GET /api/administracion/usuarios`, `PUT …/{identificadorPublico}/rol` | — | — | — | Sí |
-| `AbonosAdministracionController` | `GET /api/administracion/abonos/opciones-itinerario`; `GET`, `POST …/asignaciones`; `POST …/{id}/renovar`, `/suspender`, `/reactivar` | — | — | — | Sí |
-| `CatalogoAdministracionController` | `GET /api/administracion/catalogo`; `POST`, `PUT`, `DELETE` de `bloques`, `rutas`, `salidas`, `feriados`, `excepciones` | — | — | — | Sí |
-| `GeneracionServiciosController` | `POST /api/administracion/catalogo/servicios` | — | — | — | Sí |
-| `ParadasController` | `GET`, `POST /api/administracion/paradas`; `PUT`, `DELETE …/{id}` | — | — | — | Sí |
-| `TramosController` | Igual sobre `/api/administracion/tramos` | — | — | — | Sí |
-| `ServiciosController` | Igual sobre `/api/administracion/servicios` | — | — | — | Sí |
-| `TarifasController` | Igual sobre `/api/administracion/tarifas` | — | — | — | Sí |
-| `SalidasController` | `GET /api/administracion/salidas`, `GET …/vehiculos`, `PUT …/{salidaId}/vehiculo` | — | — | — | Sí |
+| Controller | Rutas | Anónimo | Pasajero | Cobrador | Administrador | Vendedor |
+|---|---|---|---|---|---|---|
+| `AuthenticationController` | `POST /api/autenticacion/ingreso`, `POST …/registro` (`[AllowAnonymous]`) | Sí | Sí | Sí | Sí | Sí |
+| `AuthenticationController` | `POST …/salida`, `GET …/identidad` (`[Authorize]`) | — | Sí | Sí | Sí | Sí |
+| `AuthenticationController` | `GET …/prueba-pasajero` | — | Sí | — | — | — |
+| `AuthenticationController` | `GET …/prueba-cobrador` | — | — | Sí | — | — |
+| `AuthenticationController` | `GET …/prueba-administrador` | — | — | — | Sí | — |
+| `WeatherForecastController` | `GET /WeatherForecast` (sin atributo) | Sí | Sí | Sí | Sí | Sí |
+| `CatalogoController` | `GET /api/catalogo`, `GET /api/catalogo/salidas` | Sí | Sí | Sí | Sí | Sí |
+| `ItinerariosController` | `GET /api/itinerarios` | Sí | Sí | Sí | Sí | Sí |
+| `ParadasPublicasController` | `GET /api/paradas` | Sí | Sí | Sí | Sí | Sí |
+| `AsientosServicioController` | `GET /api/servicios/{servicioId}/asientos` | Sí | Sí | Sí | Sí | Sí |
+| `MapaPublicoController` | `GET /api/mapa/viajes` | Sí | Sí | Sí | Sí | Sí |
+| `IntentosCompraController` | `POST /api/intentos-compra`, `GET …/{intentoId}` | — | Sí | — | — | — |
+| `IntentosPendientesController` | `GET /api/intentos-compra/pendiente` | — | Sí | — | — | — |
+| `CotizacionesCompraController` | `GET …/{intentoId}/cotizacion` | — | Sí | — | — | — |
+| `PagosController` | `POST …/{intentoId}/pagos`, `GET …/pagos/actual` | — | Sí | — | — | — |
+| `ConciliacionesPagoController` | `POST …/{intentoId}/pagos/sincronizar` | — | Sí | — | — | — |
+| `CancelacionesIntentoController` | `POST …/{intentoId}/cancelacion` | — | Sí | — | — | — |
+| `ComprasController` | `GET /api/compras` | — | Sí | — | — | — |
+| `TicketsController` | `GET /api/tickets` | — | Sí | — | — | — |
+| `AbonosController` | `GET /api/abonos` | — | Sí | — | — | — |
+| `AsistenteController` | `POST /api/asistente/enviar`, `GET …/historial/{conversacionId}` | — | Sí | — | — | — |
+| `UbicacionController` | `GET /api/ubicacion/servicios`, `GET …/servicios/{servicioId}` | — | Sí | — | — | — |
+| `UbicacionController` | `GET /api/ubicacion/cobrador/servicios`, `POST …/servicios/{servicioId}/posiciones` | — | — | Sí | — | — |
+| `ValidacionesTicketController` | `POST /api/validaciones-ticket` | — | — | Sí | — | — |
+| `UsuariosController` | `GET /api/administracion/usuarios`, `PUT …/{identificadorPublico}/rol` | — | — | — | Sí | — |
+| `AgenciasController` | `GET`, `POST /api/administracion/agencias`; `PUT …/agencias/{agenciaId}`; `PUT /api/administracion/usuarios/{identificadorPublico}/agencia` | — | — | — | Sí | — |
+| `MostradorController` | `GET /api/mostrador/agencia` | — | — | — | — | Sí |
+| `AbonosAdministracionController` | `GET /api/administracion/abonos/opciones-itinerario`; `GET`, `POST …/asignaciones`; `POST …/{id}/renovar`, `/suspender`, `/reactivar` | — | — | — | Sí | — |
+| `CatalogoAdministracionController` | `GET /api/administracion/catalogo`; `POST`, `PUT`, `DELETE` de `bloques`, `rutas`, `salidas`, `feriados`, `excepciones` | — | — | — | Sí | — |
+| `GeneracionServiciosController` | `POST /api/administracion/catalogo/servicios` | — | — | — | Sí | — |
+| `ParadasController` | `GET`, `POST /api/administracion/paradas`; `PUT`, `DELETE …/{id}` | — | — | — | Sí | — |
+| `TramosController` | Igual sobre `/api/administracion/tramos` | — | — | — | Sí | — |
+| `ServiciosController` | Igual sobre `/api/administracion/servicios` | — | — | — | Sí | — |
+| `TarifasController` | Igual sobre `/api/administracion/tarifas` | — | — | — | Sí | — |
+| `SalidasController` | `GET /api/administracion/salidas`, `GET …/vehiculos`, `PUT …/{salidaId}/vehiculo` | — | — | — | Sí | — |
 
 Además, `MapOpenApi` publica `/openapi/v1.json` sin autenticación solo en `Development`.
 
@@ -73,7 +75,9 @@ Se aplican además del rol. El propietario sale siempre del claim `sub`, nunca d
 | Publicar posición | Cobrador activo y asignado al servicio | `UbicacionService.PublicarAsync` | 403 |
 | Listar servicios del cobrador | Solo los asignados | `UbicacionService` | 403 si está inactivo |
 | Validar ticket o abono | Cobrador activo y asignado; `idValidacion` no usado por otro | `TicketsService.ValidarAsync` | 401, 403, 409 |
-| Cambiar rol | No dejar el sistema sin administradores | `UsuariosAdministracionRepository` | 409 |
+| Cambiar rol | No dejar el sistema sin administradores; un cambio real invalida los JWT de la cuenta | `UsuariosAdministracionRepository` | 409; `401` con el JWT anterior |
+| Vincular una agencia | Solo una cuenta con rol `Vendedor`; a lo sumo una agencia por vendedor | `AgenciasRepository.VincularAsync`, clave primaria de `vendedor_agencia` | 409 |
+| Operar en el mostrador | Vendedor activo, con el rol y una agencia vigentes en la base | `MostradorService.AutorizarAsync` | 403 |
 | Escrituras administrativas auditadas | El actor del token existe en la base (no se comprueba que siga activo ni con rol) | `AuditoriaCatalogoExtensions.ResolverActorAsync`, `AbonosRepository` | 401 |
 
 Sin control de propiedad: `GET /api/ubicacion/servicios[/{servicioId}]` muestra cualquier servicio a cualquier pasajero, y las rutas administrativas no distinguen administradores entre sí.
@@ -91,7 +95,7 @@ La navegación (`NavMenu.razor`) muestra enlaces según el rol. Las páginas pro
 | `/admin/operativa`, `/admin/catalogo`, `/admin/usuarios`, `/admin/abonos`, `/admin/abonos/asignar` | Pide ingresar | «Acceso no confirmado» | «Acceso no confirmado» | Sí (con enlace) |
 | Asistente (flotante) | Visible, invita a ingresar | Sí | Oculto | Oculto |
 
-El cobrador no tiene páginas propias en la Web. `/Error` y `/not-found` son públicas.
+El cobrador no tiene páginas propias en la Web. Las pantallas de agencias y vendedores están pendientes (FIN-045-01, parte Web): hoy el ingreso Web de una cuenta `Vendedor` muestra «La respuesta del servicio no es válida.» y no abre sesión. `/Error` y `/not-found` son públicas.
 
 ## Mobile: pestañas por rol (`visibleTabs.ts`)
 
@@ -105,13 +109,13 @@ El cobrador no tiene páginas propias en la Web. `/Error` y `/not-found` son pú
 | Compartir ubicación (`compartir`) | — | — | Sí | — |
 | Ubicación del servicio (`ubicacion`) | — | Sí | — | — |
 
-El administrador trabaja en la Web.
+El administrador trabaja en la Web. Mobile no contempla el rol `Vendedor`: su ingreso muestra «Respuesta inválida del servidor. Reintentá.» y no abre sesión.
 
 ## Hallazgos
 
 - `GET /WeatherForecast` es la plantilla de ASP.NET Core: queda pública en todos los entornos.
 - Las tres rutas `prueba-*` son sondas de autorización y también se exponen en producción.
-- Cuenta desactivada o rol cambiado con un token vigente: las rutas de compra, tickets, abonos, validación y ubicación del cobrador vuelven a consultar la base; las administrativas, el asistente y la consulta de ubicación del pasajero confían solo en el claim hasta el vencimiento.
+- Cuenta desactivada con un token vigente: las rutas de compra, tickets, abonos, validación, ubicación del cobrador y mostrador vuelven a consultar la base; las administrativas, el asistente y la consulta de ubicación del pasajero confían solo en el claim hasta el vencimiento.
 - `DELETE /api/administracion/paradas/{id}` no lee el actor ni audita, a diferencia de la baja de tramos, servicios y tarifas. `PUT …/salidas/{salidaId}/vehiculo` tampoco. Bloques y rutas del catálogo no se auditan (ya indicado en la [API](api.md)).
 - [`openapi.json`](openapi.json) no declara esquema de seguridad: no sirve para deducir permisos.
 

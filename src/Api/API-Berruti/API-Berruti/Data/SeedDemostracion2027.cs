@@ -51,7 +51,13 @@ public static class SeedDemostracion2027
         contexto.ExcepcionesCalendario.AddRange(plan.ExcepcionesAAgregar);
         if (contexto.ChangeTracker.HasChanges())
         {
-            try { await contexto.SaveChangesAsync(); }
+            try
+            {
+                // Transacción explícita: este guardado empieza por un UPDATE y el proveedor no abre la suya a tiempo.
+                await using var transaccion = await contexto.Database.BeginTransactionAsync();
+                await contexto.SaveChangesAsync();
+                await transaccion.CommitAsync();
+            }
             catch (Exception)
             {
                 Console.Error.WriteLine("Demo 2027: falló la persistencia del calendario; la base puede requerir reintento después de verificar su estado.");

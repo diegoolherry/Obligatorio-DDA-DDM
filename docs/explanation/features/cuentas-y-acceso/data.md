@@ -18,6 +18,8 @@ status: current
 erDiagram
     usuario ||--o| usuario_rol : tiene
     rol ||--o{ usuario_rol : agrupa
+    usuario ||--o| vendedor_agencia : vende
+    agencia ||--o{ vendedor_agencia : tiene
     usuario ||--o{ auditoria_administrativa : actua
     usuario {
         string usuario_id PK
@@ -34,6 +36,14 @@ erDiagram
     usuario_rol {
         string usuario_id PK, FK
         string rol_id PK, FK
+    }
+    agencia {
+        string agencia_id PK
+        string nombre UK
+    }
+    vendedor_agencia {
+        string usuario_id PK, FK
+        string agencia_id FK
     }
     contador_entidad {
         string prefijo PK
@@ -61,17 +71,20 @@ El mapeo y las restricciones están en `Data/BerrutiDbContext.cs`. No hay import
 | `usuario.nombre` | utf8mb4(100) | Nombre visible | Vacío en cuentas anteriores a la migración | Alta (recortado) |
 | `usuario.correo` | utf8mb4(254), único, `utf8mb4_bin` | Identificador de ingreso | Correo válido, comparado exacto | Alta |
 | `usuario.contrasena` | utf8mb4(255) | Hash con sal de `IPasswordHasher<Usuario>` | Nunca texto legible | `CrearUsuarioAsync` |
+| `usuario.version_credencial` | int | Versión que debe llevar el JWT | Desde 0 | `RecuperacionRepository` (restablecer) y `UsuariosAdministracionRepository` (cambio real de rol) |
 | `usuario.activo` | bool | Cuenta habilitada | 0 o 1, por defecto verdadero en el modelo | Solo el alta. Ningún código lo cambia después |
 | `rol.rol_id` | ascii(8) | ID del rol | `RO-1` a `RO-50000` | `CuentasRepository.CrearRolAsync` (siembra `ReinicioLocal`) |
-| `rol.nombre` | utf8mb4(13), único | Rol | `Pasajero`, `Cobrador`, `Administrador` (`ck_rol_nombre`) | Igual |
+| `rol.nombre` | utf8mb4(13), único | Rol | `Pasajero`, `Cobrador`, `Administrador`, `Vendedor` (`ck_rol_nombre`) | Igual; en una base ya sembrada, `Vendedor` lo inserta la migración `VendedoresAgencias` |
 | `usuario_rol` | clave compuesta | Rol del usuario. `ux_usuario_rol_usuario_id` permite uno solo | — | Alta y `UsuariosAdministracionRepository.AsignarRolAsync` (borra e inserta) |
+| `agencia.nombre` | utf8mb4(100), único | Nombre de la agencia | No vacío; sin distinguir mayúsculas ni tildes | `AgenciasRepository` |
+| `vendedor_agencia` | `usuario_id` PK | Agencia de un vendedor; la clave primaria permite una sola | — | `AgenciasRepository.VincularAsync`; lo borra `UsuariosAdministracionRepository.AsignarRolAsync` al cambiar el rol |
 | `contador_entidad.prefijo` | ascii(3) | Entidad numerada | `US-`, `RO-`, `SA-`, `IC-`, `PG-`, `CO-`, `CS-`, `TI-` | Siembra y migraciones |
 | `contador_entidad.ultimo` | int | Último número entregado | 0 a 50000 | Ver tabla siguiente |
 | `auditoria_administrativa.auditoria_id` | bigint autoincremental | ID del evento | — | MySQL |
 | `auditoria_administrativa.actor_usuario_id` | ascii(8), FK | Administrador que actuó | `usuario_id` existente | Repositorios que auditan |
 | `auditoria_administrativa.fecha_utc` | datetime(6) | Momento del cambio | UTC | Igual |
-| `auditoria_administrativa.accion` | string(40) | Operación | p. ej. `crear`, `actualizar`, `eliminar`, `asignar_rol`, `asignar_abonos`, `renovar_abonos`, `suspender_abonos`, `reactivar_abonos` | Igual |
-| `auditoria_administrativa.recurso` | string(40) | Tipo de objetivo | p. ej. `usuario`, `parada`, `tramo`, `servicio`, `tarifa`, `feriado`, `excepcion`, `salida`, `asignacion_abonos` | Igual |
+| `auditoria_administrativa.accion` | string(40) | Operación | p. ej. `crear`, `actualizar`, `eliminar`, `asignar_rol`, `vincular_agencia`, `desvincular_agencia`, `asignar_abonos`, `renovar_abonos`, `suspender_abonos`, `reactivar_abonos` | Igual |
+| `auditoria_administrativa.recurso` | string(40) | Tipo de objetivo | p. ej. `usuario`, `agencia`, `parada`, `tramo`, `servicio`, `tarifa`, `feriado`, `excepcion`, `salida`, `asignacion_abonos` | Igual |
 | `auditoria_administrativa.identificador_publico_objetivo` | ascii(43) | Objetivo afectado | ID del recurso, fecha del feriado o identificador público | Igual |
 | `auditoria_administrativa.detalle_seguro` | string(64) | Resumen sin datos sensibles | Texto fijo, nombre del rol o contadores de abonos | Igual |
 

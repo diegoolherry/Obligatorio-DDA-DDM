@@ -4,6 +4,7 @@ namespace Web_App.Models.Authentication
     {
         Pasajero,
         Cobrador,
-        Administrador
+        Administrador,
+        Vendedor
     }
 }

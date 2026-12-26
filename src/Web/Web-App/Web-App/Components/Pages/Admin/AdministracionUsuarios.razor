@@ -1,15 +1,17 @@
 @page "/admin/usuarios"
+@using Web_App.Components.Layout
 @using Web_App.Models.Administration
 @using Web_App.Services.Administration
 @using Web_App.Services.Authentication
 @inject ISesionCliente Sesion
 @inject UsuariosAdministracionCliente Cliente
+@inject AgenciasAdministracionCliente Agencias
 @inject IJSRuntime JS
 
 <PageTitle>Usuarios · Berrutti</PageTitle>
-<div class="page-header"><h1>Usuarios</h1><p>Directorio: identidad pública, correo y rol actual.</p></div>
-<Alerta Tipo="TipoAviso.Advertencia" Titulo="Los tokens vigentes no se revocan">
-    Al cambiar un rol, los JWT ya emitidos conservan sus permisos hasta vencer (máximo siete días).
+<div class="page-header"><h1>Usuarios</h1><p>Directorio: identidad pública, correo, rol actual y agencia de cada vendedor.</p></div>
+<Alerta Tipo="TipoAviso.Advertencia" Titulo="El cambio de rol cierra las sesiones de la cuenta">
+    La cuenta tiene que volver a ingresar para seguir operando, y toma el rol nuevo.
 </Alerta>
 @if (!Sesion.Estado.Autenticada)
 {
@@ -42,9 +44,16 @@ else if (_usuarios is { Count: 0 })
 }
 else if (_usuarios is not null)
 {
-    <div class="card">
+    @if (_errorAgencias is not null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No se pudieron cargar las agencias">
+            @_errorAgencias
+            <br /><button type="button" class="btn btn-secondary" @onclick="CargarAgenciasAsync">Reintentar</button>
+        </Alerta>
+    }
+    <div class="card table-wrap">
         <table class="table">
-            <thead><tr><th>Identidad pública</th><th>Correo</th><th>Rol actual</th><th>Asignar rol</th></tr></thead>
+            <thead><tr><th>Identidad pública</th><th>Correo</th><th>Rol actual</th><th>Asignar rol</th><th>Agencia</th></tr></thead>
             <tbody>
         @foreach (var usuario in _usuarios)
         {
@@ -53,13 +62,51 @@ else if (_usuarios is not null)
                 <td>@usuario.Correo</td>
                 <td>@(usuario.Rol ?? "Sin rol asignado")</td>
                 <td>
-                    <select class="form-select" @bind="_rolesSeleccionados[usuario.IdentificadorPublico]" disabled="@_guardando">
+                    <select class="form-select" aria-label="@($"Rol para {usuario.Correo}")" @bind="_rolesSeleccionados[usuario.IdentificadorPublico]" @bind:after="() => OlvidarRolPendiente(usuario.IdentificadorPublico)" disabled="@_guardando">
+                        @if (!RolesDisponibles.Contains(usuario.Rol))
+                        {
+                            <option value="">Elegí un rol</option>
+                        }
                         @foreach (var rol in RolesDisponibles)
                         {
                             <option value="@rol">@rol</option>
                         }
                     </select>
-                    <button type="button" class="btn btn-secondary mt-2" @onclick="() => AsignarRolAsync(usuario)" disabled="@(_guardando || usuario.Rol == _rolesSeleccionados.GetValueOrDefault(usuario.IdentificadorPublico))">Asignar</button>
+                    <button type="button" class="btn btn-secondary mt-2" aria-label="@($"Asignar rol a {usuario.Correo}")" @onclick="() => AsignarRolAsync(usuario)" disabled="@(_guardando || !PuedeAsignar(usuario))">Asignar</button>
+                </td>
+                <td>
+                    @if (usuario.Rol != "Vendedor")
+                    {
+                        <span class="text-secondary">No corresponde</span>
+                    }
+                    else if (_agencias is null)
+                    {
+                        <span class="text-secondary">@(_errorAgencias is null ? "Cargando agencias…" : "Agencias sin cargar")</span>
+                    }
+                    else
+                    {
+                        <div>@(usuario.AgenciaId is null ? "Sin agencia" : NombreAgencia(usuario.AgenciaId))</div>
+                        @if (_agencias.Count == 0)
+                        {
+                            <a href="admin/agencias">Creá una agencia</a>
+                        }
+                        else
+                        {
+                            <select class="form-select" aria-label="@($"Agencia para {usuario.Correo}")" @bind="_agenciasSeleccionadas[usuario.IdentificadorPublico]" @bind:after="() => OlvidarVinculoPendiente(usuario.IdentificadorPublico)" disabled="@_guardando">
+                                @if (usuario.AgenciaId is null)
+                                {
+                                    <option value="">Elegí una agencia</option>
+                                }
+                                @foreach (var agencia in _agencias)
+                                {
+                                    <option value="@agencia.Id">@agencia.Nombre</option>
+                                }
+                            </select>
+                            <button type="button" class="btn btn-secondary mt-2"
+                                    aria-label="@(usuario.AgenciaId is null ? $"Vincular agencia a {usuario.Correo}" : $"Cambiar agencia de {usuario.Correo}")"
+                                    @onclick="() => VincularAsync(usuario)" disabled="@(_guardando || !PuedeVincular(usuario))">@(usuario.AgenciaId is null ? "Vincular" : "Cambiar")</button>
+                        }
+                    }
                 </td>
             </tr>
         }
@@ -67,22 +114,38 @@ else if (_usuarios is not null)
         </table>
     </div>
 }
+@if (_guardando)
+{
+    <Alerta>Guardando…</Alerta>
+}
+@if (_errorVinculo is not null)
+{
+    <Alerta Tipo="TipoAviso.Error" Titulo="@($"No se pudo vincular la agencia «{NombreAgencia(_vinculoPendiente!.Value.Agencia)}»")">
+        @_errorVinculo
+        <br /><button type="button" class="btn btn-secondary" @onclick="EnviarVinculoAsync" disabled="@_guardando">Reintentar</button>
+    </Alerta>
+}
 @if (_mensaje is not null)
 {
     <Alerta Tipo="TipoAviso.Info">@_mensaje</Alerta>
 }
 @if (_errorAsignacion is not null)
 {
-    <Alerta Tipo="TipoAviso.Error" Titulo="No se pudo asignar el rol">
+    <Alerta Tipo="TipoAviso.Error" Titulo="@($"No se pudo asignar el rol {_rolPendiente}")">
         @_errorAsignacion
         <br /><button type="button" class="btn btn-secondary" @onclick="ReintentarAsignacionAsync" disabled="@_guardando">Reintentar</button>
     </Alerta>
 }
 
 @code {
+    [CascadingParameter] private MainLayout? Layout { get; set; }
     private IReadOnlyList<UsuarioDirectorioDto>? _usuarios;
-    private static readonly string[] RolesDisponibles = ["Pasajero", "Cobrador", "Administrador"];
+    private static readonly string[] RolesDisponibles = ["Pasajero", "Cobrador", "Administrador", "Vendedor"];
     private readonly Dictionary<string, string> _rolesSeleccionados = new(StringComparer.Ordinal);
+    private IReadOnlyList<AgenciaDto>? _agencias;
+    private readonly Dictionary<string, string> _agenciasSeleccionadas = new(StringComparer.Ordinal);
+    private (string Usuario, string Agencia)? _vinculoPendiente;
+    private string? _errorAgencias, _errorVinculo;
     private string _mensajeAcceso = "Verificando permisos…";
     private string? _error;
     private bool _autorizado, _cargando;
@@ -118,6 +181,7 @@ else if (_usuarios is not null)
         finally
         {
             _cargando = false;
+            AvisarSiTerminoLaSesion();
         }
     }
 
@@ -132,23 +196,97 @@ else if (_usuarios is not null)
             _error = respuesta.Error;
             if (_usuarios is not null)
             {
+                // Cada carga vuelve al rol y a la agencia vigentes: un clic sin elegir no cambia nada.
                 foreach (var usuario in _usuarios)
                 {
-                    _rolesSeleccionados.TryAdd(usuario.IdentificadorPublico,
-                        RolesDisponibles.Contains(usuario.Rol) ? usuario.Rol! : "Pasajero");
+                    _rolesSeleccionados[usuario.IdentificadorPublico] = RolesDisponibles.Contains(usuario.Rol) ? usuario.Rol! : "";
+                    _agenciasSeleccionadas[usuario.IdentificadorPublico] = usuario.AgenciaId ?? "";
                 }
+                await CargarAgenciasAsync();
             }
         }
-        finally { _cargando = false; }
+        finally
+        {
+            _cargando = false;
+            AvisarSiTerminoLaSesion();
+        }
     }
+
+    private async Task CargarAgenciasAsync()
+    {
+        _errorAgencias = null;
+        (_agencias, _errorAgencias) = await Agencias.ListarAsync();
+        AvisarSiTerminoLaSesion();
+    }
+
+    // Un 401 descarta la sesión: la barra superior tiene que dejar de ofrecer lo que ya no se puede usar.
+    private void AvisarSiTerminoLaSesion()
+    {
+        if (!Sesion.Estado.Autenticada) Layout?.Actualizar();
+    }
+
+    // «Reintentar» repite exactamente lo elegido: al cambiar la selección de esa cuenta, el intento fallido se descarta.
+    private void OlvidarVinculoPendiente(string usuario)
+    {
+        if (_vinculoPendiente?.Usuario != usuario) return;
+        _vinculoPendiente = null;
+        _errorVinculo = null;
+    }
+
+    private void OlvidarRolPendiente(string usuario)
+    {
+        if (_objetivoPendiente != usuario) return;
+        _objetivoPendiente = _rolPendiente = _errorAsignacion = null;
+    }
+
+    private string NombreAgencia(string agenciaId) => _agencias?.FirstOrDefault(a => a.Id == agenciaId)?.Nombre ?? "Agencia sin nombre disponible";
+
+    private bool PuedeAsignar(UsuarioDirectorioDto usuario) =>
+        _rolesSeleccionados.GetValueOrDefault(usuario.IdentificadorPublico) is { Length: > 0 } rol && rol != usuario.Rol;
+
+    private bool PuedeVincular(UsuarioDirectorioDto usuario) =>
+        _agenciasSeleccionadas.GetValueOrDefault(usuario.IdentificadorPublico) is { Length: > 0 } agencia && agencia != usuario.AgenciaId;
+
+    private async Task VincularAsync(UsuarioDirectorioDto usuario)
+    {
+        if (_guardando || !PuedeVincular(usuario)) return;
+        _vinculoPendiente = (usuario.IdentificadorPublico, _agenciasSeleccionadas[usuario.IdentificadorPublico]);
+        await EnviarVinculoAsync();
+    }
+
+    private async Task EnviarVinculoAsync()
+    {
+        if (_guardando || _vinculoPendiente is not { } pendiente) return;
+        _guardando = true;
+        LimpiarAvisos();
+        try
+        {
+            var resultado = await Agencias.VincularAsync(pendiente.Usuario, pendiente.Agencia);
+            if (resultado.Error is not null)
+            {
+                _errorVinculo = resultado.Error;
+                return;
+            }
+            _mensaje = resultado.Datos!.CambioRealizado ? "Agencia vinculada." : "El vendedor ya tenía esa agencia; no se registró un cambio.";
+            await CargarAsync();
+        }
+        finally
+        {
+            _guardando = false;
+            AvisarSiTerminoLaSesion();
+        }
+    }
+
+    private void LimpiarAvisos() => _errorAsignacion = _errorVinculo = _mensaje = null;
 
     private async Task AsignarRolAsync(UsuarioDirectorioDto usuario)
     {
-        var rol = _rolesSeleccionados.GetValueOrDefault(usuario.IdentificadorPublico);
-        if (rol is null || usuario.Rol == rol) return;
+        if (_guardando || !PuedeAsignar(usuario)) return;
+        var rol = _rolesSeleccionados[usuario.IdentificadorPublico];
+        var agenciaQueSePierde = usuario.AgenciaId is null ? null : NombreAgencia(usuario.AgenciaId);
 
         bool confirmado = await JS.InvokeAsync<bool>("confirm",
-            $"¿Asignar el rol {rol} a {usuario.Correo}? Los JWT vigentes conservarán sus permisos hasta vencer.");
+            EtiquetasAdministracion.ConfirmacionRol(rol, usuario.Correo, agenciaQueSePierde));
         if (!confirmado) return;
         _objetivoPendiente = usuario.IdentificadorPublico;
         _rolPendiente = rol;
@@ -163,9 +301,9 @@ else if (_usuarios is not null)
 
     private async Task EnviarAsignacionAsync(string identificadorPublico, string rol)
     {
+        if (_guardando) return;
         _guardando = true;
-        _errorAsignacion = null;
-        _mensaje = null;
+        LimpiarAvisos();
         try
         {
             var resultado = await Cliente.AsignarRolAsync(identificadorPublico, rol);
@@ -177,6 +315,10 @@ else if (_usuarios is not null)
             _mensaje = resultado.Datos!.CambioRealizado ? "Rol asignado." : "El usuario ya tenía ese rol; no se registró un cambio.";
             await CargarAsync();
         }
-        finally { _guardando = false; }
+        finally
+        {
+            _guardando = false;
+            AvisarSiTerminoLaSesion();
+        }
     }
 }

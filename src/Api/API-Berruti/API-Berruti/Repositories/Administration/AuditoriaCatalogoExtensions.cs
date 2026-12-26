@@ -6,7 +6,7 @@ using MySql.Data.MySqlClient;
 namespace API_Berruti.Repositories.Administration;
 
 // Guardado común de los repositorios del catálogo (paradas, tramos, servicios y tarifas): busca al actor, agrega la fila de
-// auditoría y hace un único SaveChanges, así el cambio y su auditoría se confirman o se descartan juntos.
+// auditoría y hace un único SaveChanges dentro de una transacción, así el cambio y su auditoría se confirman o se descartan juntos.
 public static class AuditoriaCatalogoExtensions
 {
     private const int ClaveDuplicada = 1062;
@@ -18,7 +18,20 @@ public static class AuditoriaCatalogoExtensions
     {
         var actorId = await contexto.ResolverActorAsync(actorIdentificadorPublico);
         contexto.AgregarAuditoria(actorId, fechaUtc, accion, recurso, objetivo, detalle);
-        try { await contexto.SaveChangesAsync(); }
+        try
+        {
+            // Si el llamador ya abrió una transacción, el guardado se suma a ella y la confirma él.
+            if (contexto.Database.CurrentTransaction is not null)
+            {
+                await contexto.SaveChangesAsync();
+                return;
+            }
+            // Transacción explícita: el proveedor solo abre la suya al llegar a un INSERT con identidad generada, así que un
+            // UPDATE o DELETE anterior a la auditoría quedaba confirmado aunque esta fallara.
+            await using var transaccion = await contexto.Database.BeginTransactionAsync();
+            await contexto.SaveChangesAsync();
+            await transaccion.CommitAsync();
+        }
         catch (Exception e) when (EsConflictoEsperado(e)) { throw new CatalogoEscrituraConcurrenteException(e); }
     }
 

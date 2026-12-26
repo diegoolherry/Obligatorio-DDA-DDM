@@ -19,6 +19,32 @@ namespace API_Berruti.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.11")
                 .HasAnnotation("Relational:MaxIdentifierLength", 64);
 
+            modelBuilder.Entity("API_Berruti.Models.Administration.Agencia", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("agencia_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("nombre")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_0900_ai_ci");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Nombre")
+                        .IsUnique()
+                        .HasDatabaseName("uq_agencia_nombre");
+
+                    b.ToTable("agencia", (string)null);
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Administration.AuditoriaAdministrativa", b =>
                 {
                     b.Property<long>("Id")
@@ -72,6 +98,30 @@ namespace API_Berruti.Data.Migrations
                         .HasDatabaseName("ix_auditoria_administrativa_fecha");
 
                     b.ToTable("auditoria_administrativa", (string)null);
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Administration.VendedorAgencia", b =>
+                {
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("usuario_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("AgenciaId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("varchar(36)")
+                        .HasColumnName("agencia_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.HasKey("UsuarioId");
+
+                    b.HasIndex("AgenciaId");
+
+                    b.ToTable("vendedor_agencia", (string)null);
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Assistant.MensajeAsistente", b =>
@@ -206,7 +256,7 @@ namespace API_Berruti.Data.Migrations
                         {
                             t.HasCheckConstraint("ck_rol_id", "rol_id REGEXP '^RO-([1-9][0-9]{0,3}|[1-4][0-9]{4}|50000)$'");
 
-                            t.HasCheckConstraint("ck_rol_nombre", "nombre IN ('Pasajero', 'Cobrador', 'Administrador')");
+                            t.HasCheckConstraint("ck_rol_nombre", "nombre IN ('Pasajero', 'Cobrador', 'Administrador', 'Vendedor')");
                         });
                 });
 
@@ -1751,6 +1801,23 @@ namespace API_Berruti.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_auditoria_administrativa_actor");
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Administration.VendedorAgencia", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Administration.Agencia", null)
+                        .WithMany()
+                        .HasForeignKey("AgenciaId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vendedor_agencia_agencia");
+
+                    b.HasOne("API_Berruti.Models.Authentication.Usuario", null)
+                        .WithOne()
+                        .HasForeignKey("API_Berruti.Models.Administration.VendedorAgencia", "UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_vendedor_agencia_usuario");
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Authentication.RecuperacionContrasena", b =>
