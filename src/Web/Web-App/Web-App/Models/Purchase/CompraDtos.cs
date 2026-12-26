@@ -88,5 +88,5 @@ public sealed class IntentoPendienteResponseDto
     public PagoResponseDto? Pago { get; set; }
 }
 
-public enum TipoResultadoCompra { Exito, CotizacionModificada, Ambiguo, Error, SinPendiente }
+public enum TipoResultadoCompra { Exito, CotizacionModificada, Ambiguo, Error, SinPendiente, ServicioSalido }
 public sealed record ResultadoCompra<T>(TipoResultadoCompra Tipo, T? Datos, int? EstadoHttp, string Mensaje, CotizarCompraResponseDto? Cotizacion = null);

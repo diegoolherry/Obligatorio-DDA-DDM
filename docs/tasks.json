@@ -2535,6 +2535,8 @@
       "priority": "alta",
       "area": [
         "API",
+        "Web",
+        "Mobile",
         "Docs"
       ],
       "status": "in_progress",
@@ -2555,7 +2557,8 @@
         "MySQL rechaza insertar o actualizar una compra o un abono con un usuario inexistente, con la columna anulable del índice en NULL y sin ella; la unicidad se conserva y las ventas de mostrador siguen sin usuario.",
         "Ningún índice único con columnas anulables empieza por una columna de clave foránea y las consultas afectadas usan un índice.",
         "La migración se aplica sobre una base poblada con los privilegios del despliegue, aun con filas huérfanas, sin cambiar filas; revertirla restaura los índices anteriores; incluye su script SQL generado.",
-        "Pruebas automatizadas con MySQL real y HTTP cubren estos casos."
+        "Pruebas automatizadas con MySQL real y HTTP cubren estos casos.",
+        "Web y Mobile avisan que el servicio ya salió y ofrecen buscar otro viaje al crear el intento, cotizar e iniciar el pago, sin ofrecer reintentos que no pueden funcionar y permitiendo cancelar y sincronizar el intento o pago existente; los demás mensajes 400 y 409 no cambian."
       ],
       "evidence": "PR pendiente. La dependencia FIN-045-02 sigue in_progress; su código está en main por el PR #251.\nComprobaciones locales con MySQL descartable 26.7.0; el detalle va en el PR.\nSin aprobación de Diego ni verificación independiente todavía."
     }

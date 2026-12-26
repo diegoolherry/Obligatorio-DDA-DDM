@@ -90,6 +90,7 @@ sequenceDiagram
 - Si la huella no coincide, responde `409` con la cotización actual y el pasajero vuelve a aceptar.
 - Si la compra ya existe, sincronizar la devuelve sin duplicar tickets.
 - Un servicio que ya salió (hora de Uruguay) no se reserva, no se cotiza ni inicia un pago (FIN-047, [detalle](../../../reference/api.md#intentos-de-compra-corte-http)). Sincronizar, confirmar, devolver y cancelar no cambian.
+- Ante ese rechazo, Web y Mobile avisan que el servicio ya salió y ofrecen buscar otro viaje; no ofrecen reintentar la creación, el precio ni el pago, ni abrir el checkout. Con un intento existente se puede cancelar y, si el rechazo fue al iniciar el pago o al cancelar, verificar el pago.
 
 ## Resultado incierto del proveedor y reconciliación
 

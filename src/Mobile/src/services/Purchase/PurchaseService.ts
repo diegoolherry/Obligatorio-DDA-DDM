@@ -15,9 +15,13 @@ const noSeatPlanMessage = 'El servicio no tiene un plano de asientos.';
 const seatsOfflineMessage = 'No se pudo consultar la disponibilidad de asientos. Revisá la conexión e intentá de nuevo.';
 const seatsErrorMessage = 'No se pudo consultar la disponibilidad de asientos.';
 
+// API contract (docs/reference/api.md, FIN-047): 400 on creating the attempt; 409 on quote and payment start.
+const departedReason = 'El servicio ya salió; no se puede comprar.';
+const departedMessage = 'Este servicio ya salió y no se puede comprar. Buscá otro viaje.';
+
 const pendingMessage = 'No se pudo consultar si tenés una compra pendiente. Revisá la conexión e intentá de nuevo.';
 
-type ApiReply = { outcome: string; status?: number; body?: unknown };
+type ApiReply = { outcome: string; status?: number; body?: unknown; motivo?: string };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
@@ -136,6 +140,7 @@ export class PurchaseService {
       ? { ok: true, data: reply.body, status: reply.status }
       : { ok: false, kind: 'ambiguous', message: ambiguousCreateMessage, status: reply.status };
     if (reply.status === 409) return { ok: false, kind: 'conflict', message: seatConflictMessage, status: 409 };
+    if (reply.status === 400 && reply.motivo === departedReason) return { ok: false, kind: 'departed', message: departedMessage, status: 400 };
     if (reply.status === 400) return { ok: false, kind: 'error', message: seatNotAllowedMessage, status: 400 };
     return { ok: false, kind: 'error', message: genericMessage, status: reply.status };
   }
@@ -156,6 +161,7 @@ export class PurchaseService {
     const reply = await this.authentication.authorizedRequest({ method: 'GET', path: `${base}/cotizacion` });
     if (reply.outcome === 'network' || reply.outcome === 'cancelled') return { ok: false, kind: 'error', message: genericMessage };
     if (reply.outcome !== 'response') return { ok: false, kind: 'error', message: reply.outcome === 'unauthenticated' ? unauthenticatedMessage : genericMessage, status: reply.status };
+    if (reply.status === 409 && reply.motivo === departedReason) return { ok: false, kind: 'departed', message: departedMessage, status: 409 };
     if (reply.status === 409) return { ok: false, kind: 'error', message: 'El intento venció o la selección ya no está disponible. El hold original no se extiende.', status: 409 };
     return reply.status === 200 && isQuote(reply.body)
       ? { ok: true, data: reply.body, status: reply.status }
@@ -171,8 +177,10 @@ export class PurchaseService {
     if (reply.outcome === 'network' || reply.outcome === 'cancelled' || reply.outcome === 'invalidResponse') return { kind: 'unknown', message: 'No se pudo confirmar el inicio del pago. Verifique su estado antes de intentar otra acción.', status: reply.status };
     if (reply.outcome !== 'response') return { kind: 'error', message: reply.outcome === 'unauthenticated' ? unauthenticatedMessage : genericMessage, status: reply.status };
     if (reply.status === 409) {
+      if (reply.motivo === departedReason) return { kind: 'departed', message: departedMessage, status: 409 };
       const current = await this.getQuote(id);
-      return current.ok ? { kind: 'quoteChanged', quote: current.data } : { kind: 'error', message: current.message, status: current.status };
+      if (current.ok) return { kind: 'quoteChanged', quote: current.data };
+      return { kind: current.kind === 'departed' ? 'departed' : 'error', message: current.message, status: current.status };
     }
     if (reply.status === undefined || reply.status >= 500) return { kind: 'unknown', message: 'No se pudo confirmar el inicio del pago. Verifique su estado antes de intentar otra acción.', status: reply.status };
     if (reply.status === 202) return { kind: 'unknown', message: 'El inicio del pago quedó pendiente. Verifique el estado de este mismo intento.', status: 202 };

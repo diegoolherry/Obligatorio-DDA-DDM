@@ -74,6 +74,17 @@ function queryString(query: Record<string, number> | undefined): string | undefi
   return pairs.length === 0 ? '' : `?${pairs.join('&')}`;
 }
 
+const maxReasonLength = 300;
+/** Text of a 400 or 409: text/plain, or a JSON string when the API negotiates JSON. Objects are never a reason. */
+async function textReason(response: Response): Promise<string | undefined> {
+  try {
+    const text = (await response.text()).trim();
+    const value: unknown = text.startsWith('"') ? JSON.parse(text)
+      : response.headers.get('content-type')?.startsWith('text/plain') && !/^[{[]/.test(text) ? text : undefined;
+    return typeof value === 'string' && value ? value.slice(0, maxReasonLength) : undefined;
+  } catch { return undefined; }
+}
+
 const maxJwtLength = 4096;
 /** Compact JWT shape only: three non-empty base64url segments. The payload is never decoded or trusted here. */
 function jwtShape(value: unknown): value is string {
@@ -312,6 +323,11 @@ export class AuthenticationService implements IAuthenticationService {
             this.logoutPending = false;
           }
           return { outcome: 'unauthenticated', status };
+        }
+        if (status === 400 || status === 409) {
+          const motivo = await textReason(response);
+          if (generation !== this.generation || controller.signal.aborted) return { outcome: 'cancelled' };
+          return motivo === undefined ? { outcome: 'response', status } : { outcome: 'response', status, motivo };
         }
         if (status !== 200 && status !== 201) return { outcome: 'response', status };
         let body: unknown;

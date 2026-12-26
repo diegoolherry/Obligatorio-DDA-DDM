@@ -63,10 +63,11 @@ export interface SincronizarPagoResponseDto { pago: PagoResponseDto; compra: Com
 
 // conflict: the chosen seat (or the vehicle configuration) changed; the UI refreshes the plan before retrying.
 export type PurchaseResult<T> = { ok: true; data: T; status: number } | {
-  ok: false; kind: 'error' | 'ambiguous' | 'unknown' | 'conflict'; message: string; status?: number;
+  ok: false; kind: 'error' | 'ambiguous' | 'unknown' | 'conflict' | 'departed'; message: string; status?: number;
 };
 export type PurchaseStartResult =
   | { kind: 'started'; payment: PagoResponseDto; status: number }
   | { kind: 'unknown'; message: string; status?: number }
   | { kind: 'quoteChanged'; quote: CotizarCompraResponseDto }
+  | { kind: 'departed'; message: string; status?: number }
   | { kind: 'error'; message: string; status?: number };
