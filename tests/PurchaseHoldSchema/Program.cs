@@ -223,6 +223,19 @@ try { downMethod?.Invoke(migration, [down]); }
 catch (TargetInvocationException exception) when (exception.InnerException is NotSupportedException) { downRefused = true; }
 Check("migration Down refuses before producing any SQL operations", () => downRefused && down.Operations.Count == 0);
 
+// FIN-043 (S1): tabla de correos salientes, con la base como respaldo de «uno por tipo y pago».
+var email = model.GetEntityTypes().SingleOrDefault(entity => entity.GetTableName() == "correo_saliente");
+Check("outgoing email is unique per type and payment and bound to an existing payment", () =>
+    email is not null && email.FindPrimaryKey()?.Properties.Select(p => p.Name).SequenceEqual(["Id"]) == true &&
+    email.GetIndexes().Any(index => index.IsUnique && index.GetDatabaseName() == "uq_correo_saliente_tipo_pago" &&
+        index.Properties.Select(p => p.Name).SequenceEqual(["Tipo", "PagoId"])) &&
+    HasRestrictedFk(email, typeof(Pago), ["PagoId"], "fk_correo_saliente_pago"));
+Check("outgoing email only admits the two notice types in the simulated state", () =>
+    email?.GetCheckConstraints().SingleOrDefault(c => c.Name == "ck_correo_saliente_tipo")?.Sql == "tipo IN ('Compra', 'Devolucion')" &&
+    email.GetCheckConstraints().SingleOrDefault(c => c.Name == "ck_correo_saliente_estado")?.Sql == "estado IN ('Simulado')");
+Check("the latest snapshot includes the outgoing email table", () =>
+    context.GetService<IMigrationsAssembly>().ModelSnapshot?.Model.GetEntityTypes().Any(entity => entity.GetTableName() == "correo_saliente") == true);
+
 Check("all metadata and migration inspection leaves the connection closed", () => connection.State == ConnectionState.Closed);
 Console.WriteLine($"{checks - failures}/{checks} schema checks PASS. These checks inspect metadata and migration operations only; they do not prove MySQL enforcement or runtime behavior.");
 return failures == 0 ? 0 : 1;

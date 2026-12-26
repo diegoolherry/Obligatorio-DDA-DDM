@@ -1,5 +1,5 @@
 import type { IAuthenticationService } from './IAuthenticationService';
-import type { SolicitudIngresoDto, SolicitudRegistroDto } from '../../contracts/authentication';
+import type { SolicitudIngresoDto, SolicitudRecuperacionDto, SolicitudRegistroDto } from '../../contracts/authentication';
 import type { RolIngreso } from '../../contracts/authentication';
 import type {
   AuthenticationResult, AuthorizedRequest, AuthorizedResult, SessionState,
@@ -19,6 +19,7 @@ const knownRegistrationValidation = [
   ...Object.values(registrationMessages), requiredEmail, 'El correo no es válido.', requiredPassword,
 ];
 const duplicateEmailCode = 'correoRegistrado';
+const recoveryUnavailableCode = 'recuperacionNoDisponible';
 const registrationSuccess = 'Cuenta creada. Ingresá con tu correo y contraseña.';
 const networkMessage = 'No se pudo conectar con la API o se agotó el tiempo. Revisá la conexión y reintentá.';
 const configurationMessage = 'Configurá EXPO_PUBLIC_API_URL con la raíz HTTPS de la API, sin credenciales, query ni fragmento.';
@@ -40,6 +41,11 @@ export function validateRegistration(request: SolicitudRegistroDto): string[] {
   if (!request.contrasena.trim()) messages.push(requiredPassword);
   else if (request.contrasena.length < 8 || request.contrasena.length > 255) messages.push(registrationMessages.passwordLength);
   return messages;
+}
+/** Same rules and messages as SolicitudRecuperacionDto in the API. */
+export function validateRecovery(request: SolicitudRecuperacionDto): string[] {
+  if (!request.correo.trim()) return [requiredEmail];
+  return emailLikeDotnet(request.correo) ? [] : ['El correo no es válido.'];
 }
 const unauthenticated: AuthenticationResult = {
   outcome: 'unauthenticated', message: 'La sesión no es válida o venció. Ingresá nuevamente.',
@@ -106,6 +112,7 @@ export class AuthenticationService implements IAuthenticationService {
   private active: AbortController | undefined;
   private generation = 0;
   private registering = false;
+  private recovering = false;
 
   constructor(url?: string, transport: typeof fetch = fetch, clock: () => number = Date.now, timeoutMs = 20000) {
     this.root = apiRoot(url);
@@ -196,6 +203,59 @@ export class AuthenticationService implements IAuthenticationService {
       clearTimeout(timer);
       removeAbort();
       this.registering = false;
+    }
+  }
+  /** Anonymous password reset request. Independent of the session, like register. */
+  async requestRecovery(request: SolicitudRecuperacionDto): Promise<AuthenticationResult> {
+    if (this.recovering) return { outcome: 'busy', message: 'Hay una solicitud en curso.' };
+    if (!this.root) return { outcome: 'configuration', message: configurationMessage };
+    const messages = validateRecovery(request);
+    if (messages.length) return { outcome: 'validation', message: messages.join(' ') };
+    this.recovering = true;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let removeAbort = () => {};
+    try {
+      const interrupted = new Promise<never>((_, reject) => {
+        const abort = () => reject(new Error('interrupted'));
+        controller.signal.addEventListener('abort', abort, { once: true });
+        removeAbort = () => controller.signal.removeEventListener('abort', abort);
+        timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      });
+      const exchange = async (): Promise<AuthenticationResult> => {
+        const response = await this.transport(`${this.root}/api/autenticacion/recuperacion`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ correo: request.correo }),
+          credentials: 'omit', redirect: 'error', signal: controller.signal,
+        });
+        const status = response.status;
+        if (response.redirected || (status >= 300 && status < 400)) return { ...invalid, status };
+        const serverError: AuthenticationResult = { outcome: 'server', message: 'La API no está disponible. Reintentá.', status };
+        if (status !== 202 && status !== 400 && status !== 503) return status >= 500 ? serverError : { ...invalid, status };
+        let payload: unknown;
+        try { payload = await response.json(); } catch { return status === 503 ? serverError : { ...invalid, status }; }
+        if (status === 503) {
+          // Disabled in this environment: retrying cannot help.
+          return record(payload) && payload.codigo === recoveryUnavailableCode && typeof payload.mensaje === 'string' && payload.mensaje
+            ? { outcome: 'denied', message: payload.mensaje, status } : serverError;
+        }
+        if (status === 202) {
+          return record(payload) && typeof payload.mensaje === 'string' && payload.mensaje
+            ? { outcome: 'success', message: payload.mensaje, status } : { ...invalid, status };
+        }
+        const errors = record(payload) && record(payload.errors) ? payload.errors : {};
+        const known = [...new Set(Object.values(errors).flatMap(value =>
+          Array.isArray(value) ? value.filter((message): message is string =>
+            typeof message === 'string' && knownValidation.includes(message)) : []))];
+        return known.length ? { outcome: 'validation', message: known.join(' '), status } : { ...invalid, status };
+      };
+      return await Promise.race([exchange(), interrupted]);
+    } catch {
+      return { outcome: 'network', message: networkMessage };
+    } finally {
+      clearTimeout(timer);
+      removeAbort();
+      this.recovering = false;
     }
   }
   async logout(): Promise<AuthenticationResult> {

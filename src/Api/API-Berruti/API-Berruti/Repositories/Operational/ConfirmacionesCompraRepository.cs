@@ -3,6 +3,7 @@ using API_Berruti.Data;
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Authentication;
+using API_Berruti.Services.Correos;
 using API_Berruti.Services.Operational;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -15,17 +16,20 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
     private readonly IIntentosCompraRepository intentos;
     private readonly IContadoresRepository contadores;
     private readonly TimeProvider reloj;
+    private readonly ParametrosCorreos correos;
 
     public ConfirmacionesCompraRepository(
         BerrutiDbContext contexto,
         IIntentosCompraRepository intentos,
         IContadoresRepository contadores,
-        TimeProvider reloj)
+        TimeProvider reloj,
+        ParametrosCorreos correos)
     {
         this.contexto = contexto;
         this.intentos = intentos;
         this.contadores = contadores;
         this.reloj = reloj;
+        this.correos = correos;
     }
     public async Task<ResultadoConciliacionPago?> ConsultarAsync(
         string identificadorPublico,
@@ -59,6 +63,7 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
         var comprasNuevas = new List<Compra>();
         var serviciosNuevos = new List<CompraServicio>();
         var ticketsNuevos = new List<Ticket>();
+        var correosNuevos = new List<CorreoSaliente>();
         try
         {
             await BloquearAsync("intento_compra", "intento_id", inicial.IntentoId, tx, cancellationToken);
@@ -97,8 +102,13 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             pago.CheckoutUrl = orden.CheckoutUrl ?? pago.CheckoutUrl;
             pago.UltimaVerificacionUtc = TruncarMicrosegundos(reloj.GetUtcNow().UtcDateTime);
             pago.ActualizadoUtc = pago.UltimaVerificacionUtc.Value;
-            if (pago.Estado == EstadoPago.Devuelto)
-                pago.DevolucionConfirmadaUtc ??= pago.UltimaVerificacionUtc;
+            // FIN-043: solo la primera confirmación de la devolución registra su correo, en el mismo guardado.
+            if (pago.Estado == EstadoPago.Devuelto && pago.DevolucionConfirmadaUtc is null)
+            {
+                pago.DevolucionConfirmadaUtc = pago.UltimaVerificacionUtc;
+                RegistrarCorreo(ComposicionCorreos.DevolucionConfirmada(
+                    pago, await CorreoPasajeroAsync(intento.UsuarioId, cancellationToken), seleccion, correos), correosNuevos);
+            }
             var compraExistente = await CompraActualAsync(intento.Id, cancellationToken);
             if (compraExistente is not null)
             {
@@ -174,6 +184,9 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             comprasNuevas.Add(plan.Compra);
             serviciosNuevos.AddRange(plan.Servicios);
             ticketsNuevos.AddRange(plan.Tickets);
+            // Después de la última salida con rollback al savepoint: una compra revertida no deja correo.
+            RegistrarCorreo(ComposicionCorreos.CompraConfirmada(
+                plan.Compra, await CorreoPasajeroAsync(intento.UsuarioId, cancellationToken), seleccion, correos), correosNuevos);
             pago.UltimaVerificacionUtc = confirmadoUtc;
             pago.ActualizadoUtc = confirmadoUtc;
             await contexto.SaveChangesAsync(cancellationToken);
@@ -188,9 +201,18 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
         }
         finally
         {
-            foreach (var entity in pagoRastreado.Cast<object>().Concat(comprasNuevas).Concat(serviciosNuevos).Concat(ticketsNuevos))
+            foreach (var entity in pagoRastreado.Cast<object>().Concat(comprasNuevas).Concat(serviciosNuevos).Concat(ticketsNuevos).Concat(correosNuevos))
                 contexto.Entry(entity).State = EntityState.Detached;
         }
+    }
+
+    private async Task<string> CorreoPasajeroAsync(string usuarioId, CancellationToken ct) =>
+        await contexto.Usuarios.AsNoTracking().Where(u => u.Identificador == usuarioId).Select(u => u.Correo).SingleAsync(ct);
+
+    private void RegistrarCorreo(CorreoSaliente correo, List<CorreoSaliente> nuevos)
+    {
+        contexto.Set<CorreoSaliente>().Add(correo);
+        nuevos.Add(correo);
     }
 
     private async Task<ResultadoConciliacionPago> GuardarSeguimientoAsync(

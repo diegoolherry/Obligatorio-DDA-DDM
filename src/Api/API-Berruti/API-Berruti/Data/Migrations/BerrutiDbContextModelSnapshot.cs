@@ -140,6 +140,45 @@ namespace API_Berruti.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Authentication.RecuperacionContrasena", b =>
+                {
+                    b.Property<string>("UsuarioId")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("usuario_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("creado_utc");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("char(64)")
+                        .HasColumnName("token_hash")
+                        .IsFixedLength()
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<DateTime?>("UsadoUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("usado_utc");
+
+                    b.Property<DateTime>("VenceUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("vence_utc");
+
+                    b.HasKey("UsuarioId");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("uq_recuperacion_contrasena_token");
+
+                    b.ToTable("recuperacion_contrasena", (string)null);
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Authentication.Rol", b =>
                 {
                     b.Property<string>("Identificador")
@@ -215,6 +254,10 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnName("nombre")
                         .HasAnnotation("MySQL:Charset", "utf8mb4")
                         .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<int>("VersionCredencial")
+                        .HasColumnType("int")
+                        .HasColumnName("version_credencial");
 
                     b.HasKey("Identificador");
 
@@ -886,6 +929,76 @@ namespace API_Berruti.Data.Migrations
                             t.HasCheckConstraint("ck_compra_servicio_importe", "importe >= 0");
 
                             t.HasCheckConstraint("ck_compra_servicio_orden", "orden >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Operational.CorreoSaliente", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("correo_saliente_id");
+
+                    b.Property<string>("Asunto")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("asunto")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<DateTime>("CreadoUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("creado_utc");
+
+                    b.Property<string>("Cuerpo")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("cuerpo")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<string>("Destinatario")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("varchar(254)")
+                        .HasColumnName("destinatario")
+                        .HasAnnotation("MySQL:Charset", "utf8mb4")
+                        .HasAnnotation("MySQL:Collation", "utf8mb4_bin");
+
+                    b.Property<string>("Estado")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("estado");
+
+                    b.Property<string>("PagoId")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("pago_id")
+                        .HasAnnotation("MySQL:Charset", "ascii")
+                        .HasAnnotation("MySQL:Collation", "ascii_bin");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("varchar(16)")
+                        .HasColumnName("tipo");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PagoId");
+
+                    b.HasIndex("Tipo", "PagoId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_correo_saliente_tipo_pago");
+
+                    b.ToTable("correo_saliente", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_correo_saliente_estado", "estado IN ('Simulado')");
+
+                            t.HasCheckConstraint("ck_correo_saliente_tipo", "tipo IN ('Compra', 'Devolucion')");
                         });
                 });
 
@@ -1640,6 +1753,16 @@ namespace API_Berruti.Data.Migrations
                         .HasConstraintName("fk_auditoria_administrativa_actor");
                 });
 
+            modelBuilder.Entity("API_Berruti.Models.Authentication.RecuperacionContrasena", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Authentication.Usuario", null)
+                        .WithOne()
+                        .HasForeignKey("API_Berruti.Models.Authentication.RecuperacionContrasena", "UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_recuperacion_contrasena_usuario");
+                });
+
             modelBuilder.Entity("API_Berruti.Models.Authentication.UsuarioRol", b =>
                 {
                     b.HasOne("API_Berruti.Models.Authentication.Rol", null)
@@ -1832,6 +1955,16 @@ namespace API_Berruti.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_compra_servicio_compra_intento_pago");
+                });
+
+            modelBuilder.Entity("API_Berruti.Models.Operational.CorreoSaliente", b =>
+                {
+                    b.HasOne("API_Berruti.Models.Operational.Pago", null)
+                        .WithMany()
+                        .HasForeignKey("PagoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_correo_saliente_pago");
                 });
 
             modelBuilder.Entity("API_Berruti.Models.Operational.HoldAsiento", b =>

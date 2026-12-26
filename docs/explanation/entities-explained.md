@@ -148,6 +148,11 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 - **Relaciones:** referencia ambas tablas con par (`usuario_id`, `rol_id`) como clave propuesta; el índice único sobre `usuario_id` rechaza un segundo rol para el mismo usuario (FIN-018).
 - **Por qué:** *rationale:* materializa el rol mostrado como atributo de Usuario en UML sin repetir la identidad por rol.
 
+### `recuperacion_contrasena`
+- **Propósito:** pedido vigente de recuperación de contraseña de un usuario (FIN-044).
+- **Relaciones:** a lo sumo una por `usuario` (`usuario_id` es PK y FK); un pedido nuevo reemplaza la fila.
+- **Por qué:** guarda solo el hash del token, con vencimiento y marca de uso. `usuario.version_credencial` permite rechazar los JWT emitidos antes de un restablecimiento.
+
 ### `compra_servicio`
 - **Propósito:** materializar la selección comprada, su orden y precio aplicado congelado.
 - **Relaciones:** une `compra` y `servicio`; emite exactamente un `ticket` por fila de compra aprobada en el ER propuesto.
@@ -157,6 +162,11 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 - **Propósito:** materializar la asociación autorizada entre emisor y salida.
 - **Relaciones:** une `dispositivo` y `servicio`; `posicion_recibida` apunta a esta asociación.
 - **Por qué:** *rationale:* cada posición aceptada puede atribuirse al par correcto. La vigencia y autorización se comprueban en API; una publicación rechazada no crea posición.
+
+### `correo_saliente`
+- **Propósito:** dejar constancia del aviso al pasajero por una compra confirmada o una devolución (FIN-043), con envío simulado.
+- **Relaciones:** referencia el `pago`; el destinatario es el correo del usuario dueño del intento, copiado al registrar.
+- **Por qué:** se guarda en la misma transacción que la compra o la devolución, así no se pierde ni se duplica; el índice único por tipo y pago lo respalda en la base.
 
 ## Ampliación final: rutas, salidas y asientos por intervalo
 

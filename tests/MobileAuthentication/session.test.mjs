@@ -557,3 +557,90 @@ test('itinerary search uses the same 20 s default timeout', async () => {
   const itinerary = await readFile(new URL('../../src/Mobile/src/services/Itinerary/ItinerarySearchService.ts', import.meta.url), 'utf8');
   assert.match(itinerary, /timeoutMs = 20000\)/);
 });
+
+// FIN-044: pedido de recuperación de contraseña (S6, S9)
+const recovery = { correo: 'ficticio@example.invalid' };
+const recoveryMessage = 'Si el correo corresponde a una cuenta, vas a recibir un enlace para restablecer la contraseña.';
+const unavailableMessage = 'La recuperación de contraseña no está disponible en este entorno.';
+
+test('recovery: exact anonymous request, 202 carries the API message and never touches the session', async () => {
+  const { service, calls } = fixture([
+    reply(202, { mensaje: recoveryMessage }), reply(200, success), reply(202, { mensaje: recoveryMessage }),
+  ]);
+  const expected = { outcome: 'success', message: recoveryMessage, status: 202 };
+  assert.deepEqual(await service.requestRecovery({ ...recovery, contrasena: 'no-se-envia' }), expected);
+  const [url, options] = calls[0];
+  assert.equal(url, 'https://api.example.invalid/api/autenticacion/recuperacion');
+  assert.equal(options.method, 'POST');
+  assert.equal(options.body, JSON.stringify(recovery));
+  assert.deepEqual(options.headers, { 'Content-Type': 'application/json' });
+  assert.equal(options.credentials, 'omit');
+  assert.equal(options.redirect, 'error');
+  assert.ok(options.signal instanceof AbortSignal);
+  assert.deepEqual(service.getState(), { authenticated: false, logoutPending: false });
+  await service.login(request);
+  assert.deepEqual(await service.requestRecovery(recovery), expected);
+  assert.equal('Authorization' in calls[2][1].headers, false);
+  assert.deepEqual(service.getState(), { authenticated: true, logoutPending: false });
+});
+
+test('recovery: local validation and configuration never reach the transport', async () => {
+  const { service, calls } = fixture([]);
+  for (const [correo, message] of [
+    ['', 'El correo es obligatorio.'], ['   ', 'El correo es obligatorio.'], ['sin-arroba', 'El correo no es válido.'],
+    ['@x.co', 'El correo no es válido.'], ['a@', 'El correo no es válido.'], ['a@b@c', 'El correo no es válido.'],
+    ['a\n@b.co', 'El correo no es válido.'],
+  ]) {
+    assert.deepEqual(await service.requestRecovery({ correo }), { outcome: 'validation', message }, JSON.stringify(correo));
+  }
+  assert.equal(calls.length, 0);
+  const unconfigured = fixture([], '');
+  assert.equal((await unconfigured.service.requestRecovery(recovery)).outcome, 'configuration');
+  assert.equal(unconfigured.calls.length, 0);
+});
+
+test('recovery: 400 keeps only known messages; 503 unavailable is not a retryable success', async () => {
+  const { service } = fixture([
+    reply(400, { errors: { Correo: ['El correo no es válido.', 'secret from server'] } }),
+    reply(400, { errors: { Correo: ['secret from server'] } }),
+    reply(503, { codigo: 'recuperacionNoDisponible', mensaje: unavailableMessage }),
+    reply(503, { codigo: 'otro', mensaje: 'secret from server' }), reply(503), reply(500),
+  ]);
+  assert.deepEqual(await service.requestRecovery(recovery), { outcome: 'validation', message: 'El correo no es válido.', status: 400 });
+  assert.equal((await service.requestRecovery(recovery)).outcome, 'invalidResponse');
+  assert.deepEqual(await service.requestRecovery(recovery), { outcome: 'denied', message: unavailableMessage, status: 503 });
+  for (const status of [503, 503, 500]) {
+    assert.deepEqual(await service.requestRecovery(recovery), { outcome: 'server', message: 'La API no está disponible. Reintentá.', status });
+  }
+});
+
+test('recovery: unexpected responses and connection failures are never successes', async () => {
+  const { service } = fixture([
+    reply(202, {}), reply(202, { mensaje: '' }), reply(202), reply(200, { mensaje: recoveryMessage }),
+    () => ({ status: 202, redirected: true, json: async () => ({ mensaje: recoveryMessage }) }),
+    new Error('private offline detail'),
+  ]);
+  for (let index = 0; index < 5; index++) assert.equal((await service.requestRecovery(recovery)).outcome, 'invalidResponse');
+  assert.deepEqual(await service.requestRecovery(recovery), { outcome: 'network', message: 'No se pudo conectar con la API o se agotó el tiempo. Revisá la conexión y reintentá.' });
+});
+
+test('recovery: timeout is bounded, a concurrent call is busy and retry works', async () => {
+  const { service, calls } = fixture([() => new Promise(() => {}), reply(202, { mensaje: recoveryMessage })], 'https://api.example.invalid', 20);
+  const first = service.requestRecovery(recovery);
+  assert.equal((await service.requestRecovery(recovery)).outcome, 'busy');
+  assert.equal((await first).outcome, 'network');
+  assert.equal((await service.requestRecovery(recovery)).outcome, 'success');
+  assert.equal(calls.length, 2);
+});
+
+test('Mobile recovery mode lives inside the ingreso screen, with a way back and no logging or password', async () => {
+  const component = await readFile(new URL('../../src/Mobile/src/components/Authentication/PasswordRecovery.tsx', import.meta.url), 'utf8');
+  const login = await readFile(new URL('../../src/Mobile/src/components/Authentication/PassengerLogin.tsx', import.meta.url), 'utf8');
+  assert.match(login, /label="Olvidé mi contraseña"/);
+  assert.match(login, /<PasswordRecovery/);
+  assert.match(component, /service\.requestRecovery\(/);
+  assert.match(component, /if \(submitting\.current\) return;/);
+  assert.match(component, /El enlace se abre en el navegador\./);
+  assert.match(component, /label="Volver al ingreso"/);
+  assert.doesNotMatch(component, /console\.|secureTextEntry|AsyncStorage|SecureStore|Linking|router/);
+});

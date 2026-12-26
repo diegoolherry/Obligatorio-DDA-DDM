@@ -66,6 +66,7 @@ Se cargan en el servicio de la API (*Variables*). **Nunca se versionan.**
 | `MercadoPago__ExpectedSiteId` | Sitio esperado (`MLU`). |
 | `MercadoPago__TestCredentialOriginConfirmed` | `true` solo si confirmaste en el panel que la credencial es TEST ([detalle](purchase-test-checks.md)). |
 | `OpenRouter__ApiKey` | Clave de OpenRouter para el asistente de IA (FIN-022). Opcional: sin ella la API arranca y el asistente responde 502. Opcionales: `OpenRouter__Modelo` (por defecto `nvidia/nemotron-3.5-lightning:free`, con alternativas gratuitas ante un 429; solo modelos gratuitos) y `OpenRouter__TimeoutSegundos` (por defecto 40, por debajo de los 45 s del chat de la Web). |
+| `Correos__UrlWeb` | URL pública HTTPS de la Web, sin ruta, para el enlace a «Mis compras» de los correos simulados (FIN-043). Opcional: sin ella la API funciona y el enlace apunta a `https://localhost:7054`. Un valor inválido (por ejemplo, sin `https://`) detiene la API y `--inicializar-despliegue`. |
 
 Notas:
 
@@ -138,4 +139,5 @@ Comprobación local sin infraestructura: `dotnet run --no-restore --project test
 - El build de la imagen no se verificó localmente.
 - En la API y la Web, el proxy se confía solo en Production; fuera de ella se ignora `X-Forwarded-*` y sigue exigiendo HTTPS directo.
 - La demo desplegada no autoriza credenciales ni usuarios reales ni cobros reales.
-- Sin revocación de JWT (riesgo ya aceptado, ver [contratos de autenticación](../reference/auth-contracts.md)).
+- Sin revocación de JWT al cerrar sesión (riesgo ya aceptado, ver [contratos de autenticación](../reference/auth-contracts.md)); solo restablecer la contraseña invalida los tokens anteriores (FIN-044).
+- La recuperación de contraseña está **deshabilitada** en Railway: `POST /api/autenticacion/recuperacion` y `/restablecimiento` responden `503` `recuperacionNoDisponible` hasta tener un proveedor de correo real. **Antes de habilitar uno**, el guardado y el envío tienen que salir de la solicitud (hacerse fuera de ella): enviando dentro de la solicitud, el tiempo de respuesta revelaría si la cuenta existe. El pre-deploy aplica igualmente la migración `RecuperacionContrasena`. Comprobado solo en local; no hay verificación en Railway.

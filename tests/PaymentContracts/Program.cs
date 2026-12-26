@@ -2189,6 +2189,7 @@ Check(typeof(IntentosPendientesController).GetCustomAttributes(typeof(RouteAttri
     "pending-attempt endpoint is an authenticated passenger-only GET at the documented route");
 
 await CancelacionIntentoChecks.RunAsync(Check);
+CorreosSalientesChecks.Run(Check);
 
 Console.WriteLine($"Checks: {checks}; failures: {failures}");
 return failures == 0 ? 0 : 1;
