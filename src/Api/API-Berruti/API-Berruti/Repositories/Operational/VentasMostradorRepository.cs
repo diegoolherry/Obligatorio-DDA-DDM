@@ -123,6 +123,8 @@ public sealed class VentasMostradorRepository(
             });
             contexto.AddRange(nuevos);
             await contexto.SaveChangesAsync(cancellationToken);
+            // La inserción puede esperar las filas padre (agencia, servicio): última comprobación antes de confirmar.
+            ReglaSalida.Exigir([itinerario.Salida], reloj, parametros);
             await transaccion.CommitAsync(cancellationToken);
             return (compraId, false);
         }

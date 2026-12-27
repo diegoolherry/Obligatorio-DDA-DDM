@@ -196,6 +196,26 @@ async Task MigracionIndicesAsync()
         reversa is null && await Texto(Indices) == anteriores && await Contenido() == antes, reversa?.Message ?? await Texto(Indices));
     var repetida = await Capturar(() => MigrarA(null));
     Comprobar("FIN-047: Up se vuelve a aplicar", repetida is null && await Texto(Indices) == nuevos, repetida?.Message);
+
+    // MySQL no revierte el DDL: un despliegue cortado deja cambios aplicados sin la fila del historial.
+    const string PrimerAlter = "ALTER TABLE `intento_compra` DROP INDEX `uq_intento_compra_usuario_clave`, "
+        + "ADD UNIQUE INDEX `uq_intento_compra_usuario_clave` (`clave_creacion`, `usuario_id`)";
+    await MigrarA(Anterior);
+    await Sql(PrimerAlter);
+    var cortada = await Capturar(() => MigrarA(null));
+    Comprobar("FIN-047: cortada entre los dos ALTER, la migración se vuelve a aplicar",
+        cortada is null && await Texto(Indices) == nuevos, cortada?.Message);
+    // Cortada después del segundo ALTER y antes del historial: falla hasta anotarla a mano (deploy-railway.md).
+    await MigrarA(Anterior);
+    await Sql(PrimerAlter);
+    await Sql("ALTER TABLE `asignacion_abonos` ADD INDEX `IX_asignacion_abonos_pasajero_id` (`pasajero_id`), DROP INDEX `uq_asignacion_abonos_vigente`, "
+        + "ADD UNIQUE INDEX `uq_asignacion_abonos_vigente` (`clave_itinerario`, `pasajero_id`, `vigente_desde`, `vigente`)");
+    var duplicada = await Capturar(() => MigrarA(null));
+    await Sql("INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`) VALUES ('20261226232715_IndicesClavesForaneas', '10.0.11')");
+    var recuperada = await Capturar(() => MigrarA(null));
+    Comprobar("FIN-047: cortada después del segundo ALTER, se recupera anotando la migración en el historial",
+        duplicada?.Message.Contains("Duplicate key name 'IX_asignacion_abonos_pasajero_id'") == true && recuperada is null && await Texto(Indices) == nuevos,
+        duplicada?.Message + " " + recuperada?.Message);
     await Sql("DELETE FROM intento_compra WHERE intento_id = 'IC-90'");
     await Sql("DELETE FROM asignacion_abonos WHERE asignacion_id LIKE 'migra-%'");
 
@@ -757,7 +777,6 @@ async Task RecorridoAsync()
         {
             var partido = await crear();
             var foto = await FotoCompra();
-            var llamadas = api.LlamadasExternas;
             var alta = await Crear([partido.S13]);
             var conClave = await Crear([partido.S13], Guid.NewGuid());
             Comprobar($"FIN-047: no se crea un intento de un servicio {nombre} (400, sin cambios)",
@@ -772,12 +791,12 @@ async Task RecorridoAsync()
             var salida = DateTime.Parse((await Texto($"SELECT DATE_FORMAT(salida, '%Y-%m-%d %H:%i:%s') FROM servicio WHERE servicio_id = '{origen.S13}'")).TrimEnd('|', '\n'), System.Globalization.CultureInfo.InvariantCulture);
             await FijarSalida(viaje.S13, salida);
             foto = await FotoCompra();
-            llamadas = api.LlamadasExternas;
+            api.OlvidarLlamadas();
             var cotizacion = await Cotizar(id);
             var pago = await Pagar(id, huella);
             Comprobar($"FIN-047: no se cotiza ni se paga un intento de un servicio {nombre} (409, sin cambios ni llamadas al proveedor)",
                 reserva.Estado == 201 && cotizacion.Estado == 409 && cotizacion.Cuerpo == Mensaje && pago.Estado == 409 && pago.Cuerpo == Mensaje
-                && await FotoCompra() == foto && api.LlamadasExternas == llamadas, $"{reserva.Estado} {cotizacion.Estado} {pago.Estado} {pago.Cuerpo}");
+                && await FotoCompra() == foto && api.LlamadasExternas == 0, $"{reserva.Estado} {cotizacion.Estado} {pago.Estado} {pago.Cuerpo}");
         }
 
         var combinado = await CrearViajeAsync(Local().Date, 4, TimeSpan.Zero);
@@ -801,15 +820,16 @@ async Task RecorridoAsync()
         var pendiente = await ConPagoAsync();
         await FijarSalida(pendiente.Viaje.S13, Local().Date.AddDays(-1).AddHours(9));
         var antesPago = await FotoCompra();
-        var externas = api.LlamadasExternas;
+        api.OlvidarLlamadas();
         var reintento = await Pagar(pendiente.Intento, pendiente.Huella);
         Comprobar("FIN-047: repetir el inicio de un pago pendiente de un servicio salido no entrega el checkout",
-            reintento.Estado == 409 && reintento.Cuerpo == Mensaje && await FotoCompra() == antesPago && api.LlamadasExternas == externas, $"{reintento.Estado} {reintento.Cuerpo}");
+            reintento.Estado == 409 && reintento.Cuerpo == Mensaje && await FotoCompra() == antesPago && api.LlamadasExternas == 0, $"{reintento.Estado} {reintento.Cuerpo}");
+        api.OlvidarLlamadas();
         var actual = await api.EnviarAsync(HttpMethod.Get, $"{Intentos}/{pendiente.Intento}/pagos/actual", token);
         var sinTerminar = await api.EnviarAsync(HttpMethod.Get, $"{Intentos}/pendiente", token);
         var sincronizacion = await api.EnviarAsync(HttpMethod.Post, $"{Intentos}/{pendiente.Intento}/pagos/sincronizar", token);
         Comprobar("FIN-047: el pago de un servicio salido se sigue consultando y sincronizando con el proveedor",
-            actual.Estado == 200 && sinTerminar.Estado == 200 && sincronizacion.Cuerpo != Mensaje && api.LlamadasExternas > externas, $"{actual.Estado} {sinTerminar.Estado} {sincronizacion.Estado}");
+            actual.Estado == 200 && sinTerminar.Estado == 200 && sincronizacion.Cuerpo != Mensaje && api.LlamadasExternas > 0, $"{actual.Estado} {sinTerminar.Estado} {sincronizacion.Estado}");
         var aprobado = await ConfirmarWebAsync(cliente.Publico, pendiente.Pago);
         Comprobar("FIN-047: un pago aprobado de un servicio que salió mientras se pagaba se confirma como antes",
             aprobado.Compra is not null && !aprobado.RequiereDevolucion);
@@ -818,10 +838,10 @@ async Task RecorridoAsync()
         await Sql($"UPDATE pago SET estado = 'Rechazado', checkout_url = NULL WHERE pago_id = '{rechazado.Pago}'");
         await FijarSalida(rechazado.Viaje.S13, Local().Date.AddDays(-1).AddHours(9));
         antesPago = await FotoCompra();
-        externas = api.LlamadasExternas;
+        api.OlvidarLlamadas();
         var trasRechazo = await Pagar(rechazado.Intento, rechazado.Huella);
         Comprobar("FIN-047: tras un rechazo no se reintenta el pago de un servicio salido",
-            trasRechazo.Estado == 409 && trasRechazo.Cuerpo == Mensaje && await FotoCompra() == antesPago && api.LlamadasExternas == externas, $"{trasRechazo.Estado} {trasRechazo.Cuerpo}");
+            trasRechazo.Estado == 409 && trasRechazo.Cuerpo == Mensaje && await FotoCompra() == antesPago && api.LlamadasExternas == 0, $"{trasRechazo.Estado} {trasRechazo.Cuerpo}");
 
         var sinPago = await CrearViajeAsync(Local().Date.AddDays(2), 4);
         var porCancelar = Campo((await Crear([sinPago.S13])).Cuerpo, "intentoId") ?? "sin";
@@ -846,34 +866,47 @@ async Task RecorridoAsync()
             if (!esperaba) respuesta = (-1, "la solicitud no esperó: " + respuesta.Cuerpo);
             return (respuesta, await FotoCompra() == foto);
         }
-        foreach (var (nombre, bloqueo) in new (string, Func<Viaje, string>)[]
+        foreach (var (nombre, servicio, bloqueo) in new (string, Func<Viaje, string>, Func<Viaje, string>)[]
         {
-            ("la salida", v => $"SELECT fecha FROM salida WHERE salida_id = '{v.SalidaId}' FOR UPDATE"),
-            ("el contador", _ => "SELECT ultimo FROM contador_entidad WHERE prefijo = 'IC-' FOR UPDATE"),
+            ("la salida", v => v.S13, v => $"SELECT fecha FROM salida WHERE salida_id = '{v.SalidaId}' FOR UPDATE"),
+            ("el contador", v => v.S13, _ => "SELECT ultimo FROM contador_entidad WHERE prefijo = 'IC-' FOR UPDATE"),
+            // Estas dos filas recién se piden al insertar: MySQL bloquea las filas padre de las claves foráneas.
+            ("la cuenta del pasajero", v => v.S13, _ => $"SELECT usuario_id FROM usuario WHERE usuario_id = '{cliente.Id}' FOR UPDATE"),
+            ("el servicio sin asientos numerados", v => v.S34, v => $"SELECT servicio_id FROM servicio WHERE servicio_id = '{v.S34}' FOR UPDATE"),
         })
         {
             var v = await CrearViajeAsync(Local().Date, 4, TimeSpan.Zero);
             var salida = Local().AddSeconds(2);
-            await FijarSalida(v.S13, salida);
-            var (r, igual) = await EsperandoAsync(bloqueo(v), salida, () => Crear([v.S13]));
+            await FijarSalida(servicio(v), salida);
+            var (r, igual) = await EsperandoAsync(bloqueo(v), salida, () => Crear([servicio(v)]));
             Comprobar($"FIN-047: el servicio sale mientras la reserva espera {nombre}: 400 sin cambios", r.Estado == 400 && r.Cuerpo == Mensaje && igual, $"{r.Estado} {r.Cuerpo}");
         }
-        foreach (var operacion in new[] { "la cotización", "el pago (intento)", "el pago (contador)" })
+        {
+            var v = await CrearViajeAsync(Local().Date, 4, TimeSpan.Zero);
+            var salida = Local().AddSeconds(2);
+            await FijarSalida(v.S13, salida);
+            var (r, igual) = await EsperandoAsync($"SELECT servicio_id FROM servicio WHERE servicio_id = '{v.S13}' FOR UPDATE", salida,
+                () => Vender(tVendedor, Pedido(Guid.NewGuid(), 300m, [v.S13])));
+            Comprobar("FIN-047: el servicio sale mientras la venta de mostrador espera al guardar: 409 sin cambios",
+                r.Estado == 409 && Campo(r.Cuerpo, "codigo") == "servicioYaSalio" && igual, $"{r.Estado} {r.Cuerpo}");
+        }
+        foreach (var operacion in new[] { "la cotización", "el pago (intento)", "el pago (contador)", "el pago (al guardar)" })
         {
             var v = await CrearViajeAsync(Local().Date, 4, TimeSpan.Zero);
             var salida = Local().AddSeconds(2.2);
             await FijarSalida(v.S13, salida);
             var id = Campo((await Crear([v.S13])).Cuerpo, "intentoId") ?? "sin";
             var huella = Campo((await Cotizar(id)).Cuerpo, "huellaCotizacion") ?? "sin";
-            var llamadas = api.LlamadasExternas;
+            api.OlvidarLlamadas();
             var (r, igual) = operacion switch
             {
                 "la cotización" => await EsperandoAsync("LOCK TABLES tarifa WRITE", salida, () => Cotizar(id), "UNLOCK TABLES"),
                 "el pago (intento)" => await EsperandoAsync($"SELECT intento_id FROM intento_compra WHERE intento_id = '{id}' FOR UPDATE", salida, () => Pagar(id, huella)),
+                "el pago (al guardar)" => await EsperandoAsync($"SELECT orden FROM tramo_intento_compra WHERE intento_id = '{id}' FOR UPDATE", salida, () => Pagar(id, huella)),
                 _ => await EsperandoAsync("SELECT ultimo FROM contador_entidad WHERE prefijo = 'PG-' FOR UPDATE", salida, () => Pagar(id, huella)),
             };
             Comprobar($"FIN-047: el servicio sale mientras {operacion} espera un bloqueo: 409 sin cambios",
-                huella != "sin" && r.Estado == 409 && r.Cuerpo == Mensaje && igual && api.LlamadasExternas == llamadas, $"{r.Estado} {r.Cuerpo}");
+                huella != "sin" && r.Estado == 409 && r.Cuerpo == Mensaje && igual && api.LlamadasExternas == 0, $"{r.Estado} {r.Cuerpo}");
         }
     }
 
@@ -933,7 +966,7 @@ async Task RecorridoAsync()
             + "JOIN information_schema.KEY_COLUMN_USAGE k ON k.TABLE_SCHEMA = u.TABLE_SCHEMA AND k.TABLE_NAME = u.TABLE_NAME AND k.COLUMN_NAME = u.COLUMN_NAME AND k.REFERENCED_TABLE_NAME IS NOT NULL "
             + "WHERE u.TABLE_SCHEMA = DATABASE() AND u.NON_UNIQUE = 0 AND u.SEQ_IN_INDEX = 1 AND EXISTS (SELECT 1 FROM information_schema.STATISTICS o "
             + "WHERE o.TABLE_SCHEMA = u.TABLE_SCHEMA AND o.TABLE_NAME = u.TABLE_NAME AND o.INDEX_NAME = u.INDEX_NAME AND o.SEQ_IN_INDEX > 1 AND o.NULLABLE = 'YES')");
-        Comprobar("FIN-047: ningún índice único con columnas anulables empieza por una columna de clave foránea", expuestas == "", expuestas);
+        Comprobar("FIN-047: ningún índice único que empieza por una columna de clave foránea tiene otra columna anulable", expuestas == "", expuestas);
 
         foreach (var (nombre, consulta) in new[]
         {
@@ -1070,6 +1103,7 @@ sealed class Api : IDisposable
 
     // Intentos del API de salir a la red (FIN-047): todos terminan en la trampa local.
     public int LlamadasExternas => Volatile.Read(ref _llamadasExternas);
+    public void OlvidarLlamadas() => Volatile.Write(ref _llamadasExternas, 0);
 
     private Api(Process proceso, int puerto)
     {

@@ -2555,12 +2555,12 @@
         "La regla se vuelve a comprobar después de esperar bloqueos y es la misma que usa la venta de mostrador.",
         "La confirmación, la sincronización y la devolución de un pago ya iniciado no cambian, y los intentos de servicios salidos se pueden cancelar y sincronizar.",
         "MySQL rechaza insertar o actualizar una compra o un abono con un usuario inexistente, con la columna anulable del índice en NULL y sin ella; la unicidad se conserva y las ventas de mostrador siguen sin usuario.",
-        "Ningún índice único con columnas anulables empieza por una columna de clave foránea y las consultas afectadas usan un índice.",
+        "Ningún índice único que empieza por una columna de clave foránea tiene además otra columna anulable (ux_salida_generada y ux_servicio_generado empiezan por salida_catalogo_id, clave foránea anulable que MySQL sí comprueba) y las consultas afectadas usan un índice.",
         "La migración se aplica sobre una base poblada con los privilegios del despliegue, aun con filas huérfanas, sin cambiar filas; revertirla restaura los índices anteriores; incluye su script SQL generado.",
         "Pruebas automatizadas con MySQL real y HTTP cubren estos casos.",
         "Web y Mobile avisan que el servicio ya salió y ofrecen buscar otro viaje al crear el intento, cotizar e iniciar el pago, sin ofrecer reintentos que no pueden funcionar y permitiendo cancelar y sincronizar el intento o pago existente; los demás mensajes 400 y 409 no cambian."
       ],
-      "evidence": "PR pendiente. La dependencia FIN-045-02 sigue in_progress; su código está en main por el PR #251.\nComprobaciones locales con MySQL descartable 26.7.0; el detalle va en el PR.\nSin aprobación de Diego ni verificación independiente todavía."
+      "evidence": "PR pendiente; commits cd861f4 y 1747479 más las correcciones de la verificación. La dependencia FIN-045-02 sigue in_progress (PR #251, en main).\nAPI sin advertencias; suites con MySQL descartable 26.7.0 (CounterSales 18 y 123) y offline en verde; git diff --check limpio.\nVerificación independiente superada, con sus hallazgos corregidos; aprobación de Diego pendiente."
     }
   ]
 }

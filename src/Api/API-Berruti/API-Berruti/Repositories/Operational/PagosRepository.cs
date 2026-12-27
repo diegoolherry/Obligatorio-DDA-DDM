@@ -116,6 +116,8 @@ public sealed class PagosRepository : IPagosRepository
             pagosAgregados.Add(pago);
             tramosAgregados.AddRange(tramos);
             await contexto.SaveChangesAsync(cancellationToken);
+            // La inserción puede esperar las filas padre (tramo del intento): última comprobación antes de confirmar.
+            ReglaSalida.Exigir([intento.Itinerario.Salida], timeProvider, parametros);
             await transaccion.CommitAsync(cancellationToken);
             Desvincular(pagosAgregados, tramosAgregados);
             return new RegistroPago(pago, intento.HoldVenceEn, true);

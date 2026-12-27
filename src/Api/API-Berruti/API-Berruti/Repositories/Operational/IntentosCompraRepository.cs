@@ -213,6 +213,8 @@ public class IntentosCompraRepository : IIntentosCompraRepository, ISeleccionCom
             contexto.TramosIntentoCompra.AddRange(agregado);
             contexto.HoldsAsiento.AddRange(holds);
             await contexto.SaveChangesAsync(cancellationToken);
+            // La inserción puede esperar las filas padre (usuario, servicio): última comprobación antes de confirmar.
+            solicitud?.ExigirSinPartir?.Invoke();
             await transaccion.CommitAsync(cancellationToken);
             return new CreacionIntento(new IniciarIntentoCompraResponseDto
             {
