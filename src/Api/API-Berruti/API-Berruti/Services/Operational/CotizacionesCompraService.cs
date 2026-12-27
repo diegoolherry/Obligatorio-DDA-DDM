@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
+using API_Berruti.Services.Location;
 
 namespace API_Berruti.Services.Operational;
 
@@ -14,11 +15,15 @@ public sealed class CotizacionesCompraService : ICotizacionesCompraService
     private readonly IItinerariosService _itinerarios;
     private readonly TimeProvider _timeProvider;
 
+    private readonly ParametrosUbicacion _parametros;
+
     public CotizacionesCompraService(
         IIntentosCompraService intentos,
         IItinerariosService itinerarios,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ParametrosUbicacion parametros)
     {
+        _parametros = parametros;
         _intentos = intentos;
         _itinerarios = itinerarios;
         _timeProvider = timeProvider;
@@ -51,6 +56,8 @@ public sealed class CotizacionesCompraService : ICotizacionesCompraService
             fechaLocal);
         cancellationToken.ThrowIfCancellationRequested();
         AsegurarVigente(holdVenceUtc);
+        // Después de las consultas: cubre lo que salió mientras tanto, que la búsqueda ya no ofrece.
+        ReglaSalida.Exigir(secuenciaOriginal.Select(tramo => tramo.Salida), _timeProvider, _parametros);
 
         var idsOriginales = secuenciaOriginal.Select(tramo => tramo.ServicioId).ToArray();
         var actual = ofertas.FirstOrDefault(oferta =>

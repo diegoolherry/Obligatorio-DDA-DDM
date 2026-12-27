@@ -42,7 +42,7 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             return null;
         var compra = await CompraActualAsync(pago.IntentoId, cancellationToken);
         return new ResultadoConciliacionPago(
-            new RegistroPago(pago, snapshotIntento.HoldVenceEn, false), compra, pago.Estado == EstadoPago.DevolucionPendiente);
+            new RegistroPago(pago, snapshotIntento.HoldVenceEn, false) { Salida = snapshotIntento.Itinerario.Salida }, compra, pago.Estado == EstadoPago.DevolucionPendiente);
     }
 
     public async Task<ResultadoConciliacionPago> ConciliarAsync(
@@ -116,19 +116,19 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
                 {
                     await contexto.SaveChangesAsync(cancellationToken);
                     await tx.CommitAsync(cancellationToken);
-                    return Resultado(pago, snapshotIntento.HoldVenceEn, compraExistente, false);
+                    return Resultado(pago, snapshotIntento, compraExistente, false);
                 }
                 if (pago.Estado == EstadoPago.Devuelto)
                 {
                     await contexto.SaveChangesAsync(cancellationToken);
                     await tx.CommitAsync(cancellationToken);
-                    return Resultado(pago, snapshotIntento.HoldVenceEn, null, false);
+                    return Resultado(pago, snapshotIntento, null, false);
                 }
                 if (pago.Estado == EstadoPago.Aprobado)
-                    return await GuardarSeguimientoAsync(pago, snapshotIntento.HoldVenceEn, tx, cancellationToken, pagoRastreado);
+                    return await GuardarSeguimientoAsync(pago, snapshotIntento, tx, cancellationToken, pagoRastreado);
                 await contexto.SaveChangesAsync(cancellationToken);
                 await tx.CommitAsync(cancellationToken);
-                return Resultado(pago, snapshotIntento.HoldVenceEn, null, false);
+                return Resultado(pago, snapshotIntento, null, false);
             }
             var ahoraAntesDeContadores = reloj.GetUtcNow().UtcDateTime;
             var disponible = pago.ImportePagado == pago.ImporteEsperado
@@ -144,13 +144,13 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
                 MarcarDevolucionPendiente(pago);
                 await contexto.SaveChangesAsync(cancellationToken);
                 await tx.CommitAsync(cancellationToken);
-                return Resultado(pago, snapshotIntento.HoldVenceEn, null, true);
+                return Resultado(pago, snapshotIntento, null, true);
             }
             if (decision != DecisionConfirmacion.Confirmar)
             {
                 await contexto.SaveChangesAsync(cancellationToken);
                 await tx.CommitAsync(cancellationToken);
-                return Resultado(pago, snapshotIntento.HoldVenceEn, null, pago.Estado == EstadoPago.DevolucionPendiente);
+                return Resultado(pago, snapshotIntento, null, pago.Estado == EstadoPago.DevolucionPendiente);
             }
 
             await tx.CreateSavepointAsync("antes_contadores_compra", cancellationToken);
@@ -172,7 +172,7 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
                 MarcarDevolucionPendiente(pago);
                 await contexto.SaveChangesAsync(cancellationToken);
                 await tx.CommitAsync(cancellationToken);
-                return Resultado(pago, snapshotIntento.HoldVenceEn, null, true);
+                return Resultado(pago, snapshotIntento, null, true);
             }
 
             var confirmadoUtc = TruncarMicrosegundos(horaConfirmacionApi);
@@ -192,7 +192,7 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             await contexto.SaveChangesAsync(cancellationToken);
             var compraConfirmada = await CompraActualAsync(intento.Id, cancellationToken);
             await tx.CommitAsync(cancellationToken);
-            return Resultado(pago, snapshotIntento.HoldVenceEn, compraConfirmada, false);
+            return Resultado(pago, snapshotIntento, compraConfirmada, false);
         }
         catch
         {
@@ -216,13 +216,13 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
     }
 
     private async Task<ResultadoConciliacionPago> GuardarSeguimientoAsync(
-        Pago pago, DateTime holdVence, IDbContextTransaction tx, CancellationToken ct, List<Pago> tracked)
+        Pago pago, IniciarIntentoCompraResponseDto snapshot, IDbContextTransaction tx, CancellationToken ct, List<Pago> tracked)
     {
         MarcarDevolucionPendiente(pago);
         tracked.Add(pago);
         await contexto.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        return Resultado(pago, holdVence, null, true);
+        return Resultado(pago, snapshot, null, true);
     }
 
     private async Task<bool> VerificarDisponibilidadAsync(
@@ -373,8 +373,8 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
         pago.ActualizadoUtc = pago.UltimaVerificacionUtc.Value;
     }
 
-    private static ResultadoConciliacionPago Resultado(Pago pago, DateTime vence, CompraConfirmadaResponseDto? compra, bool refund) =>
-        new(new RegistroPago(pago, vence, false), compra, refund);
+    private static ResultadoConciliacionPago Resultado(Pago pago, IniciarIntentoCompraResponseDto snapshot, CompraConfirmadaResponseDto? compra, bool refund) =>
+        new(new RegistroPago(pago, snapshot.HoldVenceEn, false) { Salida = snapshot.Itinerario.Salida }, compra, refund);
 
     private static DateTime TruncarMicrosegundos(DateTime valorUtc) =>
         DateTime.SpecifyKind(new DateTime(valorUtc.Ticks - valorUtc.Ticks % 10, DateTimeKind.Utc), DateTimeKind.Utc);

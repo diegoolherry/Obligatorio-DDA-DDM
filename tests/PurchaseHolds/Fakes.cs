@@ -63,6 +63,15 @@ internal sealed class FakeItinerariosService : IItinerariosService
 
 internal static class PurchaseFixtures
 {
+    // Las salidas de estas pruebas son fechas fijas: el reloj queda antes de todas ellas.
+    public static IntentosCompraService Servicio(IIntentosCompraRepository repo, IItinerariosService itinerarios) =>
+        new(repo, itinerarios, new RelojAntesDeLasSalidas(), new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
+
+    private sealed class RelojAntesDeLasSalidas : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UnixEpoch;
+    }
+
     public static IniciarIntentoCompraRequestDto Request(params (int Order, string ServiceId)[] selections) => new()
     {
         Tramos = selections.Select(selection => new SeleccionTramoCompraDto { Orden = selection.Order, ServicioId = selection.ServiceId }).ToList()

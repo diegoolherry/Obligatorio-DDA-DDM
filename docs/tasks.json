@@ -2527,6 +2527,41 @@
         "Pruebas automatizadas cubren la autorización y los totales con anulaciones."
       ],
       "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
+    },
+    {
+      "id": "FIN-047",
+      "name": "Cerrar la compra de viajes ya salidos y completar las claves foráneas de usuario",
+      "description": "Aplicar en la compra web la regla de salida de la venta de mostrador y hacer que MySQL compruebe el usuario de toda compra y de todo abono.",
+      "priority": "alta",
+      "area": [
+        "API",
+        "Web",
+        "Mobile",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-26T20:40:57-03:00",
+      "startedAt": "2026-12-26T20:40:57-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-045-02"
+      ],
+      "acceptanceCriteria": [
+        "Crear un intento, cotizarlo e iniciar o reintentar un pago se rechazan si el servicio ya salió según la hora de Uruguay, sea de hoy o de un día anterior, incluido el instante de salida.",
+        "El rechazo usa un mismo mensaje de cliente, conserva el estado HTTP que cada operación ya daba para un servicio de hoy ya salido, no escribe filas ni consume contadores y no llama a Mercado Pago.",
+        "La regla se vuelve a comprobar después de esperar bloqueos y es la misma que usa la venta de mostrador.",
+        "La confirmación, la sincronización y la devolución de un pago ya iniciado no cambian, y los intentos de servicios salidos se pueden cancelar y sincronizar.",
+        "MySQL rechaza insertar o actualizar una compra o un abono con un usuario inexistente, con la columna anulable del índice en NULL y sin ella; la unicidad se conserva y las ventas de mostrador siguen sin usuario.",
+        "Ningún índice único que empieza por una columna de clave foránea tiene además otra columna anulable (ux_salida_generada y ux_servicio_generado empiezan por salida_catalogo_id, clave foránea anulable que MySQL sí comprueba) y las consultas afectadas usan un índice.",
+        "La migración se aplica sobre una base poblada con los privilegios del despliegue, aun con filas huérfanas, sin cambiar filas; revertirla restaura los índices anteriores; incluye su script SQL generado.",
+        "Pruebas automatizadas con MySQL real y HTTP cubren estos casos.",
+        "Web y Mobile avisan que el servicio ya salió y ofrecen buscar otro viaje al crear el intento, cotizar e iniciar el pago, sin ofrecer reintentos que no pueden funcionar y permitiendo cancelar y sincronizar el intento o pago existente; los demás mensajes 400 y 409 no cambian.",
+        "Ninguna respuesta de la API entrega el checkout de un pago pendiente de un viaje que ya salió; Web y Mobile muestran el aviso con cancelar y verificar, sin enlace ni reintento. Estados, confirmación, devolución y cancelación no cambian, un pago aprobado se procesa como antes y las respuestas de viajes sin salir son idénticas."
+      ],
+      "evidence": "PR pendiente; commits cd861f4, 1747479, 63a32fb y este. La dependencia FIN-045-02 sigue in_progress (PR #251, en main).\nAPI y Web sin advertencias; suites con MySQL descartable 26.7.0 (CounterSales 18 y 130), offline, Mobile y typecheck en verde; git diff --check limpio.\nVerificación independiente final (63a32fb): API y migración aprobadas; hallazgo de la Web corregido después. Aprobación de Diego pendiente."
     }
   ]
 }

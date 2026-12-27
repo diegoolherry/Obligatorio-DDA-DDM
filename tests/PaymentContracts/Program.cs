@@ -469,7 +469,7 @@ var quoteAttempt = new IniciarIntentoCompraResponseDto
 var quoteAttempts = new FakeIntentosCompraService { ReadResponse = quoteAttempt };
 var quoteItineraries = new FakeItinerariosService { Offers = [CreateQuote(100m, 250m)] };
 var quoteClock = new FakeTimeProvider(new DateTimeOffset(2026, 11, 16, 14, 0, 0, TimeSpan.Zero));
-var quotes = new CotizacionesCompraService(quoteAttempts, quoteItineraries, quoteClock);
+var quotes = new CotizacionesCompraService(quoteAttempts, quoteItineraries, quoteClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
 var unchangedQuote = await quotes.CotizarAsync("passenger", "IC-123");
 Check(!unchangedQuote.CambioPrecio && unchangedQuote.CotizacionOriginal.PrecioTotal == 350m
     && unchangedQuote.CotizacionActual.PrecioTotal == 350m && unchangedQuote.HoldVenceEn == quoteExpiry,
@@ -1589,7 +1589,7 @@ var noOrderSnapshot = ConfirmationResult(EstadoPago.Desconocido, 0m, "", 350m, c
 var recoveryClock = new FakeTimeProvider(new DateTimeOffset(confirmationCreatedUtc.AddSeconds(20), TimeSpan.Zero));
 var noOrderRepository = new FakeConfirmationRepository(noOrderSnapshot);
 var noOrderGateway = new FakeMercadoPagoCheckoutClient();
-var noOrderService = new ConciliacionesPagoService(noOrderRepository, noOrderGateway, recoveryClock);
+var noOrderService = new ConciliacionesPagoService(noOrderRepository, noOrderGateway, recoveryClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
 var noOrderResponse = await noOrderService.SincronizarAsync("passenger", "IC-confirm");
 Check(noOrderResponse.Pago.Estado == EstadoPago.Desconocido && noOrderResponse.Compra is null
     && noOrderGateway.QueryCalls == 0 && noOrderGateway.SearchCalls == 1 && noOrderGateway.RefundCalls == 0
@@ -1603,7 +1603,7 @@ Check(noOrderGateway.LastSearchReference == confirmationReference
 
 var searchFailureRepository = new FakeConfirmationRepository(noOrderSnapshot);
 var searchFailureGateway = new FakeMercadoPagoCheckoutClient { SearchException = new HttpRequestException("offline") };
-var searchFailureResponse = await new ConciliacionesPagoService(searchFailureRepository, searchFailureGateway, recoveryClock)
+var searchFailureResponse = await new ConciliacionesPagoService(searchFailureRepository, searchFailureGateway, recoveryClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
     .SincronizarAsync("passenger", "IC-confirm");
 Check(searchFailureResponse.Pago.Estado == EstadoPago.Desconocido && searchFailureResponse.Compra is null
     && searchFailureGateway.SearchCalls == 1 && searchFailureGateway.CreateCalls == 0
@@ -1618,7 +1618,7 @@ var pendingRecoveryRepository = new FakeConfirmationRepository(noOrderSnapshot)
     OnConciliate = (_, _) => pendingRecoveredResult
 };
 var pendingRecoveryGateway = new FakeMercadoPagoCheckoutClient { SearchResponse = pendingRecoveredOrder };
-var pendingRecoveredResponse = await new ConciliacionesPagoService(pendingRecoveryRepository, pendingRecoveryGateway, recoveryClock)
+var pendingRecoveredResponse = await new ConciliacionesPagoService(pendingRecoveryRepository, pendingRecoveryGateway, recoveryClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
     .SincronizarAsync("passenger", "IC-confirm");
 Check(pendingRecoveredResponse.Pago.Estado == EstadoPago.Pendiente && pendingRecoveredResponse.Pago.CheckoutUrl is null
     && pendingRecoveredResponse.Compra is null && pendingRecoveryGateway.CreateCalls == 0,
@@ -1637,7 +1637,7 @@ var realShapeRecoveryRepository = new FakeConfirmationRepository(
     }
 };
 var realShapeRecovered = await new ConciliacionesPagoService(realShapeRecoveryRepository,
-        CreateCheckoutClient(realShapeRecoveryHandler), recoveryClock)
+        CreateCheckoutClient(realShapeRecoveryHandler), recoveryClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
     .SincronizarAsync("passenger", "IC-confirm");
 Check(realShapeRecovered.Pago.Estado == EstadoPago.Pendiente && realShapeRecovered.Pago.CheckoutUrl == realShapeCheckoutUrl
     && realShapeRecovered.Compra is null,
@@ -1648,7 +1648,7 @@ var queryFailureRepository = new FakeConfirmationRepository(noOrderSnapshot with
     Registro = ConfirmationRecord(EstadoPago.Desconocido, 0m, confirmationHoldExpiryUtc, "order-stored")
 });
 var queryFailureGateway = new FakeMercadoPagoCheckoutClient { QueryException = new HttpRequestException("offline") };
-var queryFailureService = new ConciliacionesPagoService(queryFailureRepository, queryFailureGateway, paymentNow);
+var queryFailureService = new ConciliacionesPagoService(queryFailureRepository, queryFailureGateway, paymentNow, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
 var queryFailureResponse = await queryFailureService.SincronizarAsync("passenger", "IC-confirm");
 Check(queryFailureResponse.Pago.Estado == EstadoPago.Desconocido && queryFailureResponse.Compra is null
     && queryFailureRepository.ConciliateCalls == 0 && queryFailureGateway.CreateCalls == 0,
@@ -1661,7 +1661,7 @@ Check(queryFailureGateway.LastQueryOrderId == "order-stored"
 var foreignSnapshotRepository = new FakeConfirmationRepository(null);
 var foreignSnapshotGateway = new FakeMercadoPagoCheckoutClient();
 await CheckThrowsAsync<KeyNotFoundException>(
-    () => new ConciliacionesPagoService(foreignSnapshotRepository, foreignSnapshotGateway, paymentNow)
+    () => new ConciliacionesPagoService(foreignSnapshotRepository, foreignSnapshotGateway, paymentNow, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
         .SincronizarAsync("foreign-passenger", "IC-confirm"),
     "foreign or missing owner snapshot fails as not found before provider access");
 Check(foreignSnapshotGateway.QueryCalls == 0 && foreignSnapshotGateway.RefundCalls == 0,
@@ -1681,7 +1681,7 @@ var approvedRepo = new FakeConfirmationRepository(ConfirmationResult(EstadoPago.
     OnConciliate = (_, _) => approvedResult
 };
 var approvedGateway = new FakeMercadoPagoCheckoutClient { QueryResponses = [approvedOrder] };
-var approvedSync = await new ConciliacionesPagoService(approvedRepo, approvedGateway, paymentNow)
+var approvedSync = await new ConciliacionesPagoService(approvedRepo, approvedGateway, paymentNow, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
     .SincronizarAsync("passenger", "IC-confirm");
 Check(approvedSync.Pago.Estado == EstadoPago.Aprobado && approvedSync.Compra?.CompraId == "CO-confirm"
     && approvedRepo.Events.SequenceEqual(["snapshot", "reconcile"])
@@ -1705,7 +1705,7 @@ var recoveryGateway = new FakeMercadoPagoCheckoutClient
 {
     SearchResponse = ConfirmationOrder(EstadoPago.Aprobado, 350m, "order-1") with { CheckoutUrl = null }
 };
-var recoveredResponse = await new ConciliacionesPagoService(recoveryRepository, recoveryGateway, recoveryClock)
+var recoveredResponse = await new ConciliacionesPagoService(recoveryRepository, recoveryGateway, recoveryClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
     .SincronizarAsync("passenger", "IC-confirm");
 Check(recoveredResponse.Pago.Estado == EstadoPago.Aprobado && recoveredResponse.Compra?.PagoId == "PG-confirm"
     && recoveryRepository.ConciliateCalls == 1 && recoveryGateway.Events.SequenceEqual(["search"])
@@ -1731,7 +1731,7 @@ var lateGateway = new FakeMercadoPagoCheckoutClient
     QueryResponses = [approvedOrder, ConfirmationOrder(EstadoPago.Devuelto, 0m, "order-stored")]
 };
 var lateClock = new FakeTimeProvider(new DateTimeOffset(confirmationHoldExpiryUtc, TimeSpan.Zero));
-var lateSync = await new ConciliacionesPagoService(lateApprovedRepository, lateGateway, lateClock)
+var lateSync = await new ConciliacionesPagoService(lateApprovedRepository, lateGateway, lateClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
     .SincronizarAsync("passenger", "IC-confirm");
 Check(lateSync.Pago.Estado == EstadoPago.Devuelto && lateSync.Compra is null
     && lateApprovedRepository.Events.SequenceEqual(["snapshot", "reconcile", "reconcile"])
@@ -1748,7 +1748,7 @@ var pendingRefundRepository = new FakeConfirmationRepository(ConfirmationResult(
     OnConciliate = (_, _) => refundStillPending
 };
 var pendingRefundGateway = new FakeMercadoPagoCheckoutClient { QueryResponses = [approvedOrder, approvedOrder] };
-var pendingRefundResponse = await new ConciliacionesPagoService(pendingRefundRepository, pendingRefundGateway, lateClock)
+var pendingRefundResponse = await new ConciliacionesPagoService(pendingRefundRepository, pendingRefundGateway, lateClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
     .SincronizarAsync("passenger", "IC-confirm");
 Check(pendingRefundResponse.Pago.Estado == EstadoPago.DevolucionPendiente
     && pendingRefundResponse.Compra is null && pendingRefundGateway.Events.SequenceEqual(["get", "refund", "get"]),
@@ -1763,7 +1763,7 @@ var refundFailureGateway = new FakeMercadoPagoCheckoutClient
 {
     QueryResponses = [approvedOrder], RefundException = new HttpRequestException("refund unavailable")
 };
-var refundFailureResponse = await new ConciliacionesPagoService(refundFailureRepository, refundFailureGateway, lateClock)
+var refundFailureResponse = await new ConciliacionesPagoService(refundFailureRepository, refundFailureGateway, lateClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
     .SincronizarAsync("passenger", "IC-confirm");
 Check(refundFailureResponse.Pago.Estado == EstadoPago.DevolucionPendiente
     && refundFailureResponse.Compra is null && refundFailureGateway.Events.SequenceEqual(["get", "refund"])
@@ -1776,7 +1776,7 @@ using (var canceledSync = new CancellationTokenSource())
     var canceledSyncRepository = new FakeConfirmationRepository(noOrderSnapshot);
     var canceledSyncGateway = new FakeMercadoPagoCheckoutClient();
     await CheckThrowsAsync<OperationCanceledException>(
-        () => new ConciliacionesPagoService(canceledSyncRepository, canceledSyncGateway, paymentNow)
+        () => new ConciliacionesPagoService(canceledSyncRepository, canceledSyncGateway, paymentNow, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
             .SincronizarAsync("passenger", "IC-confirm", canceledSync.Token),
         "caller cancellation propagates through synchronization");
     Check(canceledSyncRepository.Events.Count == 0 && canceledSyncGateway.Events.Count == 0,
@@ -1848,7 +1848,7 @@ static HttpResponseMessage ExpCanceledOk(HttpRequestMessage request, Cancellatio
             return JsonResponse(HttpStatusCode.OK, "{}");
         return JsonResponse(HttpStatusCode.OK, getBody(canceledByProvider));
     });
-    var service = new ConciliacionesPagoService(repository, CreateCheckoutClient(handler), clock);
+    var service = new ConciliacionesPagoService(repository, CreateCheckoutClient(handler), clock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
     return (repository, reconciled, requests, service);
 }
 
@@ -1973,7 +1973,7 @@ FakeConfirmationRepository ExpFakeRepository() => new(ConfirmationResult(EstadoP
         confirmationHoldExpiryUtc, null, false)
 };
 var expFakeOk = ExpFakeGateway(ConfirmationOrder(EstadoPago.Rechazado, 0m, "order-stored"));
-var expFakeOkResponse = await new ConciliacionesPagoService(ExpFakeRepository(), expFakeOk, expExpiredClock)
+var expFakeOkResponse = await new ConciliacionesPagoService(ExpFakeRepository(), expFakeOk, expExpiredClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
     .SincronizarAsync("passenger", "IC-confirm");
 Check(expFakeOkResponse.Pago.Estado == EstadoPago.Rechazado && expFakeOk.Events.SequenceEqual(["get", "cancel"])
     && expFakeOk.LastCancelKey == ConciliacionesPagoService.ClaveCancelacion(expCreationKey),
@@ -1991,14 +1991,14 @@ foreach (var unverified in new[]
 {
     var unverifiedGateway = ExpFakeGateway(unverified.Item2);
     var unverifiedRepository = ExpFakeRepository();
-    var unverifiedResponse = await new ConciliacionesPagoService(unverifiedRepository, unverifiedGateway, expExpiredClock)
+    var unverifiedResponse = await new ConciliacionesPagoService(unverifiedRepository, unverifiedGateway, expExpiredClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
         .SincronizarAsync("passenger", "IC-confirm");
     Check(unverifiedGateway.CancelCalls == 1 && unverifiedResponse.Pago.Estado == EstadoPago.Pendiente
         && unverifiedRepository.ConciliateCalls == 1,
         $"a cancel result that does not verify ({unverified.Item1}) is ignored and the order is reconciled as read");
 }
 var expLiveFake = ExpFakeGateway(ConfirmationOrder(EstadoPago.Rechazado, 0m, "order-stored"));
-await new ConciliacionesPagoService(ExpFakeRepository(), expLiveFake, expLiveClock).SincronizarAsync("passenger", "IC-confirm");
+await new ConciliacionesPagoService(ExpFakeRepository(), expLiveFake, expLiveClock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") }).SincronizarAsync("passenger", "IC-confirm");
 Check(expLiveFake.CancelCalls == 0, "live hold never reaches the cancel call");
 
 // Clave de idempotencia estable derivada de la ClaveCreacion persistida.
@@ -2281,7 +2281,7 @@ static ConciliacionesPagoController CreateSyncController(IConciliacionesPagoServ
 
 static ItinerarioDto CreateQuote(decimal firstPrice, decimal secondPrice)
 {
-    var start = new DateTime(2026, 11, 16, 8, 0, 0);
+    var start = new DateTime(2026, 11, 16, 18, 0, 0);
     return new ItinerarioDto
     {
         Salida = start,
@@ -2331,7 +2331,8 @@ static PagosService CreatePaymentService(
     TimeProvider timeProvider)
 {
     repository.NowUtc = timeProvider.GetUtcNow().UtcDateTime;
-    return new PagosService(repository, quotes, gateway, timeProvider);
+    return new PagosService(repository, quotes, gateway, timeProvider,
+        new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
 }
 
 static RegistroPago CreatePaymentRecord(string id, EstadoPago state, DateTime holdExpiry, string? checkoutUrl)

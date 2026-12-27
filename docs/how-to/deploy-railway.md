@@ -75,6 +75,27 @@ Notas:
 - En Production los tiempos son 15 s de conexión y 30 s por comando; el pre-deploy usa 300 s por comando.
 - `ASPNETCORE_ENVIRONMENT=Production` ya lo fija el `Dockerfile`.
 
+### Migración `IndicesClavesForaneas` interrumpida
+
+MySQL no revierte el DDL. Si el pre-deploy se corta después de que la migración cambió las dos tablas y antes de anotarla en el historial, todos los deploys siguientes fallan con `Duplicate key name 'IX_asignacion_abonos_pasajero_id'`. No hace falta recrear la base. En la consola de MySQL, sobre la base de la aplicación:
+
+1. Confirmá que existen los dos índices nuevos:
+
+   ```sql
+   SHOW INDEX FROM `asignacion_abonos` WHERE Key_name IN ('IX_asignacion_abonos_pasajero_id', 'uq_asignacion_abonos_vigente');
+   SHOW INDEX FROM `intento_compra` WHERE Key_name = 'uq_intento_compra_usuario_clave';
+   ```
+
+   Tienen que aparecer `IX_asignacion_abonos_pasajero_id`, `uq_asignacion_abonos_vigente` empezando por `clave_itinerario` y `uq_intento_compra_usuario_clave` empezando por `clave_creacion`.
+2. Solo si se cumplen los tres, anotá la migración y redesplegá:
+
+   ```sql
+   INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
+   VALUES ('20261226232715_IndicesClavesForaneas', '10.0.11');
+   ```
+
+Si se cortó antes (falta `IX_asignacion_abonos_pasajero_id`), no hagas nada a mano: redesplegá, la migración se vuelve a aplicar sola.
+
 ## 4. Recrear la base
 
 > **Advertencia:** borra **todos** los datos del despliegue. Es solo para la demo con datos ficticios.

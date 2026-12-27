@@ -39,6 +39,10 @@ public sealed class PagosController : ControllerBase
         {
             return Conflict(exception.Cotizacion);
         }
+        catch (ServicioYaSalioException)
+        {
+            return Conflict(ServicioYaSalioException.MensajeCompra);
+        }
         catch (CotizacionNoDisponibleException)
         {
             return Conflict("El intento venció o la selección ya no está disponible.");

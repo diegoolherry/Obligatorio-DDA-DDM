@@ -48,6 +48,8 @@ public sealed class PagoResponseDto
     public string Moneda { get; set; } = "UYU";
     public string? CheckoutUrl { get; set; }
     public DateTime HoldVenceEn { get; set; }
+    // FIN-047: el viaje de este pago pendiente ya salió; la API no envía su checkout.
+    public bool ServicioSalido { get; set; }
 }
 
 public sealed class TicketEmitidoDto
@@ -88,5 +90,5 @@ public sealed class IntentoPendienteResponseDto
     public PagoResponseDto? Pago { get; set; }
 }
 
-public enum TipoResultadoCompra { Exito, CotizacionModificada, Ambiguo, Error, SinPendiente }
+public enum TipoResultadoCompra { Exito, CotizacionModificada, Ambiguo, Error, SinPendiente, ServicioSalido }
 public sealed record ResultadoCompra<T>(TipoResultadoCompra Tipo, T? Datos, int? EstadoHttp, string Mensaje, CotizarCompraResponseDto? Cotizacion = null);

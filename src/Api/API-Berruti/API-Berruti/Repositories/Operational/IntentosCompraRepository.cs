@@ -185,6 +185,8 @@ public class IntentosCompraRepository : IIntentosCompraRepository, ISeleccionCom
             pasajeroId = await BuscarPasajeroActivoAsync(identificadorPublico, cancellationToken);
             var bloqueadas = await BloquearSalidasAsync(itinerario, transaccion, cancellationToken);
 
+            solicitud?.ExigirSinPartir?.Invoke();
+
             // Con los locks tomados y antes de reservar asientos o consumir el contador: una clave ya usada
             // devuelve el intento guardado (la transacción de solo lectura se revierte al liberarla).
             if (claveCreacion is { } clave &&
@@ -205,10 +207,14 @@ public class IntentosCompraRepository : IIntentosCompraRepository, ISeleccionCom
 
             (agregado, holds) = await AsignarAsientosAsync(intento.Id, itinerario, serviciosPorId, asientosElegidos, ahoraUtc, cancellationToken);
 
+            // El contador y los asientos también pueden hacer esperar.
+            solicitud?.ExigirSinPartir?.Invoke();
             contexto.IntentosCompra.Add(intento);
             contexto.TramosIntentoCompra.AddRange(agregado);
             contexto.HoldsAsiento.AddRange(holds);
             await contexto.SaveChangesAsync(cancellationToken);
+            // La inserción puede esperar las filas padre (usuario, servicio): última comprobación antes de confirmar.
+            solicitud?.ExigirSinPartir?.Invoke();
             await transaccion.CommitAsync(cancellationToken);
             return new CreacionIntento(new IniciarIntentoCompraResponseDto
             {

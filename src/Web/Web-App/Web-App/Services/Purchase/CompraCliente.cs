@@ -10,6 +10,9 @@ namespace Web_App.Services.Purchase;
 public sealed class CompraCliente
 {
     private const string ErrorSeguro = "La API no pudo completar la compra. Revisá la conexión y verificá el estado del mismo intento.";
+    // Contrato de la API (docs/reference/api.md, FIN-047): 400 al crear el intento; 409 al cotizar o iniciar el pago.
+    private const string RechazoServicioSalido = "El servicio ya salió; no se puede comprar.";
+    internal const string AvisoServicioSalido = "Este servicio ya salió y no se puede comprar. Buscá otro viaje.";
     internal static readonly TimeSpan EsperaCreacionPago = TimeSpan.FromSeconds(60);
     private static readonly JsonSerializerOptions Json = CrearJson();
     private readonly ISesionCliente sesion;
@@ -23,7 +26,8 @@ public sealed class CompraCliente
         IReadOnlyList<SeleccionTramoCompraDto> tramos, Guid? claveCreacion = null)
     {
         var resultado = await EnviarAsync<IniciarIntentoCompraResponseDto>(HttpMethod.Post, "/api/intentos-compra",
-            new IniciarIntentoCompraRequestDto { ClaveCreacion = claveCreacion, Tramos = tramos.ToList() }, ambigua: true);
+            new IniciarIntentoCompraRequestDto { ClaveCreacion = claveCreacion, Tramos = tramos.ToList() }, ambigua: true,
+            estadoServicioSalido: (int)HttpStatusCode.BadRequest);
         if (resultado.Tipo != TipoResultadoCompra.Exito || resultado.Datos is not { } intento) return resultado;
 
         return EsIntentoValido(intento)
@@ -63,7 +67,8 @@ public sealed class CompraCliente
     }
 
     public Task<ResultadoCompra<CotizarCompraResponseDto>> ObtenerCotizacionAsync(string intentoId) =>
-        EnviarAsync<CotizarCompraResponseDto>(HttpMethod.Get, Ruta(intentoId, "/cotizacion"), cuerpo: null, ambigua: false);
+        EnviarAsync<CotizarCompraResponseDto>(HttpMethod.Get, Ruta(intentoId, "/cotizacion"), cuerpo: null, ambigua: false,
+            estadoServicioSalido: (int)HttpStatusCode.Conflict);
 
     public async Task<ResultadoCompra<PagoResponseDto>> IniciarPagoAsync(string intentoId, string huella)
     {
@@ -75,7 +80,9 @@ public sealed class CompraCliente
             JsonSerializer.Serialize(new IniciarPagoRequestDto { HuellaCotizacionAceptada = huella }, Json), EsperaCreacionPago);
         if (!respuesta.Exito && respuesta.EstadoHttp == (int)HttpStatusCode.Conflict)
         {
+            if (respuesta.MotivoApi == RechazoServicioSalido) return Salido<PagoResponseDto>(respuesta.EstadoHttp);
             var actual = await ObtenerCotizacionAsync(intentoId);
+            if (actual.Tipo == TipoResultadoCompra.ServicioSalido) return Salido<PagoResponseDto>(actual.EstadoHttp);
             return actual.Tipo == TipoResultadoCompra.Exito
                 ? new(TipoResultadoCompra.CotizacionModificada, default, respuesta.EstadoHttp,
                     "El precio cambió. Revisá y aceptá nuevamente la cotización vigente.", actual.Datos)
@@ -118,13 +125,20 @@ public sealed class CompraCliente
         };
     }
 
-    private async Task<ResultadoCompra<T>> EnviarAsync<T>(HttpMethod metodo, string ruta, object? cuerpo, bool ambigua)
+    private async Task<ResultadoCompra<T>> EnviarAsync<T>(HttpMethod metodo, string ruta, object? cuerpo, bool ambigua,
+        int? estadoServicioSalido = null)
     {
         if (string.IsNullOrEmpty(ruta)) return Error<T>(null, "El intento de compra no es válido.");
         var json = cuerpo is null ? null : JsonSerializer.Serialize(cuerpo, Json);
         var respuesta = await sesion.SolicitarAutenticadaAsync(metodo, ruta, json);
+        if (!respuesta.Exito && estadoServicioSalido is not null && respuesta.EstadoHttp == estadoServicioSalido
+            && respuesta.MotivoApi == RechazoServicioSalido)
+            return Salido<T>(respuesta.EstadoHttp);
         return Convertir<T>(respuesta, ambigua);
     }
+
+    private static ResultadoCompra<T> Salido<T>(int? status) =>
+        new(TipoResultadoCompra.ServicioSalido, default, status, AvisoServicioSalido);
 
     private static ResultadoCompra<T> Convertir<T>(RespuestaApiAdministracion respuesta, bool ambigua)
     {

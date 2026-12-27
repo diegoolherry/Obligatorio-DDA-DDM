@@ -93,8 +93,7 @@ public sealed class VentasMostradorRepository(
 
             // Los bloqueos pueden demorar: el corte por hora de salida se decide con la hora de este momento.
             var confirmadoUtc = AhoraUtc();
-            if (itinerario.Salida <= TimeZoneInfo.ConvertTimeFromUtc(confirmadoUtc, parametros.ZonaHoraria))
-                throw new ServicioYaSalioException();
+            ReglaSalida.Exigir([itinerario.Salida], confirmadoUtc, parametros);
             var plan = EmisionCompra.PrepararEfectivo(pago, precios,
                 tramos.OrderBy(t => t.Orden).ToList(), compraId, compraServicioIds, ticketIds, confirmadoUtc);
 
@@ -124,6 +123,8 @@ public sealed class VentasMostradorRepository(
             });
             contexto.AddRange(nuevos);
             await contexto.SaveChangesAsync(cancellationToken);
+            // La inserción puede esperar las filas padre (agencia, servicio): última comprobación antes de confirmar.
+            ReglaSalida.Exigir([itinerario.Salida], reloj, parametros);
             await transaccion.CommitAsync(cancellationToken);
             return (compraId, false);
         }

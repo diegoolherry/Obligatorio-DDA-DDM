@@ -60,9 +60,13 @@ internal static class IntervalSalesChecks
         var attempt = await before.Buy(service);
         check("FIN-036: one minute before the departure the service can still be bought", attempt.IntentoId.Length > 0 && before.Repo.Holds.Count == 1);
 
+        var exact = world.Create();
+        exact.Clock.Advance(departureUtc - exact.Clock.Now.UtcDateTime);
+        await Expect<ServicioYaSalioException>(() => exact.Buy(service), "FIN-047: at the departure instant the service already departed");
+
         var after = world.Create();
         after.Clock.Advance(departureUtc.AddMinutes(1) - after.Clock.Now.UtcDateTime);
-        await Expect<ArgumentException>(() => after.Buy(service), "FIN-036: a service that already departed is rejected as not offered");
+        await Expect<ServicioYaSalioException>(() => after.Buy(service), "FIN-036: a service that already departed is rejected as departed");
         check("FIN-036: the rejected departed purchase reserves nothing", after.Repo.Holds.Count == 0);
 
         var otherDay = world.Create();
@@ -443,7 +447,7 @@ internal sealed class GeneratedWorld
         tariffs.AddRange((extraTramos ?? []).Where(t => !generated.Contains(t.Id) && t.Id != skipTariffFor)
             .Select((t, index) => new Tarifa { TramoId = t.Id, Importe = 50m + index, VigenteDesde = day, VigenteHasta = day.AddYears(1) }));
         var search = new ItinerariosService(new SearchMemory(Paradas, tramos.Values.ToList(), services, tariffs), clock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
-        return new Scenario(clock, repo, new IntentosCompraService(repo, search));
+        return new Scenario(clock, repo, new IntentosCompraService(repo, search, clock, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") }));
     }
 }
 

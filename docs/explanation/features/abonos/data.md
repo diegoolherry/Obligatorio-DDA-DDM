@@ -61,7 +61,7 @@ No se guarda dinero: `iniciales` y `saldo` son viajes. El código no tiene preci
 | `creado_utc` | datetime(6) | Alta | — | UTC | `FabricaAbonos` |
 | `reemplazada_utc` | datetime(6) nulo | Momento del reemplazo | con valor si y solo si `vigente` es nulo | UTC | `ReemplazarAsync` |
 
-`uq_asignacion_abonos_vigente` (pasajero, clave, `vigente_desde`, `vigente`) permite a lo sumo un conjunto vigente. MySQL admite repetir nulos, así que conserva el historial.
+`uq_asignacion_abonos_vigente` (clave, pasajero, `vigente_desde`, `vigente`; `pasajero_id` no lo encabeza y tiene su propio índice, FIN-047) permite a lo sumo un conjunto vigente. MySQL admite repetir nulos, así que conserva el historial.
 
 ## abono
 

@@ -456,7 +456,7 @@ static async Task<CompraPrueba> PrepararPagoAsync(PurchaseFixture fixture, Reloj
     var contadores = new ContadoresRepository(contexto, new Correlativo());
     var intentos = new IntentosCompraRepository(contexto, contadores, new ParametrosCompra { HoldMinutos = 15 }, reloj);
     var itinerarios = new ItinerariosService(new BusquedaItinerariosRepository(contexto), TimeProvider.System, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
-    var servicioIntentos = new IntentosCompraService(intentos, itinerarios);
+    var servicioIntentos = new IntentosCompraService(intentos, itinerarios, reloj, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
     var intento = (await servicioIntentos.CrearAsync(fixture.Pasajero, new IniciarIntentoCompraRequestDto
     {
         Tramos =
@@ -465,12 +465,13 @@ static async Task<CompraPrueba> PrepararPagoAsync(PurchaseFixture fixture, Reloj
             new SeleccionTramoCompraDto { Orden = 2, ServicioId = fixture.ServicioAsignado }
         ]
     })).Intento;
-    var cotizaciones = new CotizacionesCompraService(servicioIntentos, itinerarios, reloj);
+    var cotizaciones = new CotizacionesCompraService(servicioIntentos, itinerarios, reloj, new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
     var cotizacion = await cotizaciones.CotizarAsync(fixture.Pasajero, intento.IntentoId);
     var asientoAsignado = await contexto.TramosIntentoCompra.AsNoTracking()
         .Where(t => t.IntentoId == intento.IntentoId && t.ServicioId == fixture.ServicioAsignado)
         .Select(t => t.NumeroAsiento).SingleAsync();
-    var pagos = new PagosRepository(contexto, intentos, contadores, new Correlativo(), reloj);
+    var pagos = new PagosRepository(contexto, intentos, contadores, new Correlativo(), reloj,
+        new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") });
     var registro = await pagos.ReservarAsync(fixture.Pasajero, cotizacion, cotizacion.HuellaCotizacion);
     var pendiente = new OrdenCheckoutMercadoPago
     {
@@ -492,7 +493,8 @@ static async Task<RegistroPago> ReservarDeNuevoAsync(PurchaseFixture fixture, Re
     await using var contexto = CrearContexto(fixture.ConnectionString);
     var contadores = new ContadoresRepository(contexto, new Correlativo());
     var intentos = new IntentosCompraRepository(contexto, contadores, new ParametrosCompra { HoldMinutos = 15 }, reloj);
-    return await new PagosRepository(contexto, intentos, contadores, new Correlativo(), reloj)
+    return await new PagosRepository(contexto, intentos, contadores, new Correlativo(), reloj,
+        new API_Berruti.Services.Location.ParametrosUbicacion { ZonaHoraria = TimeZoneInfo.FindSystemTimeZoneById("America/Montevideo") })
         .ReservarAsync(fixture.Pasajero, prueba.Cotizacion, prueba.Cotizacion.HuellaCotizacion);
 }
 

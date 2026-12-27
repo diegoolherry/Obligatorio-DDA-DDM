@@ -1,6 +1,7 @@
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Operational;
+using API_Berruti.Services.Location;
 
 namespace API_Berruti.Services.Operational;
 
@@ -10,13 +11,16 @@ public sealed class PagosService : IPagosService
     private readonly ICotizacionesCompraService _cotizaciones;
     private readonly IMercadoPagoCheckoutClient _checkout;
     private readonly TimeProvider _timeProvider;
+    private readonly ParametrosUbicacion _parametros;
 
     public PagosService(
         IPagosRepository pagos,
         ICotizacionesCompraService cotizaciones,
         IMercadoPagoCheckoutClient checkout,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ParametrosUbicacion parametros)
     {
+        _parametros = parametros;
         _pagos = pagos;
         _cotizaciones = cotizaciones;
         _checkout = checkout;
@@ -39,7 +43,12 @@ public sealed class PagosService : IPagosService
         cancellationToken.ThrowIfCancellationRequested();
         var actual = await _pagos.ConsultarActualAsync(identificadorPublico, intentoId, cancellationToken);
         if (actual is not null && actual.Pago.Estado != EstadoPago.Rechazado)
-            return CrearRespuesta(actual);
+        {
+            // Volver a iniciar un pago pendiente entrega su checkout; los demás estados solo informan lo ocurrido.
+            if (actual.Pago.Estado == EstadoPago.Pendiente && actual.Salida is { } salida)
+                ReglaSalida.Exigir([salida], _timeProvider, _parametros);
+            return Responder(actual);
+        }
 
         var cotizacion = await _cotizaciones.CotizarAsync(identificadorPublico, intentoId, cancellationToken);
         if (!string.Equals(cotizacion.IntentoId, intentoId, StringComparison.Ordinal) ||
@@ -54,7 +63,7 @@ public sealed class PagosService : IPagosService
             solicitud.HuellaCotizacionAceptada,
             cancellationToken);
         if (!reserva.EsNuevo)
-            return CrearRespuesta(reserva);
+            return Responder(reserva);
 
         OrdenCheckoutMercadoPago orden;
         try
@@ -78,18 +87,18 @@ public sealed class PagosService : IPagosService
         }
         catch (Exception ex) when (EsFalloAmbiguoDelProveedor(ex))
         {
-            return CrearRespuesta(reserva);
+            return Responder(reserva);
         }
 
         if (!OrdenCoincideConPago(orden, reserva.Pago))
-            return CrearRespuesta(reserva);
+            return Responder(reserva);
 
         var registrado = await _pagos.RegistrarOrdenAsync(
             identificadorPublico,
             reserva.Pago.Id,
             orden,
             cancellationToken);
-        return CrearRespuesta(registrado);
+        return Responder(registrado);
     }
 
     public async Task<PagoResponseDto?> ConsultarActualAsync(
@@ -104,14 +113,19 @@ public sealed class PagosService : IPagosService
 
         cancellationToken.ThrowIfCancellationRequested();
         var actual = await _pagos.ConsultarActualAsync(identificadorPublico, intentoId, cancellationToken);
-        return actual is null ? null : CrearRespuesta(actual);
+        return actual is null ? null : Responder(actual);
     }
 
-    private PagoResponseDto CrearRespuesta(RegistroPago registro)
+    private PagoResponseDto Responder(RegistroPago registro) =>
+        CrearRespuesta(registro, _timeProvider.GetUtcNow().UtcDateTime, _parametros);
+
+    // Único armado del pago que ve el pasajero (inicio, consulta, pendiente y sincronización): decide el checkout.
+    internal static PagoResponseDto CrearRespuesta(RegistroPago registro, DateTime ahoraUtc, ParametrosUbicacion parametros)
     {
         var pago = registro.Pago;
-        var ahoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        var urlVigente = pago.Estado == EstadoPago.Pendiente &&
+        var salido = pago.Estado == EstadoPago.Pendiente && registro.Salida is { } salida &&
+            ReglaSalida.Salio([salida], ahoraUtc, parametros);
+        var urlVigente = pago.Estado == EstadoPago.Pendiente && !salido &&
             ReglasInicioPago.HoldVigente(registro.HoldVenceEn, ahoraUtc);
         return new PagoResponseDto
         {
@@ -121,7 +135,8 @@ public sealed class PagosService : IPagosService
             Importe = pago.ImporteEsperado,
             Moneda = pago.Moneda,
             CheckoutUrl = urlVigente ? pago.CheckoutUrl : null,
-            HoldVenceEn = registro.HoldVenceEn
+            HoldVenceEn = registro.HoldVenceEn,
+            ServicioSalido = salido
         };
     }
 

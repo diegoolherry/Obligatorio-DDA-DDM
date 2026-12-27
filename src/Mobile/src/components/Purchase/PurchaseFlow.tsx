@@ -1,7 +1,7 @@
 ﻿import { Alert, Linking, Text, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
-import { buildSeatSelection, canFinishPurchase } from '../../services/Purchase/PurchaseService';
+import { buildSeatSelection, canFinishPurchase, departedMessage } from '../../services/Purchase/PurchaseService';
 import type { PurchaseFinalization, PurchaseService } from '../../services/Purchase/PurchaseService';
 import { newIdValidacion as newCreationKey } from '../../services/TicketValidation/TicketValidationFlow';
 import type {
@@ -29,6 +29,9 @@ const safeCheckoutUrl = (value: string | null | undefined): string | undefined =
     return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : undefined;
   } catch { return undefined; }
 };
+// FIN-047: a payment marked by the API as departed keeps cancel and verify, never the checkout or a retry.
+const departedBy = (payment: PagoResponseDto | null | undefined) =>
+  payment?.servicioSalido ? { message: departedMessage, mayHavePayment: true } : undefined;
 const deadline = (value: string) => {
   const date = new Date(value);
   return Number.isFinite(date.getTime())
@@ -57,8 +60,12 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   const [confirmedLegs, setConfirmedLegs] = useState<Record<number, boolean>>({});
   // Request kept only while its create is ambiguous: retrying it with the same key never creates a second hold.
   const [creation, setCreation] = useState<{ key: string; tramos: SeleccionTramoCompraDto[] }>();
+  // FIN-047: once the service departed nothing that reserves, quotes or pays again is offered. A payment may still
+  // exist after the payment start (or the cancellation) was refused, so it stays verifiable.
+  const [departed, setDeparted] = useState<{ message: string; mayHavePayment: boolean } | undefined>(() => departedBy(pending?.pago));
+  const noticeIfDeparted = (next: PagoResponseDto) => setDeparted(current => departedBy(next) ?? current);
   const mustConfirmSeats = state === 'seatConflict';
-  const choosingSeats = !pending && !attempt && seatLegs.length > 0 && (state === 'idle' || state === 'seatConflict' || state === 'error');
+  const choosingSeats = !departed && !pending && !attempt && seatLegs.length > 0 && (state === 'idle' || state === 'seatConflict' || state === 'error');
   const seatsBlocked = seatLegs.some(leg => {
     const load = seatPlans[leg.orden];
     // Like the Web, any failed plan blocks the start until it is retried: the seat cannot be validated without it.
@@ -138,6 +145,9 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
     finally { creating.current = false; }
     if (!result.ok) {
       if (result.kind === 'ambiguous') { setState('uncertainCreate'); setMessage(result.message); return; }
+      if (result.kind === 'departed') {
+        setCreation(undefined); setDeparted({ message: result.message, mayHavePayment: false }); setState('error'); return;
+      }
       // A retry that fails for another reason does not prove the first create failed: keep the same request and key.
       if (retry && result.kind === 'error') { setState('uncertainCreate'); setMessage(`${result.message} El intento original sigue sin confirmar.`); return; }
       setCreation(undefined);
@@ -163,6 +173,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
     if (!id || (busy && state !== 'creatingAttempt')) return;
     setMessage(''); setState('loadingQuote');
     const result = await service.getQuote(id);
+    if (!result.ok && result.kind === 'departed') { setDeparted({ message: result.message, mayHavePayment: false }); setState('error'); return; }
     if (!result.ok) { setState(result.kind === 'unknown' ? 'unknown' : 'error'); setMessage(result.message); return; }
     setQuote(result.data);
     if (new Date(result.data.holdVenceEn).getTime() <= Date.now()) {
@@ -181,22 +192,29 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       setQuote(result.quote); setState('consent'); setMessage('El precio cambió. Revise y aceptá nuevamente la cotización vigente.'); return;
     }
     if (result.kind === 'unknown') { setState('unknown'); setMessage(result.message); return; }
+    if (result.kind === 'departed') { setDeparted({ message: result.message, mayHavePayment: true }); setState('error'); return; }
     if (result.kind === 'error') { setState('error'); setMessage(result.message); return; }
     setPayment(result.payment);
+    noticeIfDeparted(result.payment);
     if (result.payment.estado === 'rechazado') setState('rejected');
     else setState('pending');
   }
 
   async function syncPayment() {
     if (!attempt || busy) return;
+    const previousState = state;
     setMessage(''); setState('syncing');
     const result = await service.syncPayment(attempt.intentoId);
-    if (!result.ok) { setState(result.kind === 'unknown' ? 'unknown' : 'pending'); setMessage(result.message); return; }
+    if (!result.ok) {
+      setState(result.kind === 'unknown' ? 'unknown' : departed && previousState === 'error' ? 'error' : 'pending');
+      setMessage(result.message); return;
+    }
     const paymentResult = result.data.pago;
     if (paymentResult.intentoId !== attempt.intentoId) {
       setState('unknown'); setMessage('La respuesta no corresponde al intento actual. Verifique el mismo intento.'); return;
     }
     setPayment(paymentResult);
+    noticeIfDeparted(paymentResult);
     if (paymentResult.estado === 'aprobado') {
       const confirmed = result.data.compra;
       const tickets = confirmed?.tickets ?? [];
@@ -230,7 +248,10 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
     const previousState = state;
     setMessage(''); setState('canceling');
     const result = await service.cancelAttempt(attempt.intentoId);
-    if (!result.ok) { setState(previousState); setMessage(result.message); return; }
+    if (!result.ok) {
+      if (result.status === 409) setDeparted(current => current && { ...current, mayHavePayment: true });
+      setState(previousState); setMessage(result.message); return;
+    }
     onCancel?.();
     if (!onCancel) onFinalize('expired');
   }
@@ -263,7 +284,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           ))}
         </View>
       )}
-      {((state === 'idle' && !pending) || (state === 'error' && !attempt) || state === 'seatConflict') && (
+      {!departed && ((state === 'idle' && !pending) || (state === 'error' && !attempt) || state === 'seatConflict') && (
         <Button label={state === 'seatConflict' ? 'Reintentar compra con esta selección' : 'Iniciar compra'} disabled={busy || (seatLegs.length > 0 && seatsBlocked)} onPress={() => void createAttempt()} />
       )}
       {state === 'creatingAttempt' && <Button label="Creando intento…" loading onPress={() => {}} />}
@@ -280,7 +301,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           {quote?.cambioPrecio && <Banner kind="warning">El precio cambió desde la reserva. Revise el valor vigente antes de continuar.</Banner>}
           {expired ? <Banner kind="error">El hold original venció. No se puede extender.</Banner>
             : state === 'rejected'
-              ? <Button label="Revisar precio y reintentar" disabled={busy} onPress={() => void loadQuote()} />
+              ? !departed && <Button label="Revisar precio y reintentar" disabled={busy} onPress={() => void loadQuote()} />
               : <Button label="Acepto el precio y continuar" disabled={state !== 'consent'} onPress={() => void acceptQuote()} />}
         </View>
       )}
@@ -288,13 +309,18 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       {(state === 'pending' || state === 'unknown') && (
         <View className="gap-2">
           <Banner kind="warning" children={`${state === 'unknown' ? 'No se pudo confirmar el inicio o el estado del pago.' : 'El pago sigue pendiente de confirmación.'} Vuelva a esta aplicación y verifique el mismo intento; no se creará otro pago.`} />
-          {link && <Button label="Abrir checkout TEST" variant="secondary" onPress={() => void openCheckout(link)} />}
+          {link && !departed && <Button label="Abrir checkout TEST" variant="secondary" onPress={() => void openCheckout(link)} />}
           <Button label={busy ? 'Verificando…' : 'Verificar pago'} loading={busy} onPress={() => void syncPayment()} />
         </View>
       )}
       {state === 'syncing' && <Text accessibilityLiveRegion="polite" className="text-base text-ink-900">Verificando el pago con la API…</Text>}
       {state === 'canceling' && <Text accessibilityLiveRegion="polite" className="text-base text-ink-900">Confirmando la cancelación…</Text>}
-      {state === 'rejected' && <View className="gap-2"><Banner kind="error">El pago fue rechazado; no se emitieron tickets. Puede reintentar solo dentro del hold original.</Banner><Button label="Revisar cotización para reintentar" disabled={expired || busy} onPress={() => void loadQuote()} /></View>}
+      {state === 'rejected' && (
+        <View className="gap-2">
+          <Banner kind="error">{departed ? 'El pago fue rechazado; no se emitieron tickets.' : 'El pago fue rechazado; no se emitieron tickets. Puede reintentar solo dentro del hold original.'}</Banner>
+          {!departed && <Button label="Revisar cotización para reintentar" disabled={expired || busy} onPress={() => void loadQuote()} />}
+        </View>
+      )}
       {state === 'refundPending' && <Banner kind="warning">La aprobación requiere una devolución pendiente; todavía no se confirmó la compra ni se emitieron tickets.</Banner>}
       {state === 'refundPending' && <Button label="Verificar devolución" disabled={busy} onPress={() => void syncPayment()} />}
       {state === 'refunded' && <Banner kind="info">La devolución fue confirmada por la API. No se emitieron tickets.</Banner>}
@@ -306,7 +332,9 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           ))}
         </View>
       )}
-      {(state === 'uncertainCreate' || state === 'error') && <Banner kind="error">{message || 'No se pudo completar la operación.'}</Banner>}
+      {departed && !['confirmed', 'refundPending', 'refunded'].includes(state) && <Banner kind="error">{departed.message}</Banner>}
+      {departed?.mayHavePayment && state === 'error' && attempt && <Button label="Verificar pago" disabled={busy} onPress={() => void syncPayment()} />}
+      {(state === 'uncertainCreate' || (state === 'error' && !departed)) && <Banner kind="error">{message || 'No se pudo completar la operación.'}</Banner>}
       {state === 'uncertainCreate' && <Banner kind="warning">No vuelva a crear otro intento automáticamente.</Banner>}
       {state === 'uncertainCreate' && creation && (
         <View className="gap-1">
@@ -314,10 +342,10 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           <Button label="Reintentar la misma solicitud" onPress={() => void retryCreation()} />
         </View>
       )}
-      {message && state !== 'error' && state !== 'uncertainCreate' && state !== 'seatConflict' && <Text accessibilityLiveRegion="polite" className="text-sm text-error-700">{message}</Text>}
-      {state === 'error' && attempt && <Button label="Reintentar consulta de precio" disabled={busy} onPress={() => void loadQuote()} />}
+      {message && (state !== 'error' || departed) && state !== 'uncertainCreate' && state !== 'seatConflict' && <Text accessibilityLiveRegion="polite" className="text-sm text-error-700">{message}</Text>}
+      {state === 'error' && attempt && !departed && <Button label="Reintentar consulta de precio" disabled={busy} onPress={() => void loadQuote()} />}
       {(state === 'uncertainCreate' || (state === 'error' && !attempt)) && onDiscard && (
-        <Button label="Volver a los resultados" variant="secondary" onPress={onDiscard} />
+        <Button label={departed ? 'Buscar otro viaje' : 'Volver a los resultados'} variant="secondary" onPress={onDiscard} />
       )}
       {canFinalize ? (
         <Button label={state === 'confirmed' ? 'Finalizar compra y buscar otro viaje' : state === 'refunded' ? 'Cerrar devolución y buscar otro viaje' : 'Cerrar intento y elegir otro viaje'} variant="secondary" disabled={busy} onPress={() => {
@@ -325,9 +353,9 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           const reason: PurchaseFinalization = state === 'confirmed' ? 'confirmed' : state === 'refunded' ? 'refunded' : 'expired';
           onFinalize(reason);
         }} />
-      ) : <Button label="Volver a itinerarios" variant="secondary" disabled={busy} onPress={onClose} />}
+      ) : !(departed && !attempt) && <Button label="Volver a itinerarios" variant="secondary" disabled={busy} onPress={onClose} />}
       {attempt && !['confirmed', 'refundPending', 'refunded', 'canceling'].includes(state) && (
-        <Button label="Cancelar compra" variant="secondary" disabled={busy} onPress={requestCancellation} />
+        <Button label={departed ? 'Cancelar compra y buscar otro viaje' : 'Cancelar compra'} variant="secondary" disabled={busy} onPress={requestCancellation} />
       )}
     </View>
   );

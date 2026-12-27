@@ -32,4 +32,6 @@ export interface AuthorizedResult {
   status?: number;
   /** Parsed JSON body, only for 200 and 201 responses. */
   body?: unknown;
+  /** Plain-text reason of a 400 or 409, trimmed and bounded; compare it, do not display it. */
+  motivo?: string;
 }

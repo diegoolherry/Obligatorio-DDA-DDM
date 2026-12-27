@@ -10,7 +10,11 @@ public sealed class ClaveVentaReutilizadaException()
     : VentaRechazadaException("claveReutilizada", "La clave de la venta ya se usó con otro contenido.");
 
 public sealed class ServicioYaSalioException()
-    : VentaRechazadaException("servicioYaSalio", "El servicio ya salió; no se puede vender.");
+    : VentaRechazadaException("servicioYaSalio", "El servicio ya salió; no se puede vender.")
+{
+    /// <summary>Texto con el que responde la compra web.</summary>
+    public const string MensajeCompra = "El servicio ya salió; no se puede comprar.";
+}
 
 public sealed class VentaConcurrenteException()
     : VentaRechazadaException("ventaConcurrente", "Otra operación estaba usando los mismos datos. Reintentá con la misma clave.");

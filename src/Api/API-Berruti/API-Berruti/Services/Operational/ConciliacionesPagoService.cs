@@ -1,6 +1,7 @@
 using API_Berruti.DTOs.Operational;
 using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Operational;
+using API_Berruti.Services.Location;
 
 namespace API_Berruti.Services.Operational;
 
@@ -9,6 +10,7 @@ public sealed class ConciliacionesPagoService : IConciliacionesPagoService
     private readonly IConfirmacionesCompraRepository _confirmaciones;
     private readonly IMercadoPagoCheckoutClient _checkout;
     private readonly TimeProvider _timeProvider;
+    private readonly ParametrosUbicacion _parametros;
 
     /// <summary>
     /// Tolerancia de desfase entre el reloj local y el de Mercado Pago: la búsqueda de recuperación
@@ -19,8 +21,10 @@ public sealed class ConciliacionesPagoService : IConciliacionesPagoService
     public ConciliacionesPagoService(
         IConfirmacionesCompraRepository confirmaciones,
         IMercadoPagoCheckoutClient checkout,
-        TimeProvider timeProvider)
+        TimeProvider timeProvider,
+        ParametrosUbicacion parametros)
     {
+        _parametros = parametros;
         _confirmaciones = confirmaciones;
         _checkout = checkout;
         _timeProvider = timeProvider;
@@ -200,29 +204,11 @@ public sealed class ConciliacionesPagoService : IConciliacionesPagoService
         return new Guid(bytes, bigEndian: true);
     }
 
-    private SincronizarPagoResponseDto CrearRespuesta(ResultadoConciliacionPago resultado)
+    private SincronizarPagoResponseDto CrearRespuesta(ResultadoConciliacionPago resultado) => new()
     {
-        var registro = resultado.Registro;
-        var pago = registro.Pago;
-        var ahoraUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        var checkoutVigente = pago.Estado == EstadoPago.Pendiente
-            && ReglasInicioPago.HoldVigente(registro.HoldVenceEn, ahoraUtc);
-
-        return new SincronizarPagoResponseDto
-        {
-            Pago = new PagoResponseDto
-            {
-                PagoId = pago.Id,
-                IntentoId = pago.IntentoId,
-                Estado = pago.Estado,
-                Importe = pago.ImporteEsperado,
-                Moneda = pago.Moneda,
-                CheckoutUrl = checkoutVigente ? pago.CheckoutUrl : null,
-                HoldVenceEn = registro.HoldVenceEn
-            },
-            Compra = resultado.Compra
-        };
-    }
+        Pago = PagosService.CrearRespuesta(resultado.Registro, _timeProvider.GetUtcNow().UtcDateTime, _parametros),
+        Compra = resultado.Compra
+    };
 
     internal static bool EsFalloDelProveedor(Exception exception) =>
         exception is HttpRequestException or InvalidOperationException or TimeoutException or OperationCanceledException;
