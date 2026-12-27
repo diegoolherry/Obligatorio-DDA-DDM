@@ -1,5 +1,7 @@
 using System.Globalization;
+using System.Security.Claims;
 using API_Berruti.DTOs.Operational;
+using API_Berruti.Repositories.Administration;
 using API_Berruti.Services.Operational;
 using API_Berruti.Services.Vehiculos;
 using Microsoft.AspNetCore.Authorization;
@@ -14,6 +16,20 @@ public class SalidasController(ISalidasService service) : ControllerBase
 {
     [HttpGet("vehiculos")]
     public async Task<ActionResult<IReadOnlyList<VehiculoDto>>> ListarVehiculos() => Ok(await service.ListarVehiculosAsync());
+
+    // FIN-048: máximo de parados por modelo; vale para todas las salidas con ese vehículo.
+    [HttpPut("vehiculos/{vehiculoId}/maximo-parados")]
+    public async Task<ActionResult<VehiculoDto>> CambiarMaximoParados(string vehiculoId, MaximoParadosDto dto)
+    {
+        var actor = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(actor)) return Unauthorized();
+        try { return Ok(await service.CambiarMaximoParadosAsync(vehiculoId, dto.MaximoParados!.Value, actor, DateTime.UtcNow)); }
+        catch (KeyNotFoundException) { return NotFound(); }
+        catch (ActorAdministrativoInexistenteException) { return Unauthorized(); }
+        catch (ArgumentException e) { return BadRequest(e.Message); }
+        catch (Exception e) when (e is CatalogoEscrituraConcurrenteException or DbUpdateException or System.Data.Common.DbException)
+        { return Conflict("No se pudo guardar porque otra operación está usando el mismo dato. Volvé a intentarlo."); }
+    }
 
     [HttpGet("")]
     public async Task<ActionResult<IReadOnlyList<SalidaVehiculoDto>>> Listar([FromQuery] string? fecha = null)

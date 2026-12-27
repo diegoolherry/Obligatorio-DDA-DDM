@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using API_Berruti.Models.Operational;
 
 namespace API_Berruti.DTOs.Operational;
@@ -32,6 +33,19 @@ public class TramoItinerarioDto
     public bool SalidaEstimada { get; set; }
     public bool LlegadaEstimada { get; set; }
     public PoliticaAsiento PoliticaAsiento { get; set; }
+    // FIN-048: solo aparece cuando es verdadero; las respuestas sentadas no cambian.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Parado { get; set; }
+    // FIN-048: solo en la búsqueda pública y solo cuando no quedan asientos (o cupo) para el tramo.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DisponibilidadTramo? Disponibilidad { get; set; }
+}
+
+// soloParados | completo (camelCase en JSON). La ausencia del campo significa que quedan asientos o cupo.
+public enum DisponibilidadTramo
+{
+    SoloParados,
+    Completo
 }
 
 public class TransbordoDto

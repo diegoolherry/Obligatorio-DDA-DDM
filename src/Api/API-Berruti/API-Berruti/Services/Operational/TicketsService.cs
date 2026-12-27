@@ -247,7 +247,8 @@ public sealed class TicketsService : ITicketsService
         PoliticaAsiento = registro.PoliticaAsiento,
         NumeroAsiento = registro.NumeroAsiento,
         QrOpaco = registro.QrOpaco,
-        UsadoUtc = registro.UsadoUtc
+        UsadoUtc = registro.UsadoUtc,
+        Parado = registro.Parado
     };
 
     private static TicketValidadoDto Describir(TicketRegistro registro) => new()
@@ -258,6 +259,7 @@ public sealed class TicketsService : ITicketsService
         OrigenNombre = registro.OrigenNombre,
         DestinoNombre = registro.DestinoNombre,
         Salida = registro.Salida,
-        Llegada = registro.Llegada
+        Llegada = registro.Llegada,
+        Parado = registro.Parado
     };
 }

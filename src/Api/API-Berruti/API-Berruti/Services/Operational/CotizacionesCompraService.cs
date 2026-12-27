@@ -67,6 +67,9 @@ public sealed class CotizacionesCompraService : ICotizacionesCompraService
         if (actual is null || !ConservaSeleccion(original, actual))
             throw new CotizacionNoDisponibleException("La selección original ya no está disponible.");
         ValidarCotizacion(actual);
+        // FIN-048: lo ya reservado como parado sigue parado.
+        foreach (var tramo in actual.Tramos)
+            tramo.Parado = secuenciaOriginal.Single(o => o.ServicioId == tramo.ServicioId).Parado;
 
         var cambioPrecio = original.PrecioTotal != actual.PrecioTotal ||
             !secuenciaOriginal.Select(tramo => tramo.Importe)

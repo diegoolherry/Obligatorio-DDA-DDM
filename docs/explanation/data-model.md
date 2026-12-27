@@ -185,6 +185,22 @@ El pago en efectivo es un `pago` `Aprobado`, con `importe_pagado` = `importe_esp
 
 Alternativas descartadas: tablas paralelas de venta y ticket (obligaban a duplicar ocupación y validación), una cuenta pasajera ficticia y atribuir la compra al vendedor (la mostraban en «Mis compras» de alguien).
 
+### Lugares parados (FIN-048)
+
+La migración `LugaresParados` ([script](../../scripts/database/20261227024506_LugaresParados.sql)) agrega, sin cambiar filas:
+
+- `vehiculo.maximo_parados` (0 por defecto, `ck_vehiculo_maximo_parados` entre 0 y 50);
+- `intento_compra.acepta_parados`, parte del contenido de la clave de creación;
+- `tramo_intento_compra.parado` y `limite_reservado`. `ck_tramo_intento_lugar` reemplaza a `ck_tramo_intento_asiento`: las dos formas anteriores (sin asiento y sin salida, o con asiento, salida e intervalo) siguen igual y exigen `parado = 0`; la tercera es el lugar parado (salida e intervalo, sin número, con límite).
+
+Un lugar parado o un cupo tomado es un tramo con un ticket emitido o con la reserva web vigente (`OcupacionAsientosCompra`). No hay tabla de retención aparte: el tramo ya guarda servicio, salida e intervalo, y vence con el intento. La carga de parados se calcula por segmento (`DisponibilidadAsientos.PicoParados`).
+
+`limite_reservado` es el máximo (o la capacidad) vigente al reservar. La confirmación compara los tickets emitidos con el mayor límite bajo el que se vendió o reservó, así que bajar el máximo no invalida una reserva vigente. Las reservas anteriores a FIN-048 no lo tienen y se confirman como antes.
+
+**Orden de bloqueos** de compra web, mostrador y confirmación: cuenta del vendedor o intento, `salida` por id, `servicio` sin asientos numerados por id y por último los contadores.
+
+Alternativas descartadas: una tabla `hold_parado` (duplicaba los datos del tramo y había que mantenerlos juntos); tratar «sin asiento» como parado (confundía las filas guardadas y aflojaba la restricción); contar las ventas superpuestas en lugar del pico por segmento (rechazaba lugares libres).
+
 ### Identificadores de las entidades
 
 **Formato acordado por el usuario:** los IDs propios son valores reales de tipo `string`, no códigos decorativos sobre otra PK. Se usan abreviaturas de dos letras seguidas de un guion y un correlativo, como `PA-1`. Las tres posiciones iniciales son el prefijo completo (`PA-`), por lo que `Substring(3)` extrae el sufijo (`1`). El corte MVP-004 mantiene este formato para `Salida` e incorpora el prefijo `IC-` aprobado para intentos; no generaliza la asignación al resto de las identidades candidatas.
@@ -256,7 +272,7 @@ Alternativas descartadas: tablas paralelas de venta y ticket (obligaban a duplic
 | `compra` | PK `compra_id`, FK `pasajero_id` | Fecha e importe total congelado no negativo; existencia final solo tras aprobación verificada por API, disponibilidad confirmada y hold vigente. |
 | `compra_servicio` | PK `compra_servicio_id`, FK `compra_id`, `servicio_id` | `orden` positivo, UNIQUE (`compra_id`, `orden`); `precio_aplicado` no negativo congela importe por tramo. Conexión, suma y secuencia se verifican en API. |
 | Intento durable de compra | `intento_compra` (PK `intento_id`, FK `usuario_id`) y `tramo_intento_compra` (PK (`intento_id`, `orden`), FK de servicio, snapshot de cotización) preparados en MVP-004 | Conserva propietario, creación UTC, vencimiento original y los datos necesarios para reconstruir la respuesta existente. La cotización guardada no fija el precio final del pago. |
-| Hold de asiento e intentos de pago | `hold_asiento` preparado con PK (`intento_id`, `orden`), referencias a selección, inventario y ocurrencias `ParadaSalida`; tablas de pago, compra y ticket ya están modeladas y migradas | El vencimiento deriva del intento, sin deadline duplicado. Se protegen solo asientos asignados y holds vigentes; no se infiere cupo de venta para tramos sin asiento. La política y la representación física de pagos están implementadas y se ejercitaron en el E2E del 2026-11-19; no se adopta la anterior FK opcional `pago.compra_id`. |
+| Hold de asiento e intentos de pago | `hold_asiento` preparado con PK (`intento_id`, `orden`), referencias a selección, inventario y ocurrencias `ParadaSalida`; tablas de pago, compra y ticket ya están modeladas y migradas | El vencimiento deriva del intento, sin deadline duplicado. Se protegen solo asientos asignados y holds vigentes; los tramos sin asiento numerado se limitan por `servicio.capacidad` (FIN-048, [lugares parados](#lugares-parados-fin-048)). La política y la representación física de pagos están implementadas y se ejercitaron en el E2E del 2026-11-19; no se adopta la anterior FK opcional `pago.compra_id`. |
 | `ticket` | PK `ticket_id`, FK `compra_servicio_id`, FK pasajero derivable de compra | UNIQUE `qr_opaco`, UNIQUE `compra_servicio_id` (un ticket por tramo comprado), asiento NULL solo si el servicio no lo requiere; vencimiento/estado y asiento coherentes en API. MVP-005 (migración `ConsumoTicket`, generada y sin aplicar a ninguna base): `usado_utc` NULL (sin usar) y `validado_por_usuario_id` NULL (FK `usuario`), con `ck_ticket_uso` (ambos nulos o ambos presentes); el consumo es un `UPDATE` condicional único. No hay tabla `validacion` implementada: los intentos rechazados no se registran. |
 | `asignacion_abonos`, `abono` | PK respectivas; asignación FK `pasajero_id`; abono FK `asignacion_id`, `extremo_a_id`, `extremo_b_id` | Vigencia, estado, unidades iniciales y saldo; `0 <= saldo <= iniciales`, extremos distintos, UNIQUE QR. Exactamente dos por asignación de demo, iguales unidades iniciales y saldos independientes: transacción API, no CHECK entre filas. |
 | `validacion` | PK `validacion_id`; FK `cobrador_id`, `servicio_id`; FK `ticket_id` y `abono_id` NULL | Fecha, resultado requeridos; ambos FK NULL solo para código desconocido, nunca ambos presentes; código presentado opaco registrado con política de privacidad por definir, saldo resultante NULL salvo consumo de abono. Intentos fallidos no consumen. |

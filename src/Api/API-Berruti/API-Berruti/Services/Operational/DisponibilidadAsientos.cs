@@ -21,6 +21,12 @@ public static class DisponibilidadAsientos
             .ToList();
     }
 
+    // FIN-048: cuántos parados viajan en el segmento más cargado de [embarque, desembarque). Cada intervalo es un pasajero
+    // parado; se cuenta por segmento entre paradas consecutivas, no la cantidad de ventas que se superponen.
+    public static int PicoParados(IReadOnlyCollection<(int Embarque, int Desembarque)> parados, int embarque, int desembarque) =>
+        Enumerable.Range(embarque, desembarque - embarque)
+            .Max(segmento => parados.Count(p => p.Embarque <= segmento && segmento < p.Desembarque));
+
     public static HashSet<int> Ocupados(string salidaId, IEnumerable<OcupacionAsiento> ocupaciones, int embarque, int desembarque)
     {
         if (string.IsNullOrWhiteSpace(salidaId))

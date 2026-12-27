@@ -1,6 +1,7 @@
 using System.Data;
 using API_Berruti.Data;
 using API_Berruti.Models.Operational;
+using API_Berruti.Repositories.Administration;
 using API_Berruti.Services.Vehiculos;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -49,6 +50,20 @@ public class SalidasRepository(BerrutiDbContext contexto) : ISalidasRepository
         await contexto.SaveChangesAsync();
         await transaccion.CommitAsync();
         return salida;
+    }
+
+    // La fila del modelo serializa los cambios simultáneos: cada auditoría registra el valor que realmente reemplazó.
+    public async Task<Vehiculo> CambiarMaximoParadosAsync(string vehiculoId, int maximo, string actorIdentificadorPublico, DateTime fechaUtc)
+    {
+        await using var transaccion = await contexto.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted);
+        var vehiculo = (await contexto.Vehiculos.FromSqlInterpolated($"SELECT * FROM vehiculo WHERE vehiculo_id = {vehiculoId} FOR UPDATE").ToListAsync())
+            .SingleOrDefault() ?? throw new KeyNotFoundException();
+        if (vehiculo.MaximoParados == maximo) return vehiculo;
+        var detalle = $"Máximo de parados: {vehiculo.MaximoParados} a {maximo}";
+        vehiculo.MaximoParados = maximo;
+        await contexto.GuardarConAuditoriaAsync(actorIdentificadorPublico, fechaUtc, "actualizar", "vehiculo", vehiculo.Id, detalle);
+        await transaccion.CommitAsync();
+        return vehiculo;
     }
 
     // Mismo bloqueo que toman la compra y la confirmación sobre la fila de la salida.

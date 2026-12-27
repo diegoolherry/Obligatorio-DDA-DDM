@@ -7,9 +7,10 @@ Backlog tasks FIN-048 and FIN-048-01..03 (`docs/tasks.json`), one branch and PR 
 - S1 Request: «si no hay acientos disponibles, el vendedor le dice, que no hay asientos disponibles q le toca ir parado.»
 - S2 Trips, «En todos, cuando no quedan asientos (recomendado)»: «También en los de asiento numerado: al ocuparse todos, se venden lugares parados hasta el máximo que ponga el administrador. El ticket dice «Va parado» en lugar del asiento.»
 - S3 Where sold, «También en la Web y Mobile»: «El pasajero ve el aviso y tiene que aceptarlo antes de pagar.»
-- S4 Maximum, «En cada ómnibus (recomendado)»: «Se carga una vez por vehículo y vale para todos sus viajes. El sistema controla que en ningún tramo vayan más parados que ese número.» It supersedes the earlier «Lo configura el administrador (recomendado)»: «Un número de parados por servicio, que arranca en 0».
+- S4 Maximum, «En cada ómnibus (recomendado)»: «Se carga una vez por vehículo y vale para todos sus viajes. El sistema controla que en ningún tramo vayan más parados que ese número.» It supersedes the earlier «Lo configura el administrador (recomendado)»: «Un número de parados por servicio, que arranca en 0». Since S10, «vehículo» here means the vehicle model.
 - S5 Price, «Lo mismo que sentado (recomendado)»: «Es la tarifa del tramo, sin cambios.»
 - S6 Freed seat, «El asiento vuelve a la venta (recomendado)»: «El pasaje parado queda como está. A bordo puede sentarse si hay lugar, pero el sistema no le asigna asiento.»
+- S10 Where the maximum is loaded, «Por modelo, en los 4 que ya existen (recomendado)» — "Por ejemplo: el de 42 asientos admite 10 parados. Vale para todas las salidas con ese modelo. Es lo más rápido y después se puede pasar a ómnibus reales."
 
 Told to Diego without objection (communicated, not chosen by him):
 
@@ -55,9 +56,7 @@ Paths under `src/Api/API-Berruti/API-Berruti`. Read from source; no tests or bui
 
 ## Open decisions
 
-Not approved; the «Proposal» is pending Diego.
-
-- D1 What is «cada ómnibus»? Today the system has four vehicle records, one per seat configuration, not one per physical bus: a number loaded on the 46-seat record applies to every departure using it. Proposal: load the number on those four records; registering physical buses is a separate task. Blocks the data model of FIN-048-01.
+None. D1 (what «cada ómnibus» means) was decided as S10.
 
 ## Log
 
@@ -66,3 +65,5 @@ Not approved; the «Proposal» is pending Diego.
 - L3 (Diego, choices, 2026-12-26): maximum first = «Lo configura el administrador (recomendado)», superseded by «En cada ómnibus (recomendado)» (S4).
 - L4 (2026-12-26): S7-S9 communicated to Diego without objection.
 - L5 (planning, 2026-12-26): backlog entries FIN-048 and children created; FIN-045-03 now depends on FIN-048-01. Code facts read from source.
+- L6 (Diego, choice, 2026-12-26): D1 = «Por modelo, en los 4 que ya existen (recomendado)» — "Por ejemplo: el de 42 asientos admite 10 parados. Vale para todas las salidas con ese modelo. Es lo más rápido y después se puede pasar a ómnibus reales." Moved to S10.
+- L7 (implementation, 2026-12-27, FIN-048-01): standing leg = `tramo_intento_compra.parado` (no separate hold table); `limite_reservado` keeps live reservations payable after the maximum is lowered; upper bound of the maximum 50 (technical). Acceptance is consent: with a free seat the passenger is seated even if it was sent. Services without numbered seats are limited by `capacidad`, with or without a vehicle, and never sell standing.

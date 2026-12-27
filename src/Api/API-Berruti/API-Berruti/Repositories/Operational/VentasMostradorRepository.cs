@@ -13,7 +13,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 namespace API_Berruti.Repositories.Operational;
 
 // FIN-045-02: venta en efectivo sobre el mismo inventario que la Web. Orden de bloqueos: cuenta del vendedor, salidas
-// (por id) y contadores IC-, PG-, CO-, CS-, TI-. Es el orden de la compra web (salida y después contadores); ningún otro
+// (por id), servicios sin asientos numerados (por id, FIN-048) y contadores IC-, PG-, CO-, CS-, TI-. Es el orden de la
+// compra web (salida, servicio y después contadores); ningún otro
 // camino pide la cuenta de un vendedor teniendo alguno de los siguientes.
 public sealed class VentasMostradorRepository(
     BerrutiDbContext contexto,
@@ -66,7 +67,7 @@ public sealed class VentasMostradorRepository(
             var ahoraUtc = AhoraUtc();
             var intentoId = await contadores.IncrementarAsync("IC-");
             // La venta se confirma en esta transacción: ocupa sus asientos con los tickets y no guarda holds.
-            var (tramos, _) = await seleccion.AsignarAsientosAsync(intentoId, itinerario, servicios, oferta.AsientosPorOrden, ahoraUtc, cancellationToken);
+            var (tramos, _) = await seleccion.AsignarAsientosAsync(intentoId, itinerario, servicios, oferta.AsientosPorOrden, ahoraUtc, pedida.AceptaParados, cancellationToken);
 
             var pago = new Pago
             {
@@ -102,6 +103,7 @@ public sealed class VentasMostradorRepository(
                 Id = intentoId,
                 Canal = CanalVenta.Mostrador,
                 CreadoUtc = ahoraUtc,
+                AceptaParados = pedida.AceptaParados,
                 // Sin reserva: vence un microsegundo después (ck_intento_compra_plazo exige que sea posterior).
                 HoldVenceUtc = ahoraUtc.AddTicks(10)
             });

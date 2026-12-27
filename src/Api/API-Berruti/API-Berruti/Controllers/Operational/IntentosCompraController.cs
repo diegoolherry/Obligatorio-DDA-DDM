@@ -49,6 +49,10 @@ public class IntentosCompraController : ControllerBase
         {
             return Conflict(exception.Message);
         }
+        catch (ParadosSinAceptarException exception)
+        {
+            return Conflict(exception.Cuerpo());
+        }
         catch (ClaveCreacionReutilizadaException exception)
         {
             return Conflict(exception.Message);

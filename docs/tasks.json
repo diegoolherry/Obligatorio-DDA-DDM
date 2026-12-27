@@ -2563,7 +2563,7 @@
         "Web y Mobile avisan que el servicio ya salió y ofrecen buscar otro viaje al crear el intento, cotizar e iniciar el pago, sin ofrecer reintentos que no pueden funcionar y permitiendo cancelar y sincronizar el intento o pago existente; los demás mensajes 400 y 409 no cambian.",
         "Ninguna respuesta de la API entrega el checkout de un pago pendiente de un viaje que ya salió; Web y Mobile muestran el aviso con cancelar y verificar, sin enlace ni reintento. Estados, confirmación, devolución y cancelación no cambian, un pago aprobado se procesa como antes y las respuestas de viajes sin salir son idénticas."
       ],
-      "evidence": "PR pendiente; commits cd861f4, 1747479, 63a32fb y este. La dependencia FIN-045-02 sigue in_progress (PR #251, en main).\nAPI y Web sin advertencias; suites con MySQL descartable 26.7.0 (CounterSales 18 y 130), offline, Mobile y typecheck en verde; git diff --check limpio.\nVerificación independiente final (63a32fb): API y migración aprobadas; hallazgo de la Web corregido después. Aprobación de Diego pendiente."
+      "evidence": "PR #252, fusionado en 358279a; commits cd861f4, 1747479, 63a32fb y los siguientes del PR. La dependencia FIN-045-02 sigue in_progress (PR #251, en main).\nAPI y Web sin advertencias; suites con MySQL descartable 26.7.0 (CounterSales 18 y 130), offline, Mobile y typecheck en verde; git diff --check limpio.\nVerificación independiente final aprobada. Aprobación de cierre de Diego pendiente."
     },
     {
       "id": "FIN-048",
@@ -2576,11 +2576,11 @@
         "Mobile",
         "Docs"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Diego",
       "createdAt": "2026-12-26T23:25:52-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-26T23:37:20-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -2588,12 +2588,12 @@
         "FIN-045-02"
       ],
       "acceptanceCriteria": [
-        "Cuando no queda ningún asiento para el tramo, se pueden vender lugares parados en mostrador, Web y Mobile hasta el máximo del vehículo, también en los viajes con asiento numerado, a la misma tarifa que sentado.",
+        "Cuando no queda ningún asiento para el tramo, se pueden vender lugares parados en mostrador, Web y Mobile hasta el máximo del vehículo (el modelo), también en los viajes con asiento numerado, a la misma tarifa que sentado.",
         "El vendedor avisa antes de cobrar y el pasajero tiene que aceptar antes de pagar; el ticket dice «Va parado» en lugar del asiento.",
         "En ningún segmento entre paradas consecutivas van más pasajeros parados que el máximo ni se vende más de un pasaje por asiento.",
         "Los criterios de las tareas hijas se cumplen, con pruebas automatizadas de autorización, pagos, QR y concurrencia."
       ],
-      "evidence": "Plan: odd/tasks/fin-048-lugares-parados.md."
+      "evidence": "PR: pendiente. Plan: odd/tasks/fin-048-lugares-parados.md.\nDependencias FIN-045-02 (PR #251) y FIN-047 (PR #252) fusionadas pero todavía no done: esta tarea no puede pasar a done antes que ellas.\nAprobación de Diego pendiente."
     },
     {
       "id": "FIN-048-01",
@@ -2605,11 +2605,11 @@
         "API",
         "Docs"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Diego",
       "createdAt": "2026-12-26T23:25:52-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-26T23:37:20-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -2617,7 +2617,7 @@
         "FIN-045-02"
       ],
       "acceptanceCriteria": [
-        "Solo un administrador puede cambiar el máximo de parados de un vehículo: sin sesión la API responde 401 y con otro rol 403, sin cambios. El máximo es un entero no negativo, arranca en 0, vale para todos los viajes del vehículo y cada cambio queda auditado con actor y fecha.",
+        "Solo un administrador puede cambiar el máximo de parados de un vehículo (modelo): sin sesión la API responde 401 y con otro rol 403, sin cambios. El máximo es un entero no negativo, arranca en 0, vale para todos los viajes con ese modelo y cada cambio queda auditado con actor y fecha.",
         "Si el máximo se baja por debajo de lo ya vendido o reservado, los tickets existentes siguen válidos y las reservas vigentes se pueden pagar, pero no se vende ningún lugar parado más en los segmentos que lo alcanzan. El cambio de vehículo de una salida sigue la misma regla para los parados.",
         "Un lugar parado se reserva o vende solo si ningún asiento cubre todo el tramo; mientras haya uno, pedir ir parado se rechaza.",
         "Los límites de asientos y parados se comprueban en cada segmento entre paradas consecutivas, contando todos los servicios de la salida que lo recorren: tramos que no se superponen no se descuentan entre sí. Los abonos no cuentan.",
@@ -2635,7 +2635,7 @@
         "La migración se aplica sobre una base poblada sin cambiar las ventas existentes, incluye su script SQL generado y queda documentada su reversión.",
         "Pruebas automatizadas, con las de concurrencia y migración en MySQL real, cubren estos casos; la referencia de la API y el modelo de datos se actualizan."
       ],
-      "evidence": "Plan: odd/tasks/fin-048-lugares-parados.md."
+      "evidence": "PR y commit: pendientes. Plan: odd/tasks/fin-048-lugares-parados.md. Dependencias FIN-045-02 (PR #251) y FIN-047 (PR #252) fusionadas pero todavía no done: esta tarea no puede pasar a done antes que ellas.\n2026-12-27: builds 0 errores; StandingPlaces --migrate 21/21 y --run 139/139 en MySQL 26.7.0 descartable; las demás suites, en el PR.\nVerificación independiente y aprobación de Diego pendientes."
     },
     {
       "id": "FIN-048-02",

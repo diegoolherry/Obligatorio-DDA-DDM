@@ -21,5 +21,6 @@ public interface ISeleccionCompra
         IReadOnlyDictionary<string, ServicioCompra> serviciosPorId,
         IReadOnlyDictionary<int, int> asientosElegidos,
         DateTime ahoraUtc,
+        bool aceptaParados,
         CancellationToken cancellationToken);
 }

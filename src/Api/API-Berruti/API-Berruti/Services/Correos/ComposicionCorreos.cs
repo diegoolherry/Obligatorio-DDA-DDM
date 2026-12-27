@@ -16,7 +16,7 @@ public static class ComposicionCorreos
         {
             cuerpo.Append($"{tramo.OrigenNombre} → {tramo.DestinoNombre}\n")
                 .Append($"Salida: {Hora(tramo.Salida)} · Llegada: {Hora(tramo.Llegada)}\n")
-                .Append(tramo.NumeroAsiento is int asiento ? $"Asiento: {asiento}\n\n" : "Sin asiento asignado\n\n");
+                .Append(tramo.Parado ? "Va parado\n\n" : tramo.NumeroAsiento is int asiento ? $"Asiento: {asiento}\n\n" : "Sin asiento asignado\n\n");
         }
         cuerpo.Append($"Importe: {Importe(compra.ImporteTotal)}\n\n").Append($"Mis compras: {parametros.MisCompras.AbsoluteUri}\n");
         return Crear(TipoCorreoSaliente.Compra, compra.PagoId, destinatario, $"Compra confirmada {compra.Id}",

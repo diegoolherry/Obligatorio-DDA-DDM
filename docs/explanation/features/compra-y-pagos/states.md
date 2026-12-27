@@ -97,6 +97,8 @@ stateDiagram-v2
 
 Un hold vencido nunca se renueva. Un asiento está ocupado si hay un hold vigente o un ticket emitido con intervalo superpuesto (`DisponibilidadAsientos.Ocupados`, `OcupacionAsientosCompra.TicketsConfirmados`).
 
+Un lugar parado y el cupo de un viaje sin asientos numerados (FIN-048) se ocupan y liberan igual: cuentan con ticket emitido o con la reserva vigente.
+
 ## Hallazgos
 
 Las rutas son relativas a `src/Api/API-Berruti/API-Berruti/`. Surgen de leer el código; no se reprodujeron en ejecución.

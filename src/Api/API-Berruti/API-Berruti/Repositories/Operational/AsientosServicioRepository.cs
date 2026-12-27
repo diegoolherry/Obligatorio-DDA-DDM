@@ -30,21 +30,9 @@ public class AsientosServicioRepository : IAsientosServicioRepository
             .ToListAsync(cancellationToken);
         if (inventario.Count == 0) throw new ServicioSinPlanoAsientosException();
 
-        var holds = await (from hold in _contexto.HoldsAsiento.AsNoTracking()
-                           join intento in _contexto.IntentosCompra.AsNoTracking() on hold.IntentoId equals intento.Id
-                           where hold.SalidaId == salidaId && intento.HoldVenceUtc > ahoraUtc
-                           select new OcupacionAsiento(hold.SalidaId, hold.NumeroAsiento, hold.OrdenEmbarque, hold.OrdenDesembarque))
-            .ToListAsync(cancellationToken);
-        var vendidos = await OcupacionAsientosCompra.TicketsConfirmados(
-                _contexto.Set<Ticket>().AsNoTracking(),
-                _contexto.Set<CompraServicio>().AsNoTracking(),
-                _contexto.TramosIntentoCompra.AsNoTracking())
-            .Where(tramo => tramo.SalidaId == salidaId && tramo.NumeroAsiento.HasValue
-                && tramo.OrdenEmbarque.HasValue && tramo.OrdenDesembarque.HasValue)
-            .Select(tramo => new OcupacionAsiento(salidaId, tramo.NumeroAsiento!.Value, tramo.OrdenEmbarque!.Value, tramo.OrdenDesembarque!.Value))
-            .ToListAsync(cancellationToken);
+        var ocupaciones = await OcupacionAsientosCompra.AsientosAsync(_contexto, [salidaId], ahoraUtc, cancellationToken);
 
         return new PlanoAsientosServicio(servicio.Id, salidaId, servicio.OrdenEmbarque.Value, servicio.OrdenDesembarque.Value,
-            inventario, holds.Concat(vendidos).ToList());
+            inventario, ocupaciones);
     }
 }

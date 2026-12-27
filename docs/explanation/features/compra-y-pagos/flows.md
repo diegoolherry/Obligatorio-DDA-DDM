@@ -60,6 +60,8 @@ sequenceDiagram
 
 Si la respuesta de la creación se pierde, el cliente repite la misma solicitud con la misma clave. Dos creaciones simultáneas con la misma clave se resuelven por el índice único.
 
+**Sin asientos (FIN-048).** Si ningún asiento cubre un tramo y queda lugar parado, la creación responde `409 requiereViajarParado`; el cliente avisa y reenvía con `aceptaParados: true`. La confirmación vuelve a comprobar el límite ([API](../../../reference/api.md#lugares-parados-fin-048)).
+
 ## Compra exitosa: pago y confirmación
 
 ```mermaid

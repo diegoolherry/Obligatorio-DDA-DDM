@@ -40,6 +40,8 @@ builder.Services.AddScoped<ITarifasService, TarifasService>();
 builder.Services.AddScoped<IBusquedaItinerariosRepository, BusquedaItinerariosRepository>();
 builder.Services.AddScoped<IItinerariosService, ItinerariosService>();
 builder.Services.AddScoped<IItinerariosPeriodoService, ItinerariosService>();
+builder.Services.AddScoped<IDisponibilidadViajesRepository, DisponibilidadViajesRepository>();
+builder.Services.AddScoped<IDisponibilidadViajesService, DisponibilidadViajesService>();
 builder.Services.AddScoped<IIntentosCompraRepository, IntentosCompraRepository>();
 builder.Services.AddScoped<IIntentosCompraService, IntentosCompraService>();
 builder.Services.AddScoped<IAsientosServicioRepository, AsientosServicioRepository>();

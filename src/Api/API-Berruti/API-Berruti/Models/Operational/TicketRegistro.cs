@@ -16,4 +16,5 @@ public sealed record TicketRegistro(
     PoliticaAsiento PoliticaAsiento,
     int? NumeroAsiento,
     // FIN-013: el pago de la compra (compra_servicio.pago_id) está Devuelto; el ticket queda anulado, no se borra.
-    bool PagoDevuelto = false);
+    bool PagoDevuelto = false,
+    bool Parado = false);

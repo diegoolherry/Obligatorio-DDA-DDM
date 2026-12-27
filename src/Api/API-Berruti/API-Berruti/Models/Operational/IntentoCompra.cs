@@ -11,4 +11,6 @@ public class IntentoCompra
     public DateTime CreadoUtc { get; set; }
     public DateTime HoldVenceUtc { get; set; }
     public Guid? ClaveCreacion { get; set; }
+    // FIN-048: el pasajero (o el vendedor) aceptó viajar parado donde no quede asiento.
+    public bool AceptaParados { get; set; }
 }

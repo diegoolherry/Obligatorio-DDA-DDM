@@ -7,6 +7,11 @@ public class Vehiculo
     public string Id { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
     public int CantidadAsientos { get; set; }
+    // FIN-048: lugares parados que admite cada salida con este modelo, por segmento entre paradas. 0 = no se venden.
+    public int MaximoParados { get; set; }
+
+    // Tope técnico del máximo (ck_vehiculo_maximo_parados).
+    public const int MaximoParadosPermitido = 50;
 
     // Cantidades de asientos con plano académico definido (ver PlanosAsientos).
     public static IReadOnlyList<int> ConfiguracionesSoportadas { get; } = [22, 28, 42, 46];
