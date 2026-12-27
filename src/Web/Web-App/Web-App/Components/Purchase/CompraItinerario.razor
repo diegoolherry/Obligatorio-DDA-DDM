@@ -55,23 +55,8 @@
             }
             @if (TramosParados.Count > 0)
             {
-                <fieldset class="aviso-parados">
-                    <legend @ref="_tituloAviso" tabindex="-1">Te toca ir parado</legend>
-                    <div role="alert">
-                        <p>No hay asientos disponibles:</p>
-                        <ul>
-                            @foreach (var tramo in TramosParados)
-                            {
-                                <li>@($"Tramo {tramo.Orden}: {tramo.Origen.Nombre} a {tramo.Destino.Nombre}")</li>
-                            }
-                        </ul>
-                        <p>Pagás lo mismo que sentado. Si tampoco quedan lugares parados, no se reserva nada.</p>
-                    </div>
-                    <label class="aviso-parados-acepto">
-                        <input type="checkbox" checked="@_aceptaParados" disabled="@Ocupado" @onchange="e => _aceptaParados = e.Value is true" />
-                        Acepto viajar parado en los tramos indicados.
-                    </label>
-                </fieldset>
+                @AvisoParados(TramosParados, "No hay asientos disponibles:", "Pagás lo mismo que sentado. Si tampoco quedan lugares parados, no se reserva nada.",
+                    _aceptaParados, acepta => _aceptaParados = acepta)
             }
             <button type="button" class="btn btn-primary" disabled="@(Ocupado || !PuedeIniciarIntento)" @onclick="CrearIntentoAsync">Iniciar compra</button>
         }
@@ -114,7 +99,12 @@
             }
             else if (_avisoSalido is null)
             {
-                <button type="button" class="btn btn-primary" disabled="@Ocupado" @onclick="AceptarAsync">Acepto el precio y continuar</button>
+                @if (ParadosSinAceptar.Count > 0)
+                {
+                    @AvisoParados(ParadosSinAceptar, "Antes de pagar, aceptá viajar parado en:", "Pagás lo mismo que sentado. Podés aceptarlo o cancelar la compra.",
+                        _aceptaAntesDePagar, acepta => _aceptaAntesDePagar = acepta)
+                }
+                <button type="button" class="btn btn-primary" disabled="@(Ocupado || FaltaAceptarAntesDePagar)" @onclick="AceptarAsync">Acepto el precio y continuar</button>
             }
         }
         @if (_estado == EstadoCompra.CargandoCotizacion)
@@ -263,6 +253,38 @@
     private bool _enfocarAviso;
     private string? _avisoAsiento;
     private ElementReference _tituloAviso;
+    // Tramos que el pasajero ya aceptó al reservar o antes de pagar, y la casilla previa al pago.
+    private readonly HashSet<int> _paradosAceptados = [];
+    private bool _aceptaAntesDePagar;
+    // La aceptación vale para toda la compra: la API puede dejar parado un tramo que el aviso no nombró. En una
+    // compra retomada sin pago no se sabe qué se aceptó; con el pago ya iniciado no se vuelve a preguntar.
+    private IReadOnlyList<TramoItinerarioDto> ParadosSinAceptar => _intento is null || _cotizacion is null || IntentoPendiente?.Pago is not null
+        ? []
+        : _cotizacion.CotizacionActual.Tramos.Concat(_intento.Itinerario.Tramos)
+            .Where(tramo => tramo.Parado && !_paradosAceptados.Contains(tramo.Orden))
+            .DistinctBy(tramo => tramo.Orden).OrderBy(tramo => tramo.Orden).ToArray();
+    private bool FaltaAceptarAntesDePagar => ParadosSinAceptar.Count > 0 && !_aceptaAntesDePagar;
+    private bool AvisoVisible => (MostrarReserva && TramosParados.Count > 0)
+        || (MostrarCotizacion && _avisoSalido is null && !Vencio && ParadosSinAceptar.Count > 0);
+
+    private RenderFragment AvisoParados(IReadOnlyList<TramoItinerarioDto> tramos, string encabezado, string nota, bool aceptado, Action<bool> alCambiar) =>
+        @<fieldset class="aviso-parados">
+            <legend @ref="_tituloAviso" tabindex="-1">Te toca ir parado</legend>
+            <div role="alert">
+                <p>@encabezado</p>
+                <ul>
+                    @foreach (var tramo in tramos)
+                    {
+                        <li>@($"Tramo {tramo.Orden}: {tramo.Origen.Nombre} a {tramo.Destino.Nombre}")</li>
+                    }
+                </ul>
+                <p>@nota</p>
+            </div>
+            <label class="aviso-parados-acepto">
+                <input type="checkbox" checked="@aceptado" disabled="@Ocupado" @onchange="EventCallback.Factory.Create<ChangeEventArgs>(this, e => alCambiar(e.Value is true))" />
+                Acepto viajar parado en los tramos indicados.
+            </label>
+        </fieldset>;
     private IEnumerable<TramoItinerarioDto> TramosConAsiento => Itinerario.Tramos
         .Where(tramo => tramo.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica)
         .OrderBy(tramo => tramo.Orden);
@@ -305,7 +327,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!_enfocarAviso || !MostrarReserva || TramosParados.Count == 0) return;
+        if (!_enfocarAviso || !AvisoVisible) return;
         _enfocarAviso = false;
         // El 409 llega después del clic: el foco va al aviso para que no se pierda con lector de pantalla o en el celular.
         try { await _tituloAviso.FocusAsync(); }
@@ -396,6 +418,7 @@
         if (resultado.Tipo == TipoResultadoCompra.Exito && resultado.Datos is not null)
         {
             _intento = resultado.Datos;
+            _paradosAceptados.UnionWith(aceptados.Select(t => t.Orden));
             var sentados = aceptados.Where(t => _intento.Itinerario.Tramos.Any(r => r.Orden == t.Orden && !r.Parado)).ToArray();
             if (sentados.Length > 0)
                 _avisoAsiento = "Se liberó un asiento de " + string.Join(" y de ", sentados.Select(t => $"{t.Origen.Nombre} a {t.Destino.Nombre}"))
@@ -445,7 +468,8 @@
                 : resultado.Mensaje;
             if (resultado.EstadoHttp == 409)
             {
-                _paradosInformados.Clear();
+                // Con un asiento elegido el rechazo puede ser solo por ese asiento: lo informado como parado sigue valiendo.
+                if (sinAsientos) _paradosInformados.Clear();
                 _sinLugar = sinAsientos;
             }
             if (resultado.EstadoHttp == 409 && TieneTramosConAsiento)
@@ -453,7 +477,9 @@
                 _asientosElegidos.Clear();
                 _asientosConfirmados.Clear();
                 _requiereConfirmacionAsientos = !sinAsientos;
-                if (await CargarDisponibilidadAsync())
+                var cargada = await CargarDisponibilidadAsync();
+                if (cargada) _paradosInformados.RemoveWhere(orden => !PlanoLleno(orden));
+                if (cargada)
                     _mensaje = sinAsientos
                         ? "No quedan lugares para este viaje: no se reservó nada. Volvé a los itinerarios y elegí otro."
                         : "La disponibilidad cambió. Volvé a elegir o confirmá la asignación automática antes de reintentar.";
@@ -548,6 +574,7 @@
         if (resultado.Tipo == TipoResultadoCompra.Exito && resultado.Datos is not null)
         {
             _cotizacion = resultado.Datos;
+            PrepararAceptacionAntesDePagar();
             _estado = Vencio ? EstadoCompra.Error : EstadoCompra.EsperandoAceptacion;
             if (Vencio)
             {
@@ -566,18 +593,26 @@
         }
     }
 
+    private void PrepararAceptacionAntesDePagar()
+    {
+        _aceptaAntesDePagar = false;
+        _enfocarAviso = ParadosSinAceptar.Count > 0;
+    }
+
     private async Task AceptarAsync()
     {
-        if (_intento is null || _cotizacion is null || Ocupado || Vencio)
+        if (_intento is null || _cotizacion is null || Ocupado || Vencio || FaltaAceptarAntesDePagar)
         {
             return;
         }
+        _paradosAceptados.UnionWith(ParadosSinAceptar.Select(t => t.Orden));
         _mensaje = null;
         _estado = EstadoCompra.IniciandoPago;
         var resultado = await Cliente.IniciarPagoAsync(_intento.IntentoId, _cotizacion.HuellaCotizacion);
         if (resultado.Tipo == TipoResultadoCompra.CotizacionModificada && resultado.Cotizacion is not null)
         {
             _cotizacion = resultado.Cotizacion;
+            PrepararAceptacionAntesDePagar();
             _estado = EstadoCompra.EsperandoAceptacion;
             _mensaje = "El precio cambió. Aceptalo nuevamente para iniciar el pago.";
             return;

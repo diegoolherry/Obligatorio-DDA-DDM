@@ -48,6 +48,9 @@ internal static class StandingChecks
         await LlenoSinAviso(check);
         await RechazoAlReservar(check);
         await DosTramos(check);
+        await SegundaAceptacion(check);
+        await RetomadaSinPago(check);
+        await AsientoLiberadoYOtraVezLleno(check);
         await ReintentoAmbiguo(check);
         await Sentados(check);
         await Retomar(check);
@@ -223,6 +226,119 @@ internal static class StandingChecks
         check(api.Cantidad(Intentos) == 2 && Cuerpo(api, 1).GetProperty("aceptaParados").GetBoolean()
             && Cuerpo(api, 1).GetProperty("tramos")[1].GetProperty("numeroAsiento").ValueKind == JsonValueKind.Null,
             "FIN-048 a chosen seat that is gone does not block the standing purchase");
+    }
+
+    // La aceptación vale para toda la compra: la API puede reservar parado un tramo que el aviso no nombró.
+    private static async Task SegundaAceptacion(Action<bool, string> check)
+    {
+        const string Pagar = "POST /api/intentos-compra/IC-48/pagos";
+        const string Seguir = "Acepto el precio y continuar";
+        string Dos(string extra1, string extra2) => Viaje(extra1).Replace("}]}", "},{\"orden\":2,\"servicioId\":\"SV-02\",\"origen\":{\"id\":\"P2\",\"nombre\":\"Colonia\"},\"destino\":{\"id\":\"P3\",\"nombre\":\"Carmelo\"},\"politicaAsiento\":\"asignacionAutomatica\"" + extra2 + "}]}");
+        const string Parado = ",\"parado\":true";
+        string IntentoDos() => "{\"intentoId\":\"IC-48\",\"itinerario\":" + Dos(Parado, Parado) + ",\"holdVenceEn\":\"2099-11-18T09:15:00Z\"}";
+        string CotizadoDos(int precio) => "{\"intentoId\":\"IC-48\",\"cotizacionOriginal\":" + Dos("", "") + ",\"cotizacionActual\":" + Dos(Parado, Parado).Replace("\"precioTotal\":125", "\"precioTotal\":" + precio)
+            + ",\"cambioPrecio\":false,\"huellaCotizacion\":\"" + new string('a', 64) + "\",\"holdVenceEn\":\"2099-11-18T09:15:00Z\"}";
+        var cotizaciones = 0;
+        var pagos = 0;
+        var (api, p) = await AbrirAsync((clave, _) => clave switch
+        {
+            Plano => R(200, Lleno),
+            "GET /api/servicios/SV-02/asientos" => R(200, Libre.Replace("SV-01", "SV-02")),
+            Intentos => R(201, IntentoDos()),
+            Cotizacion => R(200, CotizadoDos(cotizaciones++ == 0 ? 125 : 130)),
+            Pagar => ++pagos == 1 ? R(409, "\"El precio cambió.\"") : R(200, """{"pagoId":"PG-48","intentoId":"IC-48","estado":"pendiente","importe":130,"moneda":"UYU","holdVenceEn":"2099-11-18T09:15:00Z"}"""),
+            _ => null
+        }, Dos(",\"disponibilidad\":\"soloParados\"", ""));
+        await using var _ = api;
+        await p.Clic(p.Boton("Consultar asientos"));
+        await p.Marcar(Check(p), true);
+        await p.Clic(p.Boton("Iniciar compra"));
+        var aviso = p.Arbol().Todos().FirstOrDefault(n => n.Etiqueta == "fieldset" && n.Valor("class") == "aviso-parados")?.TextoCompleto() ?? "";
+        check(aviso.Contains("Tramo 2: Colonia a Carmelo") && !aviso.Contains("Tramo 1") && aviso.Contains(Casilla),
+            "FIN-048 a standing leg the notice never named is named before paying, and only that one");
+        check(Check(p)?.Valor("checked") is null or "False" && p.Boton(Seguir)?.Deshabilitado == true && p.Boton("Cancelar compra")?.Deshabilitado == false,
+            "FIN-048 paying waits for the new acceptance and the purchase stays cancellable");
+        // Este renderizador dispara el evento aunque el botón esté deshabilitado: prueba el manejador, no el botón.
+        await p.Clic(p.Boton(Seguir));
+        check(api.Cantidad(Pagar) == 0, "FIN-048 the payment handler itself refuses a missing acceptance");
+        await p.Marcar(Check(p), true);
+        check(p.Boton(Seguir)?.Deshabilitado == false, "FIN-048 the new acceptance enables paying");
+        await p.Clic(p.Boton(Seguir));
+        check(api.Cantidad(Pagar) == 1 && p.Texto.Contains("El precio cambió") && Check(p) is null && p.Boton(Seguir)?.Deshabilitado == false,
+            "FIN-048 a price change does not ask again for accepted legs");
+
+        // Sin aviso previo: el tramo llega parado solo en la cotización.
+        var (otra, q) = await AbrirAsync((clave, _) => clave switch
+        {
+            Plano => R(200, Libre),
+            Intentos => R(201, Intento(false)),
+            Cotizacion => R(200, Cotizado(true)),
+            "POST /api/intentos-compra/IC-48/cancelacion" => R(204, ""),
+            _ => null
+        });
+        await using var __ = otra;
+        await q.Clic(q.Boton("Consultar asientos"));
+        await q.Clic(q.Boton("Iniciar compra"));
+        check(q.Texto.Contains("Tramo 1: Ombúes a Colonia") && Check(q) is not null && q.Boton(Seguir)?.Deshabilitado == true,
+            "FIN-048 a standing leg only in the quote also needs acceptance");
+        await q.Clic(q.Boton("Cancelar compra"));
+        await q.Clic(q.Boton("Sí, cancelar compra"));
+        check(otra.Cantidad("POST /api/intentos-compra/IC-48/cancelacion") == 1 && otra.Cantidad(Pagar) == 0, "FIN-048 the purchase can be cancelled instead");
+    }
+
+    // Retomada sin pago: no se sabe qué se aceptó (la respuesta de la creación pudo perderse), se pide todo.
+    private static async Task RetomadaSinPago(Action<bool, string> check)
+    {
+        const string Pagar = "POST /api/intentos-compra/IC-48/pagos";
+        const string Seguir = "Acepto el precio y continuar";
+        const string Pendiente = """{"pagoId":"PG-48","intentoId":"IC-48","estado":"pendiente","importe":125,"moneda":"UYU","holdVenceEn":"2099-11-18T09:15:00Z"}""";
+        var viaje = Viaje().Replace("}]}", "},{\"orden\":2,\"servicioId\":\"SV-02\",\"origen\":{\"id\":\"P2\",\"nombre\":\"Colonia\"},\"destino\":{\"id\":\"P3\",\"nombre\":\"Carmelo\"},\"politicaAsiento\":\"asignacionAutomatica\"}]}")
+            .Replace("\"politicaAsiento\":\"asignacionAutomatica\"", "\"politicaAsiento\":\"asignacionAutomatica\",\"parado\":true");
+        var intento = "{\"intentoId\":\"IC-48\",\"itinerario\":" + viaje + ",\"holdVenceEn\":\"2099-11-18T09:15:00Z\"}";
+        var cotizado = "{\"intentoId\":\"IC-48\",\"cotizacionOriginal\":" + viaje + ",\"cotizacionActual\":" + viaje
+            + ",\"cambioPrecio\":false,\"huellaCotizacion\":\"" + new string('a', 64) + "\",\"holdVenceEn\":\"2099-11-18T09:15:00Z\"}";
+        IntentoPendienteResponseDto Retomado(string pago) => JsonSerializer.Deserialize<IntentoPendienteResponseDto>("{\"intento\":" + intento + ",\"pago\":" + pago + "}", Json)!;
+
+        var (api, p) = await AbrirAsync((clave, _) => clave == Cotizacion ? R(200, cotizado) : clave == Pagar ? R(200, Pendiente) : null, pendiente: Retomado("null"));
+        await using var _ = api;
+        check(p.Texto.Contains("Tramo 1: Ombúes a Colonia") && p.Texto.Contains("Tramo 2: Colonia a Carmelo") && p.Texto.Contains(Casilla)
+            && p.Boton(Seguir)?.Deshabilitado == true && p.Boton("Cancelar compra") is not null,
+            "FIN-048 a resumed purchase without payment asks for every standing leg");
+        await p.Clic(p.Boton(Seguir));
+        check(api.Cantidad(Pagar) == 0, "FIN-048 the resumed purchase is not paid without accepting");
+        await p.Marcar(Check(p), true);
+        await p.Clic(p.Boton(Seguir));
+        check(api.Cantidad(Pagar) == 1, "FIN-048 the resumed purchase is paid after accepting");
+
+        // Con el pago ya iniciado sigue como antes.
+        var rechazado = Pendiente.Replace("\"pendiente\"", "\"rechazado\"");
+        var (otra, q) = await AbrirAsync((clave, _) => clave == Cotizacion ? R(200, cotizado) : null, pendiente: Retomado(rechazado));
+        await using var __ = otra;
+        await q.Clic(q.Boton("Revisar cotización para reintentar"));
+        check(q.Texto.Contains("Va parado") && Check(q) is null && q.Boton(Seguir)?.Deshabilitado == false,
+            "FIN-048 a resumed purchase with a started payment does not ask again");
+    }
+
+    private static async Task AsientoLiberadoYOtraVezLleno(Action<bool, string> check)
+    {
+        var lecturas = 0;
+        var envios = 0;
+        var (api, p) = await AbrirAsync((clave, _) => clave switch
+        {
+            Plano => R(200, lecturas++ < 2 ? Libre : Lleno),
+            Intentos => ++envios == 1 ? R(409, Rechazo) : R(409, "\"El asiento 1 no está disponible para el tramo seleccionado.\""),
+            _ => null
+        });
+        await using var _ = api;
+        await p.Clic(p.Boton("Consultar asientos"));
+        await p.Clic(p.Boton("Iniciar compra"));
+        await p.Marcar(Check(p), true);
+        await p.Clic(p.Arbol().Todos().First(n => n.Valor("aria-label") == "Asiento 1, disponible"));
+        check(Check(p) is null, "FIN-048 choosing a freed seat drops the standing notice");
+        await p.Clic(p.Boton("Iniciar compra"));
+        check(api.Cantidad(Intentos) == 2 && !Cuerpo(api, 1).TryGetProperty("aceptaParados", out var sin), "FIN-048 the seated retry accepts nothing");
+        check(p.Texto.Contains("Te toca ir parado") && Check(p)?.Valor("checked") is null or "False" && p.Boton("Iniciar compra")?.Deshabilitado == true,
+            "FIN-048 the notice comes back unchecked when the map is full again");
     }
 
     private static async Task ReintentoAmbiguo(Action<bool, string> check)
