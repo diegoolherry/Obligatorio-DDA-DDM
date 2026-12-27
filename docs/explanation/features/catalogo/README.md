@@ -54,6 +54,7 @@ Además, la propiedad `Servicio.Salida` es la fecha y hora de partida, no una re
 | Administrar bloques, rutas, salidas, feriados y excepciones | `Administrador` | `CatalogoAdministracionController`; Web `AdministracionCatalogo.razor` |
 | Generar servicios fechados | `Administrador` | `GeneracionServiciosController` (sin pantalla en Web ni Mobile) |
 | Administrar paradas, tramos, servicios, tarifas y vehículo de una salida | `Administrador` | Controllers de `Operational`; Web `AdministracionOperativa.razor` |
+| Cargar el máximo de parados de cada modelo de vehículo (0 a 50) | `Administrador` | `SalidasController`; Web `AdministracionOperativa.razor`, sección «Lugares parados por vehículo» (`SeccionMaximoParados`) |
 
 Contratos HTTP: [API implementada](../../../reference/api.md).
 

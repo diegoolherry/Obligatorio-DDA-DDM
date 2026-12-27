@@ -69,7 +69,7 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
                 : new(false, (int)response.StatusCode, null, response.StatusCode == System.Net.HttpStatusCode.Forbidden
                     ? textoDenegado : response.StatusCode == System.Net.HttpStatusCode.Unauthorized
                     ? "La sesión venció o no es válida. Ingresá nuevamente." : "La API no pudo completar la operación.",
-                    MotivoDeApi(response, body));
+                    MotivoDeApi(response, body), TramosParadosDeApi(response, body));
         }
         catch (HttpRequestException) { return new(false, null, null, "No se pudo contactar con la API. Revisá la conexión y reintentá."); }
         catch (TaskCanceledException) { return new(false, null, null, "La solicitud agotó el tiempo de espera. Reintentá."); }
@@ -96,6 +96,22 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
         texto = texto?.Trim();
         if (string.IsNullOrEmpty(texto)) return null;
         return texto.Length > LimiteMotivoApi ? texto[..LimiteMotivoApi] : texto;
+    }
+
+    // FIN-048: 409 {codigo: "requiereViajarParado", mensaje, tramos}. Un cuerpo incompleto se trata como cualquier otro 409.
+    private static IReadOnlyList<Web_App.Models.Purchase.TramoParadoDto>? TramosParadosDeApi(HttpResponseMessage response, string body)
+    {
+        if (response.StatusCode != System.Net.HttpStatusCode.Conflict || !body.TrimStart().StartsWith('{')) return null;
+        try
+        {
+            using var documento = JsonDocument.Parse(body);
+            if (!documento.RootElement.TryGetProperty("codigo", out var codigo) || codigo.ValueKind != JsonValueKind.String
+                || codigo.GetString() != "requiereViajarParado"
+                || !documento.RootElement.TryGetProperty("tramos", out var tramos)) return null;
+            var lista = tramos.Deserialize<List<Web_App.Models.Purchase.TramoParadoDto>>(Json);
+            return lista is { Count: > 0 } && lista.All(t => t is { Orden: > 0 }) ? lista : null;
+        }
+        catch (JsonException) { return null; }
     }
 
     // Contrato {codigo, mensaje} de la API. En un 403 solo se aceptan los códigos del mostrador.

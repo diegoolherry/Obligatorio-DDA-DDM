@@ -8,5 +8,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <ProjectReference Include="../../src/Web/Web-App/Web-App/Web-App.csproj" />
+    <Compile Include="../WebAuthentication/Pantalla.cs" />
+    <Compile Include="../WebAuthentication/ApiFalsa.cs" />
   </ItemGroup>
 </Project>

@@ -182,6 +182,7 @@ sealed class Checks
         await ExpiredHoldChecks.RunAsync((condition, name) => True(condition, name));
         await CancelIntentChecks.RunAsync((condition, name) => True(condition, name));
         await ServiceDepartedChecks.RunAsync((condition, name) => True(condition, name));
+        await StandingChecks.RunAsync((condition, name) => True(condition, name));
         HoldDisplayChecks.Run((condition, name) => True(condition, name));
         CheckRazorAttributes();
         CheckEstimateLabels();

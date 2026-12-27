@@ -104,5 +104,7 @@ sealed class Pantalla(IServiceProvider servicios) : Renderer(servicios, NullLogg
     public Task Clic(Nodo? nodo) => Disparar(nodo, "onclick", new MouseEventArgs());
     public Task Cambiar(Nodo? nodo, string valor) => Disparar(nodo, "onchange", new ChangeEventArgs { Value = valor },
         nodo is null ? null : new EventFieldInfo { ComponentId = nodo.Componente, FieldValue = valor });
+    public Task Marcar(Nodo? casilla, bool marcada) => Disparar(casilla, "onchange", new ChangeEventArgs { Value = marcada },
+        casilla is null ? null : new EventFieldInfo { ComponentId = casilla.Componente, FieldValue = marcada });
     public Task Enviar(Nodo? formulario) => Disparar(formulario, "onsubmit", EventArgs.Empty);
 }

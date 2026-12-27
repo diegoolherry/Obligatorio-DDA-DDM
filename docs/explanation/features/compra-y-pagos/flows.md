@@ -62,6 +62,13 @@ Si la respuesta de la creación se pierde, el cliente repite la misma solicitud 
 
 **Sin asientos (FIN-048).** Si ningún asiento cubre un tramo y queda lugar parado, la creación responde `409 requiereViajarParado`; el cliente avisa y reenvía con `aceptaParados: true`. La confirmación vuelve a comprobar el límite ([API](../../../reference/api.md#lugares-parados-fin-048)).
 
+En Web (FIN-048-02):
+
+- La búsqueda muestra «Completo», sin botón de compra, si un tramo llega con `disponibilidad: completo`; con `soloParados` avisa que se viaja parado antes de empezar.
+- Antes de reservar, el aviso «Te toca ir parado» con su casilla de aceptación solo aparece sin una solicitud previa cuando la búsqueda dijo `soloParados` y el plano del tramo no tiene asientos libres. Si el plano está lleno sin ese dato, solo dice que no quedan asientos (el máximo puede ser 0) y la creación va sin `aceptaParados`: ante `409 requiereViajarParado` muestra el aviso con los tramos; ante otro 409 informa que no quedan lugares.
+- La aceptación vale para esa compra, se borra al recargar la disponibilidad y la reserva siguiente usa otra `claveCreacion`. El reintento de un resultado ambiguo repite clave y aceptación.
+- El resumen, la confirmación, la compra retomada y «Mis compras» dicen «Va parado» en lugar del asiento. Si al reservar se liberó un asiento, lo avisa y el número figura en el ticket.
+
 ## Compra exitosa: pago y confirmación
 
 ```mermaid

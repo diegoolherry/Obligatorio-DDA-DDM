@@ -141,7 +141,7 @@ else
     private static string Precio(decimal valor, string moneda) =>
         (moneda == "UYU" ? "$ " : moneda + " ") + valor.ToString("N2", Uruguay);
     private static string Asiento(TicketPasajeroDto t) =>
-        t.NumeroAsiento is { } n ? $"asiento {n}" : t.PoliticaAsiento == PoliticaAsiento.SinAsiento ? "sin asiento asignado" : "asiento sin informar";
+        t.Parado ? "Va parado" : t.NumeroAsiento is { } n ? $"asiento {n}" : t.PoliticaAsiento == PoliticaAsiento.SinAsiento ? "sin asiento asignado" : "asiento sin informar";
 
     // El color nunca es la única señal: cada estado lleva su texto.
     public static string TextoTicket(EstadoTicket e) => e switch

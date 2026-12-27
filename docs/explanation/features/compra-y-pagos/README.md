@@ -116,6 +116,7 @@ No hay webhook ni tarea en segundo plano: el resultado del pago avanza solo cuan
 
 - Web (`CompraItinerario.razor`) y Mobile (`PurchaseFlow.tsx`) repiten una creación ambigua con la misma `claveCreacion` y solo abren una `checkoutUrl` HTTPS.
 - Ante un `202` de `sincronizar`, Web lee el cuerpo (`CompraCliente.SincronizarPagoAsync`) y Mobile lo descarta y muestra resultado desconocido (`PurchaseService.syncPayment`).
+- Web muestra «Completo», pide aceptar antes de reservar un lugar parado y rotula «Va parado» ([flujos](flows.md#compra-exitosa-reserva), FIN-048-02).
 - La lista de compras está en Web (`MisCompras.razor`, `MisComprasCliente`). No se encontró consumo de `GET /api/compras` en `src/Mobile/src`.
 
 ## Ver también

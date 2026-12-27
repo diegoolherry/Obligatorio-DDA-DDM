@@ -15,6 +15,17 @@ public sealed class IniciarIntentoCompraRequestDto
 {
     public Guid? ClaveCreacion { get; set; }
     public List<SeleccionTramoCompraDto> Tramos { get; set; } = [];
+    // FIN-048: solo se envía cuando el pasajero aceptó viajar parado.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AceptaParados { get; set; }
+}
+
+public sealed class TramoParadoDto
+{
+    public int Orden { get; set; }
+    public string ServicioId { get; set; } = string.Empty;
+    public string OrigenNombre { get; set; } = string.Empty;
+    public string DestinoNombre { get; set; } = string.Empty;
 }
 
 public sealed class IniciarIntentoCompraResponseDto
@@ -65,6 +76,7 @@ public sealed class TicketEmitidoDto
     public decimal Importe { get; set; }
     public PoliticaAsiento PoliticaAsiento { get; set; }
     public int? NumeroAsiento { get; set; }
+    public bool Parado { get; set; }
     public string QrOpaco { get; set; } = string.Empty;
 }
 
@@ -90,5 +102,6 @@ public sealed class IntentoPendienteResponseDto
     public PagoResponseDto? Pago { get; set; }
 }
 
-public enum TipoResultadoCompra { Exito, CotizacionModificada, Ambiguo, Error, SinPendiente, ServicioSalido }
-public sealed record ResultadoCompra<T>(TipoResultadoCompra Tipo, T? Datos, int? EstadoHttp, string Mensaje, CotizarCompraResponseDto? Cotizacion = null);
+public enum TipoResultadoCompra { Exito, CotizacionModificada, Ambiguo, Error, SinPendiente, ServicioSalido, RequiereViajarParado }
+public sealed record ResultadoCompra<T>(TipoResultadoCompra Tipo, T? Datos, int? EstadoHttp, string Mensaje, CotizarCompraResponseDto? Cotizacion = null,
+    IReadOnlyList<TramoParadoDto>? Parados = null);

@@ -6,4 +6,5 @@ public class VehiculoDto
     public string Id { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
     public int CantidadAsientos { get; set; }
+    public int MaximoParados { get; set; }
 }

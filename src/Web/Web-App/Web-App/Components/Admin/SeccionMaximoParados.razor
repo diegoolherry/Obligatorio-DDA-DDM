@@ -1,0 +1,101 @@
+@using System.Globalization
+@using Web_App.Models.Operational
+@using Web_App.Services.Authentication
+@using Web_App.Services.Operational
+@inject ISesionCliente Sesion
+@inject AdministracionOperativaCliente Cliente
+
+<section class="card mb-section" aria-labelledby="titulo-parados" aria-busy="@((_cargando || _guardando is not null).ToString().ToLowerInvariant())">
+    <h2 id="titulo-parados">Lugares parados por vehículo</h2>
+    <p>Máximo de pasajeros parados cuando no quedan asientos. El número vale para todas las salidas que usan ese modelo.</p>
+    <p>Bajarlo no cancela pasajes vendidos ni reservas vigentes: solo deja de venderse donde ya se alcanzó.</p>
+    @if (_mensaje is not null)
+    {
+        <Alerta Tipo="@(_hayError ? TipoAviso.Error : TipoAviso.Exito)">@_mensaje</Alerta>
+    }
+    @if (!Sesion.Estado.Autenticada)
+    {
+        <a class="btn btn-primary" href="/ingreso">Ir al ingreso</a>
+    }
+    else if (_cargando)
+    {
+        <p role="status">Cargando máximos de parados…</p>
+    }
+    else if (_errorCarga is not null)
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="No se pudieron cargar los máximos de parados.">
+            @_errorCarga
+            <br /><button type="button" class="btn btn-secondary" @onclick="CargarAsync">Reintentar máximos</button>
+        </Alerta>
+    }
+    else if (_vehiculos.Count == 0)
+    {
+        <Alerta>No hay modelos de vehículo cargados.</Alerta>
+    }
+    else
+    {
+        <ul class="list-plain list-rows">
+            @foreach (var vehiculo in _vehiculos)
+            {
+                var invalido = _invalido == vehiculo.Id;
+                <li>
+                    <form id="form-parados-@vehiculo.Id" class="row-actions" novalidate @onsubmit="() => GuardarAsync(vehiculo)" @onsubmit:preventDefault>
+                        <span><strong>@vehiculo.Nombre</strong><br /><span class="text-muted">@vehiculo.CantidadAsientos asientos</span></span>
+                        <span class="cluster">
+                            <label for="parados-@vehiculo.Id">Máximo de parados <span class="visually-hidden">de @vehiculo.Nombre</span></label>
+                            <input id="parados-@vehiculo.Id" class="campo-parados" type="number" min="0" max="50" step="1" inputmode="numeric"
+                                   value="@_valores[vehiculo.Id]" disabled="@(_guardando is not null)" aria-invalid="@(invalido ? "true" : "false")"
+                                   @onchange="e => _valores[vehiculo.Id] = e.Value as string ?? string.Empty" />
+                            <button type="submit" class="btn btn-primary" disabled="@(_guardando is not null)"
+                                    aria-label="Guardar máximo de @vehiculo.Nombre">@(_guardando == vehiculo.Id ? "Guardando…" : "Guardar")</button>
+                        </span>
+                    </form>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    private const int Maximo = 50;
+    private IReadOnlyList<VehiculoDto> _vehiculos = [];
+    private readonly Dictionary<string, string> _valores = [];
+    private bool _cargando, _hayError;
+    private string? _errorCarga, _mensaje, _guardando, _invalido;
+
+    protected override Task OnInitializedAsync() => CargarAsync();
+
+    private async Task CargarAsync()
+    {
+        if (_cargando) return;
+        _cargando = true; _errorCarga = null; _mensaje = null;
+        var (vehiculos, error) = await Cliente.ListarVehiculosAsync();
+        _vehiculos = vehiculos; _errorCarga = error;
+        _valores.Clear();
+        foreach (var vehiculo in vehiculos) _valores[vehiculo.Id] = vehiculo.MaximoParados.ToString(CultureInfo.InvariantCulture);
+        _cargando = false;
+    }
+
+    private async Task GuardarAsync(VehiculoDto vehiculo)
+    {
+        if (_guardando is not null) return;
+        _mensaje = null; _invalido = null;
+        if (!int.TryParse(_valores[vehiculo.Id], NumberStyles.None, CultureInfo.InvariantCulture, out var maximo) || maximo > Maximo)
+        {
+            _invalido = vehiculo.Id; _hayError = true;
+            _mensaje = $"Ingresá un número entero entre 0 y {Maximo}.";
+            return;
+        }
+        _guardando = vehiculo.Id;
+        try
+        {
+            var (guardado, error) = await Cliente.CambiarMaximoParadosAsync(vehiculo.Id, maximo);
+            _hayError = error is not null;
+            if (guardado is null) { _mensaje = error; return; }
+            vehiculo.MaximoParados = guardado.MaximoParados;
+            _valores[vehiculo.Id] = guardado.MaximoParados.ToString(CultureInfo.InvariantCulture);
+            _mensaje = $"Guardado: {vehiculo.Nombre}. Máximo de parados: {guardado.MaximoParados}.";
+        }
+        finally { _guardando = null; }
+    }
+}
