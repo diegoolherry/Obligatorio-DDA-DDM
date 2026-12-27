@@ -75,10 +75,14 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
                 ?? throw new KeyNotFoundException("El pago no existe.");
             var seleccion = await contexto.Set<TramoIntentoCompra>().AsNoTracking()
                 .Where(t => t.IntentoId == intento.Id).OrderBy(t => t.Orden).ToListAsync(cancellationToken);
-            var salidas = seleccion.Where(t => t.NumeroAsiento.HasValue && t.SalidaId != null)
+            // Mismo orden de bloqueos que la compra web y el mostrador: intento, salidas, servicios sin asientos y contadores.
+            var salidas = seleccion.Where(t => (t.NumeroAsiento.HasValue || t.Parado) && t.SalidaId != null)
                 .Select(t => t.SalidaId!).Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal).ToArray();
             foreach (var salidaId in salidas)
                 await BloquearAsync("salida", "salida_id", salidaId, tx, cancellationToken);
+            foreach (var servicioId in seleccion.Where(t => t.PoliticaAsiento == PoliticaAsiento.SinAsiento)
+                         .Select(t => t.ServicioId).Distinct(StringComparer.Ordinal).OrderBy(id => id, StringComparer.Ordinal))
+                await BloquearAsync("servicio", "servicio_id", servicioId, tx, cancellationToken);
 
             // All state and ownership is read again after acquiring the serialization locks.
             snapshotIntento = await intentos.ConsultarAsync(identificadorPublico, intento.Id, cancellationToken);
@@ -266,6 +270,13 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
                     return false;
                 }
             }
+            if (tramo.Parado)
+            {
+                if (!await QuedaLugarParadoAsync(intento.Id, tramo, ct)) return false;
+                continue;
+            }
+            if (tramo.PoliticaAsiento == PoliticaAsiento.SinAsiento && !await QuedaCupoAsync(intento.Id, tramo, servicio.Capacidad, ct))
+                return false;
             if (tramo.NumeroAsiento is null) continue;
             if (!await contexto.AsientosSalida.AsNoTracking().AnyAsync(a =>
                     a.SalidaId == tramo.SalidaId && a.NumeroAsiento == tramo.NumeroAsiento, ct))
@@ -298,6 +309,29 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
         return true;
     }
 
+    // FIN-048: la reserva ya contaba como lugar tomado; aquí se comprueba que los tickets emitidos todavía le dejen lugar.
+    // Vale el mayor límite bajo el que se vendió o reservó: bajar el máximo no invalida reservas vigentes.
+    private async Task<bool> QuedaLugarParadoAsync(string intentoId, TramoIntentoCompra tramo, CancellationToken ct)
+    {
+        var salidaId = tramo.SalidaId!;
+        var otros = await OcupacionAsientosCompra.ParadosConfirmados(contexto, salidaId)
+            .Where(t => t.IntentoId != intentoId && t.OrdenEmbarque < tramo.OrdenDesembarque && tramo.OrdenEmbarque < t.OrdenDesembarque)
+            .ToListAsync(ct);
+        var maximo = (await OcupacionAsientosCompra.MaximosParadosAsync(contexto, [salidaId], ct)).GetValueOrDefault(salidaId);
+        var limite = otros.Select(t => t.LimiteReservado ?? 0).Append(tramo.LimiteReservado ?? 0).Append(maximo).Max();
+        var intervalos = otros.Select(t => (t.OrdenEmbarque!.Value, t.OrdenDesembarque!.Value)).ToList();
+        return DisponibilidadAsientos.PicoParados(intervalos, tramo.OrdenEmbarque!.Value, tramo.OrdenDesembarque!.Value) < limite;
+    }
+
+    private async Task<bool> QuedaCupoAsync(string intentoId, TramoIntentoCompra tramo, int capacidad, CancellationToken ct)
+    {
+        // Las reservas anteriores a FIN-048 no registran límite: se confirman como antes.
+        if (tramo.LimiteReservado is not { } reservado) return true;
+        var otros = await OcupacionAsientosCompra.CupoConfirmado(contexto, tramo.ServicioId)
+            .Where(t => t.IntentoId != intentoId).Select(t => t.LimiteReservado ?? 0).ToListAsync(ct);
+        return otros.Count < otros.Append(reservado).Append(capacidad).Max();
+    }
+
     private async Task<CompraConfirmadaResponseDto?> CompraActualAsync(string intentoId, CancellationToken ct)
     {
         var compra = await contexto.Set<Compra>().AsNoTracking().SingleOrDefaultAsync(c => c.IntentoId == intentoId, ct);
@@ -325,7 +359,7 @@ public sealed class ConfirmacionesCompraRepository : IConfirmacionesCompraReposi
             TicketId = ticket.Id, Orden = servicio.Orden, ServicioId = tramo.ServicioId, TramoId = tramo.TramoId,
             OrigenNombre = tramo.OrigenNombre, DestinoNombre = tramo.DestinoNombre, Salida = tramo.Salida,
             Llegada = tramo.Llegada, Importe = servicio.Importe, PoliticaAsiento = tramo.PoliticaAsiento,
-            NumeroAsiento = tramo.NumeroAsiento, QrOpaco = ticket.QrOpaco
+            NumeroAsiento = tramo.NumeroAsiento, QrOpaco = ticket.QrOpaco, Parado = tramo.Parado
         };
 
     private async Task<Pago?> PagoActualAsync(string intentoId, CancellationToken ct) =>

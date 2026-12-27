@@ -327,11 +327,16 @@ public class BerrutiDbContext : DbContext
     private static void ConfigurarVehiculos(ModelBuilder modelo)
     {
         var vehiculo = modelo.Entity<Vehiculo>();
-        vehiculo.ToTable("vehiculo", t => t.HasCheckConstraint("ck_vehiculo_asientos", "cantidad_asientos IN (22, 28, 42, 46)"));
+        vehiculo.ToTable("vehiculo", t =>
+        {
+            t.HasCheckConstraint("ck_vehiculo_asientos", "cantidad_asientos IN (22, 28, 42, 46)");
+            t.HasCheckConstraint("ck_vehiculo_maximo_parados", $"maximo_parados BETWEEN 0 AND {Vehiculo.MaximoParadosPermitido}");
+        });
         vehiculo.HasKey(v => v.Id);
         vehiculo.Property(v => v.Id).HasColumnName("vehiculo_id").HasMaxLength(36).ValueGeneratedNever();
         vehiculo.Property(v => v.Nombre).HasColumnName("nombre").HasMaxLength(100).IsRequired();
         vehiculo.Property(v => v.CantidadAsientos).HasColumnName("cantidad_asientos").IsRequired();
+        vehiculo.Property(v => v.MaximoParados).HasColumnName("maximo_parados").IsRequired();
         vehiculo.HasData(Vehiculo.Academicos);
 
         var salida = modelo.Entity<Salida>();
@@ -558,6 +563,7 @@ public class BerrutiDbContext : DbContext
         intento.Property(i => i.HoldVenceUtc).HasColumnName("hold_vence_utc").HasColumnType("datetime(6)").IsRequired()
             .HasConversion(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc));
         intento.Property(i => i.ClaveCreacion).HasColumnName("clave_creacion").HasColumnType("char(36)").ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii).IsRequired(false);
+        intento.Property(i => i.AceptaParados).HasColumnName("acepta_parados").IsRequired();
         intento.HasIndex(i => i.UsuarioId);
         // usuario_id no encabeza el único: con `clave_creacion` NULL, MySQL omitía la comprobación de la clave foránea.
         intento.HasIndex(i => new { i.ClaveCreacion, i.UsuarioId }).IsUnique().HasDatabaseName("uq_intento_compra_usuario_clave");
@@ -570,7 +576,8 @@ public class BerrutiDbContext : DbContext
             t.HasCheckConstraint("ck_tramo_intento_orden", "orden >= 1");
             t.HasCheckConstraint("ck_tramo_intento_importe", "importe >= 0");
             t.HasCheckConstraint("ck_tramo_intento_llegada", "llegada > salida");
-            t.HasCheckConstraint("ck_tramo_intento_asiento", "(numero_asiento IS NULL AND salida_id IS NULL AND orden_embarque IS NULL AND orden_desembarque IS NULL) OR (numero_asiento IS NOT NULL AND salida_id IS NOT NULL AND orden_embarque IS NOT NULL AND orden_desembarque IS NOT NULL AND orden_embarque < orden_desembarque)");
+            // FIN-048: las dos formas anteriores siguen igual de estrictas y exigen parado = 0; el lugar parado es una tercera.
+            t.HasCheckConstraint("ck_tramo_intento_lugar", "(parado = 0 AND ((numero_asiento IS NULL AND salida_id IS NULL AND orden_embarque IS NULL AND orden_desembarque IS NULL) OR (numero_asiento IS NOT NULL AND salida_id IS NOT NULL AND orden_embarque IS NOT NULL AND orden_desembarque IS NOT NULL AND orden_embarque < orden_desembarque))) OR (parado = 1 AND politica_asiento = 'AsignacionAutomatica' AND limite_reservado IS NOT NULL AND numero_asiento IS NULL AND salida_id IS NOT NULL AND orden_embarque IS NOT NULL AND orden_desembarque IS NOT NULL AND orden_embarque < orden_desembarque)");
         });
         seleccion.HasKey(s => new { s.IntentoId, s.Orden });
         seleccion.Property(s => s.IntentoId).HasColumnName("intento_id").HasMaxLength(8).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii);
@@ -589,6 +596,8 @@ public class BerrutiDbContext : DbContext
         seleccion.Property(s => s.SalidaId).HasColumnName("salida_id").HasMaxLength(8).ForMySQLHasCharset("ascii").ForMySQLHasCollation(Ascii);
         seleccion.Property(s => s.OrdenEmbarque).HasColumnName("orden_embarque");
         seleccion.Property(s => s.OrdenDesembarque).HasColumnName("orden_desembarque");
+        seleccion.Property(s => s.Parado).HasColumnName("parado").IsRequired();
+        seleccion.Property(s => s.LimiteReservado).HasColumnName("limite_reservado");
         seleccion.HasOne<IntentoCompra>().WithMany().HasForeignKey(s => s.IntentoId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_tramo_intento_intento");
         seleccion.HasOne<Servicio>().WithMany().HasForeignKey(s => s.ServicioId).OnDelete(DeleteBehavior.Restrict)

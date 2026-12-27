@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using API_Berruti.Models.Operational;
 
 namespace API_Berruti.DTOs.Operational;
@@ -16,4 +17,7 @@ public sealed class TicketEmitidoDto
     public PoliticaAsiento PoliticaAsiento { get; set; }
     public int? NumeroAsiento { get; set; }
     public string QrOpaco { get; set; } = string.Empty;
+    // FIN-048: solo aparece cuando es verdadero; las respuestas sentadas no cambian.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Parado { get; set; }
 }

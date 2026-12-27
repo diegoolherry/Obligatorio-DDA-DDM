@@ -60,7 +60,7 @@ No hay política global de autorización (`AddAuthorization()` sin opciones): **
 | `TramosController` | Igual sobre `/api/administracion/tramos` | — | — | — | Sí | — |
 | `ServiciosController` | Igual sobre `/api/administracion/servicios` | — | — | — | Sí | — |
 | `TarifasController` | Igual sobre `/api/administracion/tarifas` | — | — | — | Sí | — |
-| `SalidasController` | `GET /api/administracion/salidas`, `GET …/vehiculos`, `PUT …/{salidaId}/vehiculo` | — | — | — | Sí | — |
+| `SalidasController` | `GET /api/administracion/salidas`, `GET …/vehiculos`, `PUT …/{salidaId}/vehiculo`, `PUT …/vehiculos/{vehiculoId}/maximo-parados` | — | — | — | Sí | — |
 
 Además, `MapOpenApi` publica `/openapi/v1.json` sin autenticación solo en `Development`.
 

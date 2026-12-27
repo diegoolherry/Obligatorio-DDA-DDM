@@ -1415,6 +1415,65 @@
         }
       }
     },
+    "/api/administracion/salidas/vehiculos/{vehiculoId}/maximo-parados": {
+      "put": {
+        "tags": [
+          "Salidas"
+        ],
+        "parameters": [
+          {
+            "name": "vehiculoId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaximoParadosDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaximoParadosDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaximoParadosDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiculoDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiculoDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehiculoDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/administracion/salidas": {
       "get": {
         "tags": [
@@ -4329,6 +4388,9 @@
       "DiasOperacion": {
         "type": "integer"
       },
+      "DisponibilidadTramo": {
+        "type": "integer"
+      },
       "EstadoAbono": {
         "type": "integer"
       },
@@ -4574,6 +4636,12 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "aceptaParados": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -4693,6 +4761,25 @@
             "items": {
               "$ref": "#/components/schemas/TicketPasajeroDto"
             }
+          }
+        }
+      },
+      "MaximoParadosDto": {
+        "required": [
+          "maximoParados"
+        ],
+        "type": "object",
+        "properties": {
+          "maximoParados": {
+            "maximum": 50,
+            "minimum": 0,
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -5693,6 +5780,12 @@
               "null",
               "string"
             ]
+          },
+          "aceptaParados": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -5835,6 +5928,9 @@
           },
           "qrOpaco": {
             "type": "string"
+          },
+          "parado": {
+            "type": "boolean"
           }
         }
       },
@@ -5888,6 +5984,9 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "parado": {
+            "type": "boolean"
           }
         }
       },
@@ -5916,6 +6015,9 @@
           "llegada": {
             "type": "string",
             "format": "date-time"
+          },
+          "parado": {
+            "type": "boolean"
           }
         }
       },
@@ -6030,6 +6132,19 @@
           },
           "politicaAsiento": {
             "$ref": "#/components/schemas/PoliticaAsiento"
+          },
+          "parado": {
+            "type": "boolean"
+          },
+          "disponibilidad": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DisponibilidadTramo"
+              }
+            ]
           }
         }
       },
@@ -6144,6 +6259,14 @@
             "type": "string"
           },
           "cantidadAsientos": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "maximoParados": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
             "type": [
               "integer",

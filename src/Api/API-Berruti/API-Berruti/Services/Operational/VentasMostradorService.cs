@@ -32,7 +32,8 @@ public sealed class VentasMostradorService(
         IntentosCompraService.ValidarSolicitud(identificadorPublico, seleccion);
         var nombre = Normalizar(solicitud.Nombre, "El nombre");
         var contacto = Normalizar(solicitud.Contacto, "El contacto");
-        var pedida = new VentaPedida(clave, Huella(seleccion, esperado, nombre, contacto), nombre, contacto);
+        var aceptaParados = solicitud.AceptaParados ?? false;
+        var pedida = new VentaPedida(clave, Huella(seleccion, esperado, nombre, contacto, aceptaParados), nombre, contacto, aceptaParados);
 
         var (ventaId, reutilizada) = await ventas.VenderAsync(identificadorPublico, pedida,
             () => mostrador.AutorizarAsync(identificadorPublico, cancellationToken),
@@ -82,12 +83,19 @@ public sealed class VentasMostradorService(
             : throw new ArgumentException($"{campo} admite hasta {LongitudMaximaDato} caracteres.");
     }
 
-    private static string Huella(IniciarIntentoCompraRequestDto seleccion, decimal esperado, string? nombre, string? contacto) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+    // Sin aceptación de parados el contenido es el de siempre: las huellas ya guardadas siguen coincidiendo.
+    private static string Huella(IniciarIntentoCompraRequestDto seleccion, decimal esperado, string? nombre, string? contacto, bool aceptaParados)
+    {
+        var contenido = new
         {
             Tramos = seleccion.Tramos.OrderBy(t => t.Orden).Select(t => new { t.ServicioId, t.NumeroAsiento }),
             Importe = esperado.ToString("F2", CultureInfo.InvariantCulture),
             Nombre = nombre,
             Contacto = contacto
-        }))));
+        };
+        var json = aceptaParados
+            ? JsonSerializer.Serialize(new { contenido.Tramos, contenido.Importe, contenido.Nombre, contenido.Contacto, AceptaParados = true })
+            : JsonSerializer.Serialize(contenido);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
+    }
 }

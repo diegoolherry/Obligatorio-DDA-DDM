@@ -43,6 +43,8 @@ Fuente: `BerrutiDbContext` (mapeo de `Ticket`).
 
 El ticket no guarda estado, importe ni datos del viaje: el estado se deriva (ver [estados](states.md)), el tramo y horarios salen de `tramo_intento_compra` y el importe de `compra_servicio`. `Salida` y `Llegada` son hora local de Uruguay; "hoy" se calcula con la zona de la sección de configuración `Ubicacion`.
 
+Un ticket parado (FIN-048) se reconoce por `tramo_intento_compra.parado`; la API agrega `parado: true` al ticket y a la validación. Un APK anterior descarta el campo antes de guardar la caché y muestra el ticket sin número de asiento.
+
 ## Copia local en Mobile
 
 `TicketsCache` guarda en `AsyncStorage`, clave `berrutti:passenger-tickets:v1`, un único registro: `schemaVersion`, `subject` (identificador público), `updatedAt` y la lista de tickets, incluido `qrOpaco`.

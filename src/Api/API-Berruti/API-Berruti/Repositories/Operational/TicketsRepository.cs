@@ -67,7 +67,7 @@ WHERE t.qr_opaco = {qrOpaco}
         join pago in contexto.Set<Pago>().AsNoTracking() on compraServicio.PagoId equals pago.Id
         select new TicketRegistro(ticket.Id, ticket.QrOpaco, ticket.UsadoUtc, tramo.Orden, tramo.ServicioId, tramo.TramoId,
             tramo.OrigenNombre, tramo.DestinoNombre, tramo.Salida, tramo.Llegada, tramo.PoliticaAsiento, tramo.NumeroAsiento,
-            pago.Estado == EstadoPago.Devuelto);
+            pago.Estado == EstadoPago.Devuelto, tramo.Parado);
 
     public static IQueryable<TicketRegistro> ConsultaPorQr(BerrutiDbContext contexto, string qrOpaco) =>
         from ticket in contexto.Set<Ticket>().AsNoTracking()
@@ -78,7 +78,7 @@ WHERE t.qr_opaco = {qrOpaco}
         join pago in contexto.Set<Pago>().AsNoTracking() on compraServicio.PagoId equals pago.Id
         select new TicketRegistro(ticket.Id, ticket.QrOpaco, ticket.UsadoUtc, tramo.Orden, tramo.ServicioId, tramo.TramoId,
             tramo.OrigenNombre, tramo.DestinoNombre, tramo.Salida, tramo.Llegada, tramo.PoliticaAsiento, tramo.NumeroAsiento,
-            pago.Estado == EstadoPago.Devuelto);
+            pago.Estado == EstadoPago.Devuelto, tramo.Parado);
 
     // También la usa ComprasPasajeroRepository (FIN-019): la misma regla de cuenta activa con rol.
     internal static Task<string?> BuscarUsuarioActivoConRolAsync(BerrutiDbContext contexto, string identificadorPublico, string rolNombre,

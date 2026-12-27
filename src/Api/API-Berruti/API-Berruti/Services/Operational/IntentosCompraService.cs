@@ -35,7 +35,7 @@ public class IntentosCompraService : IIntentosCompraService
         // El repositorio la repite después de esperar los bloqueos, antes de escribir.
         void ExigirSinPartir() => ReglaSalida.Exigir(cotizacion.Tramos.Select(tramo => tramo.Salida), _reloj, _parametros);
         return await _repository.CrearAsync(identificadorPublico, cotizacion,
-            new SolicitudReserva(asientosPorOrden, solicitud.ClaveCreacion, ExigirSinPartir), cancellationToken);
+            new SolicitudReserva(asientosPorOrden, solicitud.ClaveCreacion, ExigirSinPartir, solicitud.AceptaParados ?? false), cancellationToken);
     }
 
     // La selección de la compra web y del mostrador: un servicio que ya salió se informa como tal, no se ofrece.

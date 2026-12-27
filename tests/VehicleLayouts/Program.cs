@@ -164,7 +164,17 @@ try
     Check(Ruta<HttpGetAttribute>(nameof(SalidasController.ListarVehiculos), "vehiculos"), "S9: GET vehiculos");
     Check(Ruta<HttpGetAttribute>(nameof(SalidasController.Listar), ""), "S9: GET salidas?fecha");
     Check(Ruta<HttpPutAttribute>(nameof(SalidasController.CambiarVehiculo), "{salidaId}/vehiculo"), "S9: PUT {salidaId}/vehiculo");
+    Check(Ruta<HttpPutAttribute>(nameof(SalidasController.CambiarMaximoParados), "vehiculos/{vehiculoId}/maximo-parados"), "FIN-048: PUT vehiculos/{vehiculoId}/maximo-parados");
+    Check((await servicio_MaximoFueraDeRango()), "FIN-048: el servicio rechaza un máximo fuera de 0..50 sin tocar el repositorio");
     Check(typeof(CambioVehiculoDto).GetProperty(nameof(CambioVehiculoDto.VehiculoId))!.GetCustomAttributes(typeof(System.ComponentModel.DataAnnotations.RequiredAttribute), true).Length == 1, "S9: vehiculoId es [Required]");
+
+    async Task<bool> servicio_MaximoFueraDeRango()
+    {
+        var falso = new SalidasService(new RepositorioSalidasFalso());
+        return await CapturarAsync<ArgumentException>(() => falso.CambiarMaximoParadosAsync("VE-22", -1, "actor", DateTime.UtcNow)) is not null
+            && await CapturarAsync<ArgumentException>(() => falso.CambiarMaximoParadosAsync("VE-22", 51, "actor", DateTime.UtcNow)) is not null
+            && (await falso.CambiarMaximoParadosAsync("VE-22", 50, "actor", DateTime.UtcNow)).MaximoParados == 50;
+    }
 
     // FIN-002 S9: SalidasService con repositorio falso.
     var repo = new RepositorioSalidasFalso();
@@ -195,6 +205,8 @@ sealed class ServicioSalidasFalso(Exception? falla, SalidaVehiculoDto resultado)
     public Task<IReadOnlyList<SalidaVehiculoDto>> ListarAsync(DateOnly fecha) => Task.FromResult<IReadOnlyList<SalidaVehiculoDto>>([resultado]);
     public Task<SalidaVehiculoDto> CambiarVehiculoAsync(string salidaId, string vehiculoId)
         => falla is null ? Task.FromResult(resultado) : Task.FromException<SalidaVehiculoDto>(falla);
+    public Task<VehiculoDto> CambiarMaximoParadosAsync(string vehiculoId, int maximo, string actorIdentificadorPublico, DateTime fechaUtc)
+        => falla is null ? Task.FromResult(new VehiculoDto { Id = vehiculoId, MaximoParados = maximo }) : Task.FromException<VehiculoDto>(falla);
 }
 
 sealed class RepositorioSalidasFalso : ISalidasRepository
@@ -213,6 +225,12 @@ sealed class RepositorioSalidasFalso : ISalidasRepository
         var plan = planificar(Enumerable.Range(1, 22).ToList(), Usados);
         PlanAgregar = plan.Agregar; PlanQuitar = plan.Quitar; Reasigno = true;
         return Task.FromResult(new Salida { Id = salidaId, Fecha = new DateOnly(2026, 12, 3), VehiculoId = nuevo.Id });
+    }
+    public Task<Vehiculo> CambiarMaximoParadosAsync(string vehiculoId, int maximo, string actorIdentificadorPublico, DateTime fechaUtc)
+    {
+        var vehiculo = vehiculos.FirstOrDefault(v => v.Id == vehiculoId) ?? throw new KeyNotFoundException();
+        vehiculo.MaximoParados = maximo;
+        return Task.FromResult(vehiculo);
     }
 }
 

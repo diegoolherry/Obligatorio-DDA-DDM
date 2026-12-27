@@ -96,6 +96,30 @@ MySQL no revierte el DDL. Si el pre-deploy se corta después de que la migració
 
 Si se cortó antes (falta `IX_asignacion_abonos_pasajero_id`), no hagas nada a mano: redesplegá, la migración se vuelve a aplicar sola.
 
+### Migración `LugaresParados` interrumpida
+
+Son tres `ALTER TABLE`, uno por tabla (`vehiculo`, `intento_compra`, `tramo_intento_compra`); cada uno se aplica entero o no se aplica. Si el pre-deploy se corta después del primero y antes de anotar la migración, los deploys siguientes fallan con `Duplicate check constraint name 'ck_vehiculo_maximo_parados'`. No hace falta recrear la base:
+
+1. Mirá qué columnas existen:
+
+   ```sql
+   SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+   WHERE TABLE_SCHEMA = DATABASE() AND COLUMN_NAME IN ('maximo_parados', 'acepta_parados', 'parado', 'limite_reservado');
+   ```
+2. Por cada tabla que no aparezca, ejecutá su `ALTER TABLE` tal como está en [el script](../../scripts/database/20261227024506_LugaresParados.sql).
+3. Con las cuatro columnas, anotá la migración y redesplegá:
+
+   ```sql
+   INSERT INTO `__EFMigrationsHistory` (`MigrationId`, `ProductVersion`)
+   VALUES ('20261227024506_LugaresParados', '10.0.11');
+   ```
+
+Revertir la migración con algún lugar parado guardado falla en el primer paso, sin borrar nada.
+
+No subas ningún máximo de parados hasta que la instancia anterior de la API haya terminado: no cuenta los lugares parados.
+
+Si la reversión se corta después de su primer paso, reintentarla falla con `Duplicate check constraint name 'ck_reversa_sin_parados'`. Quitá esa restricción a mano (``ALTER TABLE `tramo_intento_compra` DROP CHECK `ck_reversa_sin_parados`;``) y volvé a revertir.
+
 ## 4. Recrear la base
 
 > **Advertencia:** borra **todos** los datos del despliegue. Es solo para la demo con datos ficticios.

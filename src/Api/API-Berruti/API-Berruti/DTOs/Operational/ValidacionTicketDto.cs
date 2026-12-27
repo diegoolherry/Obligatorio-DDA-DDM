@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using System.ComponentModel.DataAnnotations;
 
 namespace API_Berruti.DTOs.Operational;
@@ -41,6 +42,9 @@ public sealed class TicketValidadoDto
     public string DestinoNombre { get; set; } = string.Empty;
     public DateTime Salida { get; set; }
     public DateTime Llegada { get; set; }
+    // FIN-048: solo aparece cuando es verdadero; las respuestas sentadas no cambian.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Parado { get; set; }
 }
 
 // MVP-006: qué tipo de código era. «ticket» también cuando el código no existe (el cobrador no puede saberlo).

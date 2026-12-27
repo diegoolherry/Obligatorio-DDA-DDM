@@ -105,4 +105,4 @@ sequenceDiagram
     Note over R,DB: espera de bloqueo agotada responde 409
 ```
 
-Los números de asiento se conservan. El cambio no se audita.
+Los números de asiento se conservan. El cambio no se audita. El máximo de parados pasa a ser el del modelo nuevo: los tickets y las reservas parados vigentes se conservan (FIN-048).

@@ -110,9 +110,10 @@ public static class EmisionCompra
                 || string.IsNullOrWhiteSpace(leg.DestinoId)
                 || string.IsNullOrWhiteSpace(leg.DestinoNombre)
                 || leg.Llegada <= leg.Salida
-                || (leg.PoliticaAsiento == PoliticaAsiento.SinAsiento && leg.NumeroAsiento is not null)
-                || (leg.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica
+                || (leg.PoliticaAsiento == PoliticaAsiento.SinAsiento && (leg.NumeroAsiento is not null || leg.Parado))
+                || (leg.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica && !leg.Parado
                     && (!leg.NumeroAsiento.HasValue || leg.NumeroAsiento.Value <= 0 || string.IsNullOrWhiteSpace(leg.SalidaId)))
+                || (leg.Parado && (leg.NumeroAsiento is not null || string.IsNullOrWhiteSpace(leg.SalidaId)))
                 || !Enum.IsDefined(leg.PoliticaAsiento))
             {
                 throw new ArgumentException("Cada tramo debe coincidir con el pago y contener datos de selección válidos.");

@@ -89,7 +89,11 @@ No hay columna de estado: ver [estados derivados](states.md#intento-de-compra-y-
 | `salida`, `llegada` | `datetime(6)` | Horario copiado; `llegada > salida` | ídem |
 | `importe` | `decimal(18,2)`, UYU | Precio al reservar, ≥ 0 | ídem |
 | `politica_asiento` | texto | `SinAsiento` o `AsignacionAutomatica` | ídem |
-| `numero_asiento`, `salida_id`, `orden_embarque`, `orden_desembarque` | enteros y `varchar(8)` | Los cuatro nulos o los cuatro presentes, con embarque < desembarque | ídem |
+| `numero_asiento`, `salida_id`, `orden_embarque`, `orden_desembarque` | enteros y `varchar(8)` | Sentado: los cuatro presentes; sin asiento numerado: los cuatro nulos; parado: solo el número nulo. Embarque < desembarque | ídem |
+| `parado` | bool | Lugar parado (FIN-048) | ídem |
+| `limite_reservado` | entero nulo | Máximo de parados o capacidad vigente al reservar; nulo en sentados y filas anteriores | ídem |
+
+`intento_compra.acepta_parados` guarda la aceptación de la compra completa.
 
 ### `hold_asiento` (PK `intento_id`, `orden`)
 

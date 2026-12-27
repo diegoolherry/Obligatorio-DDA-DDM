@@ -80,7 +80,7 @@ erDiagram
 | `parada.latitud`, `longitud` | decimal(9,6) nulos | Grados; el ABM las exige | ídem |
 | `tramo.origen_id`, `destino_id` | FK | Distintos (regla del service) | ABM de tramos, generación |
 | `servicio.tramo_id`, `salida`, `llegada` | FK, datetime(6) | Hora local sin UTC; `llegada > salida` | ABM de servicios, generación |
-| `servicio.capacidad` | int | ≥ 1 en el ABM; en generados, asientos del vehículo | ídem; reasignación de vehículo |
+| `servicio.capacidad` | int | ≥ 1 en el ABM; en generados, asientos del vehículo. Sin asientos numerados es el cupo de venta (FIN-048) | ídem; reasignación de vehículo |
 | `servicio.politica_asiento` | enum texto | `SinAsiento` o `AsignacionAutomatica` | ídem |
 | `servicio.salida_catalogo_id` | FK nula | Nulo en servicios manuales; único con (tramo, salida) | Generación |
 | `servicio.salida_id`, `orden_embarque`, `orden_desembarque` | FK y ints nulos | Ambos órdenes nulos, o embarque < desembarque con salida | Generación, demo |
@@ -89,6 +89,7 @@ erDiagram
 | `parada_salida.salida_id`, `orden`, `parada_id` | PK (salida, orden) | Copia de la ruta al generar, incluye paradas sin hora | Generación, demo |
 | `asiento_salida.salida_id`, `numero_asiento` | PK | Número ≥ 1 según el plano | Generación, demo, reasignación |
 | `vehiculo.vehiculo_id`, `nombre`, `cantidad_asientos` | `VE-n`, varchar 100, int | 22, 28, 42 o 46; datos académicos de la migración | Migración (`HasData`) |
+| `vehiculo.maximo_parados` | int, 0 a 50 | Parados por segmento en cada salida con ese modelo; 0 = no se venden (FIN-048) | `SalidasRepository`, auditado |
 | `tarifa.tramo_id`, `importe` | FK, decimal(18,2) | Ver reglas de dinero | ABM de tarifas, generación, demo |
 | `tarifa.vigente_desde`, `vigente_hasta` | date | Inclusivas | ídem |
 | `tarifa.estimada` | bool | Precio calculado, no confirmado | Generación (`true`); editarla la pone en `false` |

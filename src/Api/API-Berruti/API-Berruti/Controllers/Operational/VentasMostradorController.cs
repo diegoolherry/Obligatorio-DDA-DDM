@@ -31,6 +31,10 @@ public sealed class VentasMostradorController(IVentasMostradorService service) :
         {
             return Conflict(new { codigo = e.Codigo, mensaje = e.Message, importeActual = e.ImporteActual });
         }
+        catch (ParadosSinAceptarException e)
+        {
+            return Conflict(e.Cuerpo());
+        }
         catch (VentaRechazadaException e)
         {
             return Conflict(new { codigo = e.Codigo, mensaje = e.Message });

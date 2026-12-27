@@ -1113,6 +1113,10 @@ namespace API_Berruti.Data.Migrations
                         .HasAnnotation("MySQL:Charset", "ascii")
                         .HasAnnotation("MySQL:Collation", "ascii_bin");
 
+                    b.Property<bool>("AceptaParados")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("acepta_parados");
+
                     b.Property<string>("Canal")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -1601,6 +1605,10 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnType("decimal(18,2)")
                         .HasColumnName("importe");
 
+                    b.Property<int?>("LimiteReservado")
+                        .HasColumnType("int")
+                        .HasColumnName("limite_reservado");
+
                     b.Property<DateTime>("Llegada")
                         .HasColumnType("datetime(6)")
                         .HasColumnName("llegada");
@@ -1628,6 +1636,10 @@ namespace API_Berruti.Data.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)")
                         .HasColumnName("origen_nombre");
+
+                    b.Property<bool>("Parado")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("parado");
 
                     b.Property<string>("PoliticaAsiento")
                         .IsRequired()
@@ -1667,11 +1679,11 @@ namespace API_Berruti.Data.Migrations
 
                     b.ToTable("tramo_intento_compra", null, t =>
                         {
-                            t.HasCheckConstraint("ck_tramo_intento_asiento", "(numero_asiento IS NULL AND salida_id IS NULL AND orden_embarque IS NULL AND orden_desembarque IS NULL) OR (numero_asiento IS NOT NULL AND salida_id IS NOT NULL AND orden_embarque IS NOT NULL AND orden_desembarque IS NOT NULL AND orden_embarque < orden_desembarque)");
-
                             t.HasCheckConstraint("ck_tramo_intento_importe", "importe >= 0");
 
                             t.HasCheckConstraint("ck_tramo_intento_llegada", "llegada > salida");
+
+                            t.HasCheckConstraint("ck_tramo_intento_lugar", "(parado = 0 AND ((numero_asiento IS NULL AND salida_id IS NULL AND orden_embarque IS NULL AND orden_desembarque IS NULL) OR (numero_asiento IS NOT NULL AND salida_id IS NOT NULL AND orden_embarque IS NOT NULL AND orden_desembarque IS NOT NULL AND orden_embarque < orden_desembarque))) OR (parado = 1 AND politica_asiento = 'AsignacionAutomatica' AND limite_reservado IS NOT NULL AND numero_asiento IS NULL AND salida_id IS NOT NULL AND orden_embarque IS NOT NULL AND orden_desembarque IS NOT NULL AND orden_embarque < orden_desembarque)");
 
                             t.HasCheckConstraint("ck_tramo_intento_orden", "orden >= 1");
                         });
@@ -1764,6 +1776,10 @@ namespace API_Berruti.Data.Migrations
                         .HasColumnType("int")
                         .HasColumnName("cantidad_asientos");
 
+                    b.Property<int>("MaximoParados")
+                        .HasColumnType("int")
+                        .HasColumnName("maximo_parados");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1775,6 +1791,8 @@ namespace API_Berruti.Data.Migrations
                     b.ToTable("vehiculo", null, t =>
                         {
                             t.HasCheckConstraint("ck_vehiculo_asientos", "cantidad_asientos IN (22, 28, 42, 46)");
+
+                            t.HasCheckConstraint("ck_vehiculo_maximo_parados", "maximo_parados BETWEEN 0 AND 50");
                         });
 
                     b.HasData(
@@ -1782,24 +1800,28 @@ namespace API_Berruti.Data.Migrations
                         {
                             Id = "VE-22",
                             CantidadAsientos = 22,
+                            MaximoParados = 0,
                             Nombre = "Vehículo académico de 22 asientos"
                         },
                         new
                         {
                             Id = "VE-28",
                             CantidadAsientos = 28,
+                            MaximoParados = 0,
                             Nombre = "Vehículo académico de 28 asientos"
                         },
                         new
                         {
                             Id = "VE-42",
                             CantidadAsientos = 42,
+                            MaximoParados = 0,
                             Nombre = "Vehículo académico de 42 asientos"
                         },
                         new
                         {
                             Id = "VE-46",
                             CantidadAsientos = 46,
+                            MaximoParados = 0,
                             Nombre = "Vehículo académico de 46 asientos"
                         });
                 });

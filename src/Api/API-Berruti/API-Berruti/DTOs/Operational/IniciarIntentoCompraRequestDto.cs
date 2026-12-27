@@ -11,6 +11,9 @@ public class IniciarIntentoCompraRequestDto : IValidatableObject
     // Clave opcional del cliente: repetirla devuelve el mismo intento en lugar de crear otro.
     public Guid? ClaveCreacion { get; set; }
 
+    // FIN-048: acepta viajar parado, en toda la compra, donde no quede asiento. No hace viajar parado si hay asiento.
+    public bool? AceptaParados { get; set; }
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
         if (ClaveCreacion == Guid.Empty)

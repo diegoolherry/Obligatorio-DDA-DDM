@@ -97,6 +97,8 @@ El formato acordado de IDs `string` con abreviaturas de dos letras y guion, los 
 
 **Persistencia y emisión implementadas:** `ticket` tiene QR opaco único y FK única a `compra_servicio`, lo que limita a un ticket por tramo comprado; no codifica datos personales ni el estado completo del ticket. La base no puede garantizar aquí “al menos un ticket por cada tramo” o emisión atómica de todos los tickets. No se incluye la lectura, presentación, expiración ni consumo QR de MVP-005.
 
+**Lugar parado (FIN-048):** un ticket puede corresponder a un tramo sin número de asiento marcado como parado; se muestra «Va parado». La regla está en el [modelo](data-model.md#lugares-parados-fin-048).
+
 ## Abonos y control
 
 ### Asignación de abonos

@@ -21,6 +21,9 @@ public sealed class SolicitudVentaMostradorDto
     // Opcionales, texto libre de hasta 100 caracteres una vez recortados.
     public string? Nombre { get; set; }
     public string? Contacto { get; set; }
+
+    // FIN-048: el vendedor avisó que no quedan asientos y el pasajero acepta ir parado.
+    public bool? AceptaParados { get; set; }
 }
 
 // Lo que necesita el ticket impreso: recorrido, fecha y hora, asiento, importe, agencia, identificadores y QR por tramo.

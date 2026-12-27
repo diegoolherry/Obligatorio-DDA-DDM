@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using API_Berruti.Models.Operational;
 
 namespace API_Berruti.DTOs.Operational;
@@ -27,6 +28,9 @@ public sealed class TicketPasajeroDto
     public string QrOpaco { get; set; } = string.Empty;
     // Hora UTC del uso; solo con estado «utilizado».
     public DateTime? UsadoUtc { get; set; }
+    // FIN-048: solo aparece cuando es verdadero; las respuestas sentadas no cambian.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Parado { get; set; }
 }
 
 public sealed class ListaTicketsPasajeroDto

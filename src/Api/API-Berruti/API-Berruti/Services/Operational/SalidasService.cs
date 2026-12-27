@@ -9,7 +9,17 @@ namespace API_Berruti.Services.Operational;
 public class SalidasService(ISalidasRepository repository) : ISalidasService
 {
     public async Task<IReadOnlyList<VehiculoDto>> ListarVehiculosAsync()
-        => (await repository.ListarVehiculosAsync()).Select(v => new VehiculoDto { Id = v.Id, Nombre = v.Nombre, CantidadAsientos = v.CantidadAsientos }).ToArray();
+        => (await repository.ListarVehiculosAsync()).Select(ToDto).ToArray();
+
+    public async Task<VehiculoDto> CambiarMaximoParadosAsync(string vehiculoId, int maximo, string actorIdentificadorPublico, DateTime fechaUtc)
+    {
+        if (maximo is < 0 or > Vehiculo.MaximoParadosPermitido)
+            throw new ArgumentException($"El máximo de parados debe estar entre 0 y {Vehiculo.MaximoParadosPermitido}.");
+        return ToDto(await repository.CambiarMaximoParadosAsync(vehiculoId, maximo, actorIdentificadorPublico, fechaUtc));
+    }
+
+    private static VehiculoDto ToDto(Vehiculo v) =>
+        new() { Id = v.Id, Nombre = v.Nombre, CantidadAsientos = v.CantidadAsientos, MaximoParados = v.MaximoParados };
 
     public async Task<IReadOnlyList<SalidaVehiculoDto>> ListarAsync(DateOnly fecha)
     {

@@ -153,6 +153,19 @@ dotnet run --project tests/CounterSales -- --run --allow-test-db-writes
 
 **FIN-047.** La suite agrega los servicios que ya salieron en la compra web (incluida la salida durante una espera de bloqueo, también al insertar), la venta de mostrador que sale mientras se guarda, la migración interrumpida, las claves foráneas de usuario, los planes `EXPLAIN` y la migración `IndicesClavesForaneas` sobre una base poblada. El proceso del API usa como proxy una trampa local que cuenta y corta cualquier salida a la red. `--migrate` funciona con los privilegios documentados para el despliegue; `--run` necesita además `TRIGGER` (venía de antes en `CounterAuthorization`) y `LOCK TABLES`. **Ejecutada el 2026-12-26** sobre una instancia descartable de MySQL 26.7.0: `--migrate` 18/18 PASS y `--run` 123/123 PASS. Con las comprobaciones de que un pago pendiente de un viaje salido no entrega su checkout, la corrida más reciente sobre MySQL descartable dio `--migrate` 18/18 y `--run` 130/130 PASS.
 
+## Suite MySQL de lugares parados (FIN-048-01)
+
+`tests/StandingPlaces` comprueba por HTTP contra el API real y MySQL real los límites por segmento, la aceptación, las carreras por el último lugar o cupo, la confirmación, el máximo por modelo y la migración (incluida su recuperación).
+
+```powershell
+dotnet run --project tests/StandingPlaces -- --migrate --allow-test-db-writes
+dotnet run --project tests/StandingPlaces -- --run --allow-test-db-writes
+```
+
+Usa las mismas variables que la suite de mostrador. `--migrate` exige la base vacía; `--run`, la base migrada. Las filas se conservan.
+
+**Ejecutada el 2026-12-27** sobre una instancia descartable de MySQL 26.7.0: `--migrate` 21/21 (con los privilegios del despliegue) y `--run` 152/152 PASS.
+
 ## Suite MySQL de agencias y mostrador (FIN-045-01)
 
 `tests/CounterAuthorization` comprueba las agencias, el rol `Vendedor` y la autorización de mostrador por HTTP contra el API real (proceso aparte en `Production`, con HTTPS declarado por un proxy simulado) y MySQL real. Usa la misma base y cuenta de `PurchaseTests`, con `BERUTI_MYSQL_PURCHASE_TEST_CONNECTION` y `DemoSeed__Contrasena`.

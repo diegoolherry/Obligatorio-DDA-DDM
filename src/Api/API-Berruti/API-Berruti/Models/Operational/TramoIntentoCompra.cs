@@ -18,4 +18,9 @@ public class TramoIntentoCompra
     public string? SalidaId { get; set; }
     public int? OrdenEmbarque { get; set; }
     public int? OrdenDesembarque { get; set; }
+    // FIN-048: lugar parado (sin asiento, con su salida e intervalo). Es una clase explícita, no la ausencia de asiento.
+    public bool Parado { get; set; }
+    // Límite vigente al reservar: el máximo de parados del modelo (parado) o la capacidad del servicio (sin asientos
+    // numerados). Nulo en tramos sentados y en los guardados antes de FIN-048.
+    public int? LimiteReservado { get; set; }
 }
