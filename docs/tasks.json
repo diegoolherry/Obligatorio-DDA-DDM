@@ -2558,9 +2558,10 @@
         "Ningún índice único que empieza por una columna de clave foránea tiene además otra columna anulable (ux_salida_generada y ux_servicio_generado empiezan por salida_catalogo_id, clave foránea anulable que MySQL sí comprueba) y las consultas afectadas usan un índice.",
         "La migración se aplica sobre una base poblada con los privilegios del despliegue, aun con filas huérfanas, sin cambiar filas; revertirla restaura los índices anteriores; incluye su script SQL generado.",
         "Pruebas automatizadas con MySQL real y HTTP cubren estos casos.",
-        "Web y Mobile avisan que el servicio ya salió y ofrecen buscar otro viaje al crear el intento, cotizar e iniciar el pago, sin ofrecer reintentos que no pueden funcionar y permitiendo cancelar y sincronizar el intento o pago existente; los demás mensajes 400 y 409 no cambian."
+        "Web y Mobile avisan que el servicio ya salió y ofrecen buscar otro viaje al crear el intento, cotizar e iniciar el pago, sin ofrecer reintentos que no pueden funcionar y permitiendo cancelar y sincronizar el intento o pago existente; los demás mensajes 400 y 409 no cambian.",
+        "Ninguna respuesta de la API entrega el checkout de un pago pendiente de un viaje que ya salió; Web y Mobile muestran el aviso con cancelar y verificar, sin enlace ni reintento. Estados, confirmación, devolución y cancelación no cambian, un pago aprobado se procesa como antes y las respuestas de viajes sin salir son idénticas."
       ],
-      "evidence": "PR pendiente; commits cd861f4 y 1747479 más las correcciones de la verificación. La dependencia FIN-045-02 sigue in_progress (PR #251, en main).\nAPI sin advertencias; suites con MySQL descartable 26.7.0 (CounterSales 18 y 123) y offline en verde; git diff --check limpio.\nVerificación independiente superada, con sus hallazgos corregidos; aprobación de Diego pendiente."
+      "evidence": "PR pendiente; commits cd861f4, 1747479, 63a32fb y este. La dependencia FIN-045-02 sigue in_progress (PR #251, en main).\nAPI y Web sin advertencias; suites con MySQL descartable 26.7.0 (CounterSales 18 y 130), offline, Mobile y typecheck en verde; git diff --check limpio.\nVerificación independiente final (63a32fb): API y migración aprobadas; hallazgo de la Web corregido después. Aprobación de Diego pendiente."
     }
   ]
 }

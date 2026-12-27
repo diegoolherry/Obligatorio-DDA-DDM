@@ -818,6 +818,27 @@ async Task RecorridoAsync()
             return (v, id, huella, pagoId);
         }
         var pendiente = await ConPagoAsync();
+        // Las tres respuestas que llevan el checkout de un pago pendiente: pago actual, pendiente y sincronización.
+        async Task<JsonElement[]> PagosAsync(string id)
+        {
+            var actual = await api.EnviarAsync(HttpMethod.Get, $"{Intentos}/{id}/pagos/actual", token);
+            var abierto = await api.EnviarAsync(HttpMethod.Get, $"{Intentos}/pendiente", token);
+            var sincronizado = await api.EnviarAsync(HttpMethod.Post, $"{Intentos}/{id}/pagos/sincronizar", token);
+            return [JsonDocument.Parse(actual.Cuerpo).RootElement.Clone(),
+                JsonDocument.Parse(abierto.Cuerpo).RootElement.GetProperty("pago").Clone(),
+                JsonDocument.Parse(sincronizado.Cuerpo).RootElement.GetProperty("pago").Clone()];
+        }
+        static string Campos(JsonElement pago) => string.Join(",", pago.EnumerateObject().Select(p => p.Name));
+        const string CamposPago = "pagoId,intentoId,estado,importe,moneda,checkoutUrl,holdVenceEn";
+        var sinSalir = await PagosAsync(pendiente.Intento);
+        Comprobar("FIN-047: antes de salir, las respuestas de un pago pendiente llevan el checkout y los mismos campos",
+            sinSalir.All(p => Campos(p) == CamposPago && p.GetProperty("checkoutUrl").GetString() == "https://www.mercadopago.com.uy/checkout/prueba"),
+            string.Join(" ", sinSalir.Select(p => p.GetRawText())));
+        // Sincronizar cuando Mercado Pago sí responde pasa por la conciliación y sus repositorios reales.
+        var ordenPendiente = (await Texto($"SELECT orden_proveedor_id FROM pago WHERE pago_id = '{pendiente.Pago}'")).TrimEnd('|', '\n');
+        var conciliadoAntes = await SincronizarConOrdenAsync(cliente.Publico, pendiente.Intento, pendiente.Pago, ordenPendiente);
+        Comprobar("FIN-047: antes de salir, el pago conciliado conserva su checkout",
+            conciliadoAntes is { ServicioSalido: false, CheckoutUrl: not null, Estado: EstadoPago.Pendiente });
         await FijarSalida(pendiente.Viaje.S13, Local().Date.AddDays(-1).AddHours(9));
         var antesPago = await FotoCompra();
         api.OlvidarLlamadas();
@@ -830,6 +851,29 @@ async Task RecorridoAsync()
         var sincronizacion = await api.EnviarAsync(HttpMethod.Post, $"{Intentos}/{pendiente.Intento}/pagos/sincronizar", token);
         Comprobar("FIN-047: el pago de un servicio salido se sigue consultando y sincronizando con el proveedor",
             actual.Estado == 200 && sinTerminar.Estado == 200 && sincronizacion.Cuerpo != Mensaje && api.LlamadasExternas > 0, $"{actual.Estado} {sinTerminar.Estado} {sincronizacion.Estado}");
+        var salidos = await PagosAsync(pendiente.Intento);
+        Comprobar("FIN-047: ninguna respuesta entrega el checkout de un pago pendiente de un viaje salido, y lo indican sin cambiar el estado",
+            salidos.All(p => p.GetProperty("checkoutUrl").ValueKind == JsonValueKind.Null && p.GetProperty("estado").GetString() == "pendiente"
+                && p.TryGetProperty("servicioSalido", out var s) && s.GetBoolean()),
+            string.Join(" ", salidos.Select(p => p.GetRawText())));
+        var conciliado = await SincronizarConOrdenAsync(cliente.Publico, pendiente.Intento, pendiente.Pago, ordenPendiente);
+        Comprobar("FIN-047: la conciliación de un pago pendiente de un viaje salido tampoco entrega el checkout",
+            conciliado is { ServicioSalido: true, CheckoutUrl: null, Estado: EstadoPago.Pendiente });
+        // El viaje puede salir mientras Mercado Pago crea la orden: el registro que se devuelve lleva la salida para ocultar el checkout.
+        await using (var db = Contexto())
+        {
+            var contadores = new ContadoresRepository(db, new Correlativo());
+            var configuracion = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Compra:HoldMinutos"] = "10" }).Build();
+            var intentos = new IntentosCompraRepository(db, contadores, ParametrosCompra.Desde(configuracion), TimeProvider.System);
+            var pagos = new PagosRepository(db, intentos, contadores, new Correlativo(), TimeProvider.System, new ParametrosUbicacion { ZonaHoraria = uruguay });
+            var guardado = await db.Set<Pago>().AsNoTracking().SingleAsync(p => p.Id == pendiente.Pago);
+            var registro = await pagos.RegistrarOrdenAsync(cliente.Publico, pendiente.Pago, new OrdenCheckoutMercadoPago
+            {
+                Id = ordenPendiente, ReferenciaExterna = guardado.ReferenciaExterna, Importe = guardado.ImporteEsperado, ImportePagado = 0m,
+                Moneda = "UYU", Estado = EstadoPago.Pendiente, CheckoutUrl = guardado.CheckoutUrl
+            });
+            Comprobar("FIN-047: registrar la orden de un viaje ya salido informa su salida", registro.Salida <= Local(), $"{registro.Salida}");
+        }
         var aprobado = await ConfirmarWebAsync(cliente.Publico, pendiente.Pago);
         Comprobar("FIN-047: un pago aprobado de un servicio que salió mientras se pagaba se confirma como antes",
             aprobado.Compra is not null && !aprobado.RequiereDevolucion);
@@ -889,6 +933,33 @@ async Task RecorridoAsync()
                 () => Vender(tVendedor, Pedido(Guid.NewGuid(), 300m, [v.S13])));
             Comprobar("FIN-047: el servicio sale mientras la venta de mostrador espera al guardar: 409 sin cambios",
                 r.Estado == 409 && Campo(r.Cuerpo, "codigo") == "servicioYaSalio" && igual, $"{r.Estado} {r.Cuerpo}");
+        }
+        // A. Repetir la clave tampoco devuelve el intento guardado si el servicio sale mientras se espera la salida.
+        {
+            var v = await CrearViajeAsync(Local().Date, 4, TimeSpan.Zero);
+            var salida = Local().AddSeconds(2.2);
+            await FijarSalida(v.S13, salida);
+            var clave = Guid.NewGuid();
+            var primero = await Crear([v.S13], clave);
+            var (r, igual) = await EsperandoAsync($"SELECT fecha FROM salida WHERE salida_id = '{v.SalidaId}' FOR UPDATE", salida, () => Crear([v.S13], clave));
+            Comprobar("FIN-047: repetir la clave mientras el servicio sale no devuelve el intento guardado: 400 sin cambios",
+                primero.Estado == 201 && r.Estado == 400 && r.Cuerpo == Mensaje && igual, $"{primero.Estado} {r.Estado} {r.Cuerpo}");
+        }
+        // B. Otra solicitud dejó un pago pendiente mientras esta esperaba el intento: su checkout no se entrega si ya salió.
+        {
+            var v = await CrearViajeAsync(Local().Date, 4, TimeSpan.Zero);
+            var salida = Local().AddSeconds(2.2);
+            await FijarSalida(v.S13, salida);
+            var id = Campo((await Crear([v.S13])).Cuerpo, "intentoId") ?? "sin";
+            var huella = Campo((await Cotizar(id)).Cuerpo, "huellaCotizacion") ?? "sin";
+            var pagoAjeno = $"PG-{Random.Shared.Next(30000, 50000)}";
+            api.OlvidarLlamadas();
+            var (r, _) = await EsperandoAsync($"SELECT intento_id FROM intento_compra WHERE intento_id = '{id}' FOR UPDATE; "
+                + "INSERT INTO pago (pago_id, intento_id, importe_esperado, importe_pagado, moneda, estado, clave_creacion, orden_proveedor_id, checkout_url, creado_utc, actualizado_utc) VALUES "
+                + $"('{pagoAjeno}', '{id}', 300, 0, 'UYU', 'Pendiente', '{Guid.NewGuid()}', 'orden-{pagoAjeno}', 'https://www.mercadopago.com.uy/checkout/prueba', UTC_TIMESTAMP(6), UTC_TIMESTAMP(6))",
+                salida, () => Pagar(id, huella));
+            Comprobar("FIN-047: un pago pendiente que aparece mientras se espera el intento no entrega su checkout si el servicio salió: 409",
+                huella != "sin" && r.Estado == 409 && r.Cuerpo == Mensaje && api.LlamadasExternas == 0, $"{r.Estado} {r.Cuerpo}");
         }
         foreach (var operacion in new[] { "la cotización", "el pago (intento)", "el pago (contador)", "el pago (al guardar)" })
         {
@@ -1006,6 +1077,24 @@ async Task RecorridoAsync()
         return pago.Id;
     }
 
+    // La sincronización real (servicio, repositorios y MySQL) con un proveedor simulado que informa la orden pendiente.
+    async Task<PagoResponseDto> SincronizarConOrdenAsync(string publico, string intentoId, string pagoId, string ordenId)
+    {
+        await using var db = Contexto();
+        var pago = await db.Set<Pago>().AsNoTracking().SingleAsync(p => p.Id == pagoId);
+        var contadores = new ContadoresRepository(db, new Correlativo());
+        var configuracion = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Compra:HoldMinutos"] = "10" }).Build();
+        var intentos = new IntentosCompraRepository(db, contadores, ParametrosCompra.Desde(configuracion), TimeProvider.System);
+        var confirmaciones = new ConfirmacionesCompraRepository(db, intentos, contadores, TimeProvider.System, ParametrosCorreos.Desde(configuracion));
+        var proveedor = new OrdenPendiente(new OrdenCheckoutMercadoPago
+        {
+            Id = ordenId, ReferenciaExterna = pago.ReferenciaExterna, Importe = pago.ImporteEsperado, ImportePagado = 0m,
+            Moneda = "UYU", Estado = EstadoPago.Pendiente, CheckoutUrl = "https://www.mercadopago.com.uy/checkout/prueba"
+        });
+        var servicio = new ConciliacionesPagoService(confirmaciones, proveedor, TimeProvider.System, new ParametrosUbicacion { ZonaHoraria = uruguay });
+        return (await servicio.SincronizarAsync(publico, intentoId)).Pago;
+    }
+
     async Task<ResultadoConciliacionPago> ConfirmarWebAsync(string publico, string pagoId)
     {
         await using var db = Contexto();
@@ -1093,6 +1182,20 @@ sealed class VentasSoloCotiza : IVentasMostradorRepository
 }
 
 sealed record Viaje(string SalidaId, string S12, string S23, string S13, string S34, string Tramo13, string Nombre1, string Nombre3);
+
+sealed class OrdenPendiente(OrdenCheckoutMercadoPago orden) : IMercadoPagoCheckoutClient
+{
+    public Task<OrdenCheckoutMercadoPago> ConsultarOrdenAsync(string ordenId, string referenciaExternaEsperada, decimal importeEsperado,
+        CancellationToken cancellationToken = default) => Task.FromResult(orden);
+    public Task<OrdenCheckoutMercadoPago> CrearOrdenAsync(Guid claveIdempotencia, string referenciaExterna, decimal importe, string tituloItem,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task<OrdenCheckoutMercadoPago?> BuscarOrdenAsync(string referenciaExternaEsperada, DateTime desdeUtc, DateTime hastaUtc,
+        decimal importeEsperado, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    public Task SolicitarDevolucionCompletaAsync(string ordenId, Guid claveIdempotencia, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException();
+    public Task<OrdenCheckoutMercadoPago> CancelarOrdenAsync(string ordenId, Guid claveIdempotencia, string referenciaExternaEsperada,
+        decimal importeEsperado, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+}
 
 sealed class Api : IDisposable
 {

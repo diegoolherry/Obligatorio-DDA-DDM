@@ -72,7 +72,7 @@
             {
                 <p role="alert">El hold original venció. No se puede iniciar un pago con este intento.</p>
             }
-            else
+            else if (_avisoSalido is null)
             {
                 <button type="button" class="btn btn-primary" disabled="@Ocupado" @onclick="AceptarAsync">Acepto el precio y continuar</button>
             }
@@ -254,6 +254,7 @@
         // Retoma un intento que la API informó como pendiente: no crea otro hold ni otro pago.
         _intento = IntentoPendiente.Intento;
         _pago = IntentoPendiente.Pago;
+        AvisarSiSalio(_pago);
         if (_pago is null)
         {
             await CargarCotizacionAsync();
@@ -471,6 +472,7 @@
         {
             _pago = resultado.Datos;
             _estado = EstadoDesdePago(_pago.Estado);
+            AvisarSiSalio(_pago);
             return;
         }
         if (resultado.Tipo == TipoResultadoCompra.ServicioSalido)
@@ -502,6 +504,7 @@
         }
         _pago = resultado.Datos.Pago;
         _compra = resultado.Datos.Compra;
+        AvisarSiSalio(_pago);
         if (_pago.Estado == EstadoPago.Aprobado)
         {
             var tickets = _compra?.Tickets ?? [];
@@ -523,6 +526,12 @@
             EstadoPago.Devuelto => EstadoCompra.Devuelto,
             _ => EstadoCompra.PagoPendiente
         };
+    }
+
+    // FIN-047: el aviso queda aunque el pago cambie de estado después.
+    private void AvisarSiSalio(PagoResponseDto? pago)
+    {
+        if (pago?.ServicioSalido == true) _avisoSalido = CompraCliente.AvisoServicioSalido;
     }
 
     private void PedirConfirmacionCancelacion()

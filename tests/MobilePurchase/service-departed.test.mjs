@@ -93,3 +93,21 @@ test('purchase flow: departed state offers another search and hides retries, kee
   assert.match(flow, /departed\?\.mayHavePayment/);
   assert.match(flow, /link && !departed/);
 });
+
+test('a departed pending payment is read with and without the flag and with a null checkout', async () => {
+  const pago = { pagoId: 'PG-1', intentoId: 'IC-01', estado: 'pendiente', importe: 300, moneda: 'UYU', checkoutUrl: null,
+    holdVenceEn: '2099-01-01T00:00:00Z', servicioSalido: true };
+  const ok = body => ({ outcome: 'response', status: 200, body });
+  const sync = await fixture([ok({ pago, compra: null })]).client.syncPayment('IC-01');
+  assert.deepEqual([sync.ok, sync.data.pago.servicioSalido, sync.data.pago.checkoutUrl], [true, true, null]);
+  const start = await fixture([ok(pago)]).client.startPayment('IC-01', fingerprint);
+  assert.deepEqual([start.kind, start.payment.servicioSalido], ['started', true]);
+  const invalid = await fixture([ok({ pago: { ...pago, servicioSalido: 'si' }, compra: null })]).client.syncPayment('IC-01');
+  assert.equal(invalid.ok, false);
+});
+
+test('purchase flow: a payment marked as departed turns on the departed state on resume, start and verify', () => {
+  assert.match(flow, /useState<[^>]*>\(\(\) => departedBy\(pending\?\.pago\)\)/);
+  assert.match(flow, /noticeIfDeparted\(result\.payment\)/);
+  assert.match(flow, /noticeIfDeparted\(paymentResult\)/);
+});

@@ -6,10 +6,15 @@ namespace API_Berruti.Services.Operational;
 // exacto ya cuenta como salido), sea de hoy o de un día anterior. Las salidas se guardan en hora local.
 internal static class ReglaSalida
 {
-    public static void Exigir(IEnumerable<DateTime> salidas, DateTime ahoraUtc, ParametrosUbicacion parametros)
+    public static bool Salio(IEnumerable<DateTime> salidas, DateTime ahoraUtc, ParametrosUbicacion parametros)
     {
         var ahora = TimeZoneInfo.ConvertTimeFromUtc(ahoraUtc, parametros.ZonaHoraria);
-        if (salidas.Any(salida => salida <= ahora)) throw new ServicioYaSalioException();
+        return salidas.Any(salida => salida <= ahora);
+    }
+
+    public static void Exigir(IEnumerable<DateTime> salidas, DateTime ahoraUtc, ParametrosUbicacion parametros)
+    {
+        if (Salio(salidas, ahoraUtc, parametros)) throw new ServicioYaSalioException();
     }
 
     public static void Exigir(IEnumerable<DateTime> salidas, TimeProvider reloj, ParametrosUbicacion parametros) =>

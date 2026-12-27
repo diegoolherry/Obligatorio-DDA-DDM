@@ -80,7 +80,7 @@ public sealed class PagosRepository : IPagosRepository
                 if (bloqueante.Estado == EstadoPago.Pendiente)
                     ReglaSalida.Exigir([intento.Itinerario.Salida], timeProvider, parametros);
                 await transaccion.CommitAsync(cancellationToken);
-                return new RegistroPago(bloqueante, intento.HoldVenceEn, false);
+                return new RegistroPago(bloqueante, intento.HoldVenceEn, false) { Salida = intento.Itinerario.Salida };
             }
 
             var ahoraUtc = TruncarMicrosegundos(timeProvider.GetUtcNow().UtcDateTime);
@@ -120,7 +120,7 @@ public sealed class PagosRepository : IPagosRepository
             ReglaSalida.Exigir([intento.Itinerario.Salida], timeProvider, parametros);
             await transaccion.CommitAsync(cancellationToken);
             Desvincular(pagosAgregados, tramosAgregados);
-            return new RegistroPago(pago, intento.HoldVenceEn, true);
+            return new RegistroPago(pago, intento.HoldVenceEn, true) { Salida = intento.Itinerario.Salida };
         }
         catch
         {
@@ -180,7 +180,7 @@ public sealed class PagosRepository : IPagosRepository
             await contexto.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
             contexto.Entry(pago).State = EntityState.Detached;
-            return new RegistroPago(pago, intento.HoldVenceEn, false);
+            return new RegistroPago(pago, intento.HoldVenceEn, false) { Salida = intento.Itinerario.Salida };
         }
         catch
         {
@@ -224,7 +224,7 @@ public sealed class PagosRepository : IPagosRepository
             if (pago.Estado != EstadoPago.Desconocido || pago.OrdenProveedorId is not null || pago.ImportePagado != 0m)
             {
                 await transaccion.CommitAsync(cancellationToken);
-                return new RegistroPago(pago, intento.HoldVenceEn, false);
+                return new RegistroPago(pago, intento.HoldVenceEn, false) { Salida = intento.Itinerario.Salida };
             }
 
             pago.Estado = EstadoPago.Rechazado;
@@ -235,7 +235,7 @@ public sealed class PagosRepository : IPagosRepository
             await contexto.SaveChangesAsync(cancellationToken);
             await transaccion.CommitAsync(cancellationToken);
             contexto.Entry(pago).State = EntityState.Detached;
-            return new RegistroPago(pago, intento.HoldVenceEn, false);
+            return new RegistroPago(pago, intento.HoldVenceEn, false) { Salida = intento.Itinerario.Salida };
         }
         catch
         {

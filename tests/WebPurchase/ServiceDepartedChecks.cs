@@ -111,6 +111,44 @@ internal static class ServiceDepartedChecks
                 && !html.Contains("Reintentar consulta de precio"), "a rejected payment of a departed service offers no retry");
         }
 
+        // El pago que se verifica tras el aviso de salida resulta rechazado: no se vuelve a ofrecer pagar.
+        var rejectedAfter = new FakeSession(Ok(Quote), Rejected(409, Api), Ok($$"""{"pago":{{Payment("rechazado")}},"compra":null}"""));
+        await using (var view = await View.OpenAsync(rejectedAfter, PoliticaAsiento.SinAsiento, pago: "null"))
+        {
+            await view.Do("AceptarAsync");
+            await view.Do("SincronizarAsync");
+            var html = await view.Html();
+            check(html.Contains(Aviso) && html.Contains(CancelarYBuscar) && !html.Contains("Acepto el precio"),
+                "a payment rejected after the departure notice does not offer to accept the price again");
+        }
+
+        // La respuesta marca que el viaje de un pago pendiente ya salió: aviso, cancelar y verificar, sin checkout.
+        var departed = Payment("pendiente").Replace("\"https://checkout.test/47\"", "null").Replace("}", ",\"servicioSalido\":true}");
+        var sync = Ok($$"""{"pago":{{departed}},"compra":null}""");
+        foreach (var (nombre, session, pago, accion) in new (string, FakeSession, string, string?)[]
+        {
+            ("retomar el pendiente", new FakeSession(sync), departed, null),
+            ("retomar el pendiente sin poder verificar", new FakeSession(Rejected(503, "")), departed, null),
+            ("iniciar el pago", new FakeSession(Ok(Quote), Ok(departed)), "null", "AceptarAsync"),
+            ("sincronizar", new FakeSession(Ok(Quote), Ok(Payment("pendiente")), sync), "null", "SincronizarAsync"),
+        })
+        {
+            await using var view = await View.OpenAsync(session, PoliticaAsiento.SinAsiento, pago: pago);
+            if (nombre == "sincronizar") await view.Do("AceptarAsync");
+            if (accion is not null) await view.Do(accion);
+            var html = await view.Html();
+            check(html.Contains(Aviso) && html.Contains(CancelarYBuscar) && html.Contains(Verificar) && !html.Contains("Abrir checkout")
+                && !html.Contains("Reintentar consulta de precio") && !html.Contains("Acepto el precio"),
+                $"a departed pending payment shows the notice with cancel and verify only ({nombre})");
+        }
+        await using (var view = await View.OpenAsync(new FakeSession(Ok(Quote), Ok(Payment("pendiente"))), PoliticaAsiento.SinAsiento, pago: "null"))
+        {
+            await view.Do("AceptarAsync");
+            var html = await view.Html();
+            check(!html.Contains(Aviso) && html.Contains("Abrir checkout TEST") && html.Contains(">Cancelar compra<"),
+                "a pending payment of a trip that has not departed keeps its checkout link");
+        }
+
         // Preservación: otros 400 y 409, y el mismo texto con otro estado.
         foreach (var reply in new[] { Rejected(400, "El servicio SV-01 no admite elegir asiento."), Rejected(409, Api), Rejected(500, Api), Rejected(400, Api + " Extra") })
         {

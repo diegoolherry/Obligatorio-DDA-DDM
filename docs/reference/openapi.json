@@ -4799,6 +4799,9 @@
           "holdVenceEn": {
             "type": "string",
             "format": "date-time"
+          },
+          "servicioSalido": {
+            "type": "boolean"
           }
         }
       },

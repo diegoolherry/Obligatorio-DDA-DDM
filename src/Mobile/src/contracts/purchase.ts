@@ -31,6 +31,8 @@ export interface PagoResponseDto {
   importe: number;
   moneda: string;
   checkoutUrl: string | null;
+  // FIN-047: the trip of this pending payment already departed, so the API sends no checkout.
+  servicioSalido?: boolean;
   holdVenceEn: string;
 }
 export interface TicketEmitidoDto {

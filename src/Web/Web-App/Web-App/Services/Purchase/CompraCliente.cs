@@ -12,7 +12,7 @@ public sealed class CompraCliente
     private const string ErrorSeguro = "La API no pudo completar la compra. Revisá la conexión y verificá el estado del mismo intento.";
     // Contrato de la API (docs/reference/api.md, FIN-047): 400 al crear el intento; 409 al cotizar o iniciar el pago.
     private const string RechazoServicioSalido = "El servicio ya salió; no se puede comprar.";
-    private const string AvisoServicioSalido = "Este servicio ya salió y no se puede comprar. Buscá otro viaje.";
+    internal const string AvisoServicioSalido = "Este servicio ya salió y no se puede comprar. Buscá otro viaje.";
     internal static readonly TimeSpan EsperaCreacionPago = TimeSpan.FromSeconds(60);
     private static readonly JsonSerializerOptions Json = CrearJson();
     private readonly ISesionCliente sesion;

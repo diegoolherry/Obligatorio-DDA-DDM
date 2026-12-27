@@ -48,6 +48,8 @@ public sealed class PagoResponseDto
     public string Moneda { get; set; } = "UYU";
     public string? CheckoutUrl { get; set; }
     public DateTime HoldVenceEn { get; set; }
+    // FIN-047: el viaje de este pago pendiente ya salió; la API no envía su checkout.
+    public bool ServicioSalido { get; set; }
 }
 
 public sealed class TicketEmitidoDto

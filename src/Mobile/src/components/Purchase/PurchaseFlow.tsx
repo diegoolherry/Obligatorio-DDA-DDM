@@ -1,7 +1,7 @@
 ﻿import { Alert, Linking, Text, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
-import { buildSeatSelection, canFinishPurchase } from '../../services/Purchase/PurchaseService';
+import { buildSeatSelection, canFinishPurchase, departedMessage } from '../../services/Purchase/PurchaseService';
 import type { PurchaseFinalization, PurchaseService } from '../../services/Purchase/PurchaseService';
 import { newIdValidacion as newCreationKey } from '../../services/TicketValidation/TicketValidationFlow';
 import type {
@@ -29,6 +29,9 @@ const safeCheckoutUrl = (value: string | null | undefined): string | undefined =
     return url.protocol === 'https:' && !url.username && !url.password ? url.toString() : undefined;
   } catch { return undefined; }
 };
+// FIN-047: a payment marked by the API as departed keeps cancel and verify, never the checkout or a retry.
+const departedBy = (payment: PagoResponseDto | null | undefined) =>
+  payment?.servicioSalido ? { message: departedMessage, mayHavePayment: true } : undefined;
 const deadline = (value: string) => {
   const date = new Date(value);
   return Number.isFinite(date.getTime())
@@ -59,7 +62,8 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   const [creation, setCreation] = useState<{ key: string; tramos: SeleccionTramoCompraDto[] }>();
   // FIN-047: once the service departed nothing that reserves, quotes or pays again is offered. A payment may still
   // exist after the payment start (or the cancellation) was refused, so it stays verifiable.
-  const [departed, setDeparted] = useState<{ message: string; mayHavePayment: boolean }>();
+  const [departed, setDeparted] = useState<{ message: string; mayHavePayment: boolean } | undefined>(() => departedBy(pending?.pago));
+  const noticeIfDeparted = (next: PagoResponseDto) => setDeparted(current => departedBy(next) ?? current);
   const mustConfirmSeats = state === 'seatConflict';
   const choosingSeats = !departed && !pending && !attempt && seatLegs.length > 0 && (state === 'idle' || state === 'seatConflict' || state === 'error');
   const seatsBlocked = seatLegs.some(leg => {
@@ -191,6 +195,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
     if (result.kind === 'departed') { setDeparted({ message: result.message, mayHavePayment: true }); setState('error'); return; }
     if (result.kind === 'error') { setState('error'); setMessage(result.message); return; }
     setPayment(result.payment);
+    noticeIfDeparted(result.payment);
     if (result.payment.estado === 'rechazado') setState('rejected');
     else setState('pending');
   }
@@ -209,6 +214,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       setState('unknown'); setMessage('La respuesta no corresponde al intento actual. Verifique el mismo intento.'); return;
     }
     setPayment(paymentResult);
+    noticeIfDeparted(paymentResult);
     if (paymentResult.estado === 'aprobado') {
       const confirmed = result.data.compra;
       const tickets = confirmed?.tickets ?? [];

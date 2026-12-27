@@ -17,7 +17,7 @@ const seatsErrorMessage = 'No se pudo consultar la disponibilidad de asientos.';
 
 // API contract (docs/reference/api.md, FIN-047): 400 on creating the attempt; 409 on quote and payment start.
 const departedReason = 'El servicio ya salió; no se puede comprar.';
-const departedMessage = 'Este servicio ya salió y no se puede comprar. Buscá otro viaje.';
+export const departedMessage = 'Este servicio ya salió y no se puede comprar. Buscá otro viaje.';
 
 const pendingMessage = 'No se pudo consultar si tenés una compra pendiente. Revisá la conexión e intentá de nuevo.';
 
@@ -55,7 +55,7 @@ const states = ['pendiente', 'desconocido', 'aprobado', 'rechazado', 'devolucion
 const isPayment = (value: unknown): value is PagoResponseDto => isRecord(value)
   && nonEmpty(value.pagoId) && nonEmpty(value.intentoId) && typeof value.estado === 'string'
   && states.includes(value.estado) && typeof value.importe === 'number' && nonEmpty(value.moneda) && nonEmpty(value.holdVenceEn)
-  && (value.checkoutUrl === null || typeof value.checkoutUrl === 'string');
+  && (value.checkoutUrl === null || typeof value.checkoutUrl === 'string') && isOptionalFlag(value.servicioSalido);
 const isTicket = (value: unknown): boolean => isRecord(value) && nonEmpty(value.ticketId)
   && Number.isInteger(value.orden) && nonEmpty(value.servicioId) && nonEmpty(value.tramoId)
   && nonEmpty(value.origenNombre) && nonEmpty(value.destinoNombre) && typeof value.importe === 'number'
