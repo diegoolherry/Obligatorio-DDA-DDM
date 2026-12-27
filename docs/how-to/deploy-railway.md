@@ -116,6 +116,10 @@ Son tres `ALTER TABLE`, uno por tabla (`vehiculo`, `intento_compra`, `tramo_inte
 
 Revertir la migración con algún lugar parado guardado falla en el primer paso, sin borrar nada.
 
+No subas ningún máximo de parados hasta que la instancia anterior de la API haya terminado: no cuenta los lugares parados.
+
+Si la reversión se corta después de su primer paso, reintentarla falla con `Duplicate check constraint name 'ck_reversa_sin_parados'`. Quitá esa restricción a mano (``ALTER TABLE `tramo_intento_compra` DROP CHECK `ck_reversa_sin_parados`;``) y volvé a revertir.
+
 ## 4. Recrear la base
 
 > **Advertencia:** borra **todos** los datos del despliegue. Es solo para la demo con datos ficticios.

@@ -164,7 +164,7 @@ dotnet run --project tests/StandingPlaces -- --run --allow-test-db-writes
 
 Usa las mismas variables que la suite de mostrador. `--migrate` exige la base vacía; `--run`, la base migrada. Las filas se conservan.
 
-**Ejecutada el 2026-12-27** sobre una instancia descartable de MySQL 26.7.0: `--migrate` 21/21 (con los privilegios del despliegue) y `--run` 139/139 PASS.
+**Ejecutada el 2026-12-27** sobre una instancia descartable de MySQL 26.7.0: `--migrate` 21/21 (con los privilegios del despliegue) y `--run` 152/152 PASS.
 
 ## Suite MySQL de agencias y mostrador (FIN-045-01)
 

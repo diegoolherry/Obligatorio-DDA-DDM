@@ -615,6 +615,53 @@ async Task RecorridoAsync()
     var mismoSegmento = await Vender(tVendedor, [bajar.S12], 100m, true);
     Comprobar("los segmentos bajo el máximo nuevo se venden y los que lo alcanzan no", Parado(otroSegmento) && mismoSegmento.Estado == 409, $"{otroSegmento.Estado} {mismoSegmento.Estado}");
 
+    // ---------- Límites con que se reservó: ninguna reserva vigente termina en devolución ----------
+    async Task<bool> SePagaAsync(string intento)
+    {
+        var r = await ConfirmarWebAsync(pasajero.Publico, await PrepararPagoAsync(intento));
+        return r.Compra is not null && !r.RequiereDevolucion;
+    }
+    async Task<string> IntentoAsync(string servicio) => Campo((await Reservar(tPasajero, [servicio], true)).Cuerpo, "intentoId") ?? "sin";
+    // El único límite que cubre a la reserva es el propio: lo demás se vendió con uno menor.
+    await FijarMaximo("VE-22", 1);
+    var propio = await CrearViajeAsync(Manana(), 1, "VE-22");
+    await Vender(tVendedor, [propio.S13], 300m);
+    Comprobar("preparación: un parado vendido con máximo 1", Parado(await Vender(tVendedor, [propio.S13], 300m, true)));
+    await FijarMaximo("VE-22", 2);
+    var conPropio = await IntentoAsync(propio.S13);
+    await FijarMaximo("VE-22", 0);
+    Comprobar("subido y bajado el máximo, la reserva vigente se paga por su propio límite", await SePagaAsync(conPropio) && await Parados(propio) == 2);
+    // El que la cubre es el de otra venta posterior, hecha con un máximo mayor.
+    await FijarMaximo("VE-22", 1);
+    var ajeno = await CrearViajeAsync(Manana(), 1, "VE-22");
+    await Vender(tVendedor, [ajeno.S13], 300m);
+    var conMenor = await IntentoAsync(ajeno.S13);
+    await FijarMaximo("VE-22", 2);
+    Comprobar("preparación: otro parado vendido con máximo 2", Parado(await Vender(tVendedor, [ajeno.S13], 300m, true)));
+    await FijarMaximo("VE-22", 0);
+    Comprobar("una venta posterior con un máximo mayor no deja sin lugar a la reserva vigente", await SePagaAsync(conMenor) && await Parados(ajeno) == 2);
+    // Lo mismo con la capacidad de un viaje sin asientos numerados.
+    var cupoAjeno = await CrearViajeAsync(Manana(), 1, "VE-22", capacidad: 1);
+    var cupoMenor = await IntentoAsync(cupoAjeno.X45);
+    await Sql($"UPDATE servicio SET capacidad = 2 WHERE servicio_id = '{cupoAjeno.X45}'");
+    var cupoMayor = await Vender(tVendedor, [cupoAjeno.X45], 50m);
+    await Sql($"UPDATE servicio SET capacidad = 1 WHERE servicio_id = '{cupoAjeno.X45}'");
+    Comprobar("una venta posterior con más capacidad no deja sin cupo a la reserva vigente", cupoMayor.Estado == 201 && await SePagaAsync(cupoMenor));
+    // Reservas de la API de 358279a: sin límite guardado y sin control de capacidad.
+    var previas = await CrearViajeAsync(Manana(), 1, "VE-22", capacidad: 2);
+    var previa1 = await IntentoAsync(previas.X45);
+    var previa2 = await IntentoAsync(previas.X45);
+    await Sql($"UPDATE tramo_intento_compra SET limite_reservado = NULL WHERE servicio_id = '{previas.X45}'");
+    await Sql($"UPDATE servicio SET capacidad = 1 WHERE servicio_id = '{previas.X45}'");
+    Comprobar("las reservas anteriores sin límite se pagan aunque excedan la capacidad", await SePagaAsync(previa1) && await SePagaAsync(previa2));
+    // La búsqueda cuenta la reserva vigente del cupo y deja de contarla al vencer.
+    var cupoBuscado = await CrearViajeAsync(Manana(), 1, "VE-22", capacidad: 1);
+    var retenido = await IntentoAsync(cupoBuscado.X45);
+    var conReserva = await Disponibilidad(cupoBuscado, cupoBuscado.X45, 4, 5);
+    await Vencer(retenido);
+    Comprobar("la búsqueda informa completo con el cupo reservado y lo libera al vencer",
+        conReserva == "completo" && await Disponibilidad(cupoBuscado, cupoBuscado.X45, 4, 5) == "conAsientos", conReserva);
+
     // ---------- Cambio de vehículo ----------
     await FijarMaximo("VE-22", 2);
     await FijarMaximo("VE-28", 0);

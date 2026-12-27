@@ -47,8 +47,8 @@ Paths under `src/Api/API-Berruti/API-Berruti`. Read from source; no tests or bui
 
 ## Tasks
 
-- T1 FIN-048-01 [S2-S9] API: maximum per vehicle, standing places in reservation, confirmation, counter sale and tickets, capacity limit without numbered seats, availability for clients, migration, tests, docs — gentle-ai-worker — commit: pending
-- T2 FIN-048-01 [S2, S4, S9] Independent verification: authorization, limits per segment, web/counter/confirmation races, idempotency, payments, migration (risk: security, payments and persisted data or migrations, concurrency) — gentle-ai-verify — commit: n/a
+- T1 FIN-048-01 [S2-S9] API: maximum per vehicle, standing places in reservation, confirmation, counter sale and tickets, capacity limit without numbered seats, availability for clients, migration, tests, docs — gentle-ai-worker — commit: 13dff56
+- T2 FIN-048-01 [S2, S4, S9] Independent verification: authorization, limits per segment, web/counter/confirmation races, idempotency, payments, migration (risk: security, payments and persisted data or migrations, concurrency) — gentle-ai-verify — commit: n/a — done: PASS
 - T3 FIN-048-02 [S2-S6, S9] Web vehicles screen, notice and acceptance, «Va parado», «Completo» — gentle-ai-worker — commit: pending
 - T4 FIN-048-02 [S3, S9] Independent verification: acceptance before paying, administrator-only screen — gentle-ai-verify — commit: n/a
 - T5 FIN-048-03 [S3, S6, S9] Mobile notice and acceptance, «Va parado», offline cache, collector validation — gentle-ai-worker — commit: pending
@@ -67,3 +67,4 @@ None. D1 (what «cada ómnibus» means) was decided as S10.
 - L5 (planning, 2026-12-26): backlog entries FIN-048 and children created; FIN-045-03 now depends on FIN-048-01. Code facts read from source.
 - L6 (Diego, choice, 2026-12-26): D1 = «Por modelo, en los 4 que ya existen (recomendado)» — "Por ejemplo: el de 42 asientos admite 10 parados. Vale para todas las salidas con ese modelo. Es lo más rápido y después se puede pasar a ómnibus reales." Moved to S10.
 - L7 (implementation, 2026-12-27, FIN-048-01): standing leg = `tramo_intento_compra.parado` (no separate hold table); `limite_reservado` keeps live reservations payable after the maximum is lowered; upper bound of the maximum 50 (technical). Acceptance is consent: with a free seat the passenger is seated even if it was sent. Services without numbered seats are limited by `capacidad`, with or without a vehicle, and never sell standing.
+- L8 (2026-12-27, T2): independent verification of 13dff56 PASSED every item with no code fix needed (5,003 random-operation checks, 375 race checks, 58 earlier-reservation checks). Test and documentation gaps closed afterwards: StandingPlaces 152/152, five guard mutations each caught. Diego's approval pending.
