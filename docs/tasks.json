@@ -2412,7 +2412,8 @@
       "completedBy": null,
       "dependencies": [
         "FIN-045-02",
-        "FIN-004"
+        "FIN-004",
+        "FIN-048-01"
       ],
       "acceptanceCriteria": [
         "El vendedor puede buscar el viaje, elegir asiento cuando corresponde, ver el importe del servidor y confirmar la venta en efectivo sin cargar datos del pasajero.",
@@ -2420,7 +2421,8 @@
         "Un doble clic o un reintento tras perder la respuesta no genera una segunda venta.",
         "Si el asiento dejó de estar disponible, se informa y no se muestra la venta como realizada.",
         "Los demás roles no ven ni pueden usar la pantalla.",
-        "El recorrido manual, con impresión y lectura del QR, queda descrito en el PR."
+        "El recorrido manual, con impresión y lectura del QR, queda descrito en el PR.",
+        "Cuando no quedan asientos para el tramo, antes de cobrar se le dice al vendedor que no hay asientos y que el pasajero va parado, y el ticket impreso dice «Va parado»."
       ],
       "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
     },
@@ -2562,6 +2564,140 @@
         "Ninguna respuesta de la API entrega el checkout de un pago pendiente de un viaje que ya salió; Web y Mobile muestran el aviso con cancelar y verificar, sin enlace ni reintento. Estados, confirmación, devolución y cancelación no cambian, un pago aprobado se procesa como antes y las respuestas de viajes sin salir son idénticas."
       ],
       "evidence": "PR pendiente; commits cd861f4, 1747479, 63a32fb y este. La dependencia FIN-045-02 sigue in_progress (PR #251, en main).\nAPI y Web sin advertencias; suites con MySQL descartable 26.7.0 (CounterSales 18 y 130), offline, Mobile y typecheck en verde; git diff --check limpio.\nVerificación independiente final (63a32fb): API y migración aprobadas; hallazgo de la Web corregido después. Aprobación de Diego pendiente."
+    },
+    {
+      "id": "FIN-048",
+      "name": "Vender lugares parados cuando no quedan asientos",
+      "description": "Hito de coordinación: en todos los viajes, cuando no quedan asientos, vender lugares parados en mostrador, Web y Mobile hasta el máximo del ómnibus, a la tarifa del tramo y con aviso previo.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Web",
+        "Mobile",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-26T23:25:52-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-047",
+        "FIN-045-02"
+      ],
+      "acceptanceCriteria": [
+        "Cuando no queda ningún asiento para el tramo, se pueden vender lugares parados en mostrador, Web y Mobile hasta el máximo del vehículo, también en los viajes con asiento numerado, a la misma tarifa que sentado.",
+        "El vendedor avisa antes de cobrar y el pasajero tiene que aceptar antes de pagar; el ticket dice «Va parado» en lugar del asiento.",
+        "En ningún segmento entre paradas consecutivas van más pasajeros parados que el máximo ni se vende más de un pasaje por asiento.",
+        "Los criterios de las tareas hijas se cumplen, con pruebas automatizadas de autorización, pagos, QR y concurrencia."
+      ],
+      "evidence": "Plan: odd/tasks/fin-048-lugares-parados.md."
+    },
+    {
+      "id": "FIN-048-01",
+      "parentId": "FIN-048",
+      "name": "API: máximo de parados por vehículo y venta de lugares parados",
+      "description": "Configurar el máximo de parados de cada vehículo, admitir lugares parados en reserva, pago, confirmación, venta de mostrador y tickets, limitar la capacidad de los viajes sin asiento numerado e informar la disponibilidad a los clientes.",
+      "priority": "media",
+      "area": [
+        "API",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-26T23:25:52-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-047",
+        "FIN-045-02"
+      ],
+      "acceptanceCriteria": [
+        "Solo un administrador puede cambiar el máximo de parados de un vehículo: sin sesión la API responde 401 y con otro rol 403, sin cambios. El máximo es un entero no negativo, arranca en 0, vale para todos los viajes del vehículo y cada cambio queda auditado con actor y fecha.",
+        "Si el máximo se baja por debajo de lo ya vendido o reservado, los tickets existentes siguen válidos y las reservas vigentes se pueden pagar, pero no se vende ningún lugar parado más en los segmentos que lo alcanzan. El cambio de vehículo de una salida sigue la misma regla para los parados.",
+        "Un lugar parado se reserva o vende solo si ningún asiento cubre todo el tramo; mientras haya uno, pedir ir parado se rechaza.",
+        "Los límites de asientos y parados se comprueban en cada segmento entre paradas consecutivas, contando todos los servicios de la salida que lo recorren: tramos que no se superponen no se descuentan entre sí. Los abonos no cuentan.",
+        "Con máximo N, por segmento se venden como máximo N lugares parados. Un asiento que se libera vuelve a la venta; el pasaje parado no cambia ni recibe asiento.",
+        "La solicitud de compra o venta acepta explícitamente los parados para la compra completa y la respuesta nombra cada tramo parado. Sin aceptación no se reserva ni se cobra nada, incluso si el último asiento se ocupa entre la consulta y la reserva.",
+        "Los viajes sin asiento numerado y sin vehículo asignado venden como máximo su capacidad, sin lugares parados.",
+        "Una reserva web vigente de un lugar parado cuenta como una retención de asiento y se libera igual: al vencer o cancelar el intento.",
+        "Ante el último lugar parado o el último cupo, entre compras web, ventas de mostrador y confirmaciones de pago simultáneas, también en viajes sin salida bloqueable, nunca se supera el límite. La confirmación vuelve a comprobarlo y, si no hay lugar, deja la devolución pendiente sin emitir tickets.",
+        "Repetir la misma clave de creación o de venta, también en paralelo, no duplica reservas, ventas, tickets ni efectivo; la misma clave con otra selección u otra aceptación se rechaza.",
+        "Una solicitud rechazada no escribe filas ni consume contadores y no llama a Mercado Pago.",
+        "El lugar parado se cobra a la tarifa del tramo y emite un ticket con QR de un solo uso; el ticket y la validación del cobrador informan que el pasajero va parado.",
+        "Un ticket parado devuelto ocupa su lugar con la misma regla que un asiento (sin cambios hasta FIN-045-04).",
+        "La API informa por tramo si quedan asientos, si solo quedan lugares parados o si el viaje está completo.",
+        "Las compras y ventas sentadas, y sus respuestas, no cambian. Los APK ya instalados siguen funcionando: no reciben claves ni valores nuevos que sus validaciones o la caché de tickets rechacen, y sin aceptación no pueden reservar parados.",
+        "La migración se aplica sobre una base poblada sin cambiar las ventas existentes, incluye su script SQL generado y queda documentada su reversión.",
+        "Pruebas automatizadas, con las de concurrencia y migración en MySQL real, cubren estos casos; la referencia de la API y el modelo de datos se actualizan."
+      ],
+      "evidence": "Plan: odd/tasks/fin-048-lugares-parados.md."
+    },
+    {
+      "id": "FIN-048-02",
+      "parentId": "FIN-048",
+      "name": "Web: máximo de parados, aviso y aceptación",
+      "description": "Pantalla de vehículos para cargar el máximo de parados, aviso y aceptación antes de pagar, «Va parado» en la compra y en Mis compras, y «Completo» en los viajes sin lugar.",
+      "priority": "media",
+      "area": [
+        "Web",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-26T23:25:52-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-048-01"
+      ],
+      "acceptanceCriteria": [
+        "El administrador ve los vehículos y carga su máximo de parados; los demás roles no ven ni pueden usar la pantalla y un valor inválido se rechaza sin cambios.",
+        "Cuando no quedan asientos para algún tramo, antes de pagar se avisa qué tramos se viajan parados y el pasajero tiene que aceptarlo; sin aceptar no se crea la reserva ni se inicia el pago.",
+        "Si el último asiento se ocupa antes de reservar, se muestra el aviso y se pide la aceptación antes de reintentar; un doble clic no genera una segunda reserva.",
+        "La compra confirmada y «Mis compras» muestran «Va parado» en lugar del asiento en cada tramo parado.",
+        "Un viaje sin asientos ni lugares parados se muestra como «Completo» y no se puede comprar.",
+        "Las compras sentadas no cambian ni piden aceptación.",
+        "Pruebas automatizadas cubren autorización, aviso y aceptación; el recorrido manual se describe en el PR y la documentación se actualiza."
+      ],
+      "evidence": "Plan: odd/tasks/fin-048-lugares-parados.md."
+    },
+    {
+      "id": "FIN-048-03",
+      "parentId": "FIN-048",
+      "name": "Mobile: aviso y aceptación de parados, tickets y validación",
+      "description": "Aviso y aceptación antes de pagar, «Va parado» en la compra, los tickets y su caché sin conexión, «Completo» en los viajes sin lugar y aviso al cobrador al validar.",
+      "priority": "media",
+      "area": [
+        "Mobile",
+        "Docs"
+      ],
+      "status": "pending",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-26T23:25:52-03:00",
+      "startedAt": null,
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [
+        "FIN-048-01"
+      ],
+      "acceptanceCriteria": [
+        "Cuando no quedan asientos para algún tramo, antes de pagar se avisa qué tramos se viajan parados y el pasajero tiene que aceptarlo; sin aceptar no se crea la reserva ni se inicia el pago.",
+        "Si el último asiento se ocupa antes de reservar, se muestra el aviso y se pide la aceptación antes de reintentar; un doble toque no genera una segunda reserva.",
+        "La compra y los tickets muestran «Va parado» en lugar del asiento, también sin conexión desde la caché; una caché guardada antes de actualizar se sigue leyendo.",
+        "Un viaje sin asientos ni lugares parados se muestra como «Completo» y no se puede comprar.",
+        "Al validar, el cobrador ve que el pasajero viaja parado; el QR sigue siendo de un solo uso.",
+        "Las compras sentadas no cambian ni piden aceptación.",
+        "Pruebas automatizadas cubren los contratos, la aceptación, la caché y la validación; typecheck pasa, el recorrido en dispositivo se describe en el PR y la documentación se actualiza."
+      ],
+      "evidence": "Plan: odd/tasks/fin-048-lugares-parados.md."
     }
   ]
 }
