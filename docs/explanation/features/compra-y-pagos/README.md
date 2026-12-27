@@ -116,6 +116,7 @@ No hay webhook ni tarea en segundo plano: el resultado del pago avanza solo cuan
 
 - Web (`CompraItinerario.razor`) y Mobile (`PurchaseFlow.tsx`) repiten una creación ambigua con la misma `claveCreacion` y solo abren una `checkoutUrl` HTTPS.
 - Ante un `202` de `sincronizar`, Web lee el cuerpo (`CompraCliente.SincronizarPagoAsync`) y Mobile lo descarta y muestra resultado desconocido (`PurchaseService.syncPayment`).
+- Lugares parados en Mobile (FIN-048): la búsqueda muestra «Completo» (sin botón de compra) o «No quedan asientos: se viaja parado». Si la búsqueda dijo `soloParados` o la API respondió `409 requiereViajarParado`, `PurchaseFlow` nombra cada tramo parado y pide aceptarlo antes de reservar; sin aceptación no envía `aceptaParados`. Con un plano lleno que la búsqueda no anunció solo dice «No quedan asientos en este tramo.» y deja iniciar la compra sin aceptación, porque el máximo puede ser 0: la API decide, y ante el otro `409` avisa que no quedan lugares. La aceptación vale solo para esos tramos y esa compra, y una nueva aceptación crea otra `claveCreacion`. La compra muestra «Va parado» en lugar del asiento. `AuthenticationService` solo expone de ese `409` los tramos validados, nunca el texto del servidor.
 - La lista de compras está en Web (`MisCompras.razor`, `MisComprasCliente`). No se encontró consumo de `GET /api/compras` en `src/Mobile/src`.
 
 ## Ver también

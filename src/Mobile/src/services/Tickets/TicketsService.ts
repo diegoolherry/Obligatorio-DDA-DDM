@@ -40,12 +40,14 @@ function toTicket(value: unknown): TicketPasajeroDto | undefined {
     || !text(value.salida) || !text(value.llegada) || !text(value.qrOpaco)
     || (value.politicaAsiento !== 'sinAsiento' && value.politicaAsiento !== 'asignacionAutomatica')
     || !(value.numeroAsiento === null || value.numeroAsiento === undefined || Number.isInteger(value.numeroAsiento))
-    || !(value.usadoUtc === null || value.usadoUtc === undefined || typeof value.usadoUtc === 'string')) return undefined;
+    || !(value.usadoUtc === null || value.usadoUtc === undefined || typeof value.usadoUtc === 'string')
+    || !(value.parado === undefined || typeof value.parado === 'boolean')) return undefined;
   return {
     ticketId: value.ticketId, estado: value.estado, servicioId: value.servicioId, tramoId: value.tramoId,
     origenNombre: value.origenNombre, destinoNombre: value.destinoNombre, salida: value.salida, llegada: value.llegada,
     politicaAsiento: value.politicaAsiento, numeroAsiento: (value.numeroAsiento as number | null | undefined) ?? null,
     qrOpaco: value.qrOpaco, usadoUtc: (value.usadoUtc as string | null | undefined) ?? null,
+    ...(value.parado === true ? { parado: true } : {}),
   };
 }
 function toTickets(value: unknown): TicketPasajeroDto[] | undefined {

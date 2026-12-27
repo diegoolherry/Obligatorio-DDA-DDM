@@ -699,3 +699,20 @@ test('the flow keeps the service on «Cambiar servicio» and every permission an
   }
   assert.match(screenSource, /new TicketValidationFlow\(service\)/); // idValidacion per scan stays in the flow
 });
+
+test('FIN-048: a valid standing ticket says «Va parado»; other results are unchanged', async () => {
+  const chosen = { origen: 'A', destino: 'B', salida: '2026-11-13T07:00:00' };
+  const instant = () => undefined;
+  const run = async (resultado, extra) => (await serviceFixture(answer(200, { resultado, ticket: { ...ticket, ...extra } })).service.validate('q', 'SV-01', ID));
+  const standing = await run('valido', { parado: true });
+  assert.equal(standing.data.ticket.parado, true);
+  assert.equal(format.describeValidation(standing.data, chosen, instant).message, 'Confirmado por el servidor. Puede viajar. Va parado.');
+  const seated = await run('valido', {});
+  assert.equal('parado' in seated.data.ticket, false);
+  assert.equal(format.describeValidation(seated.data, chosen, instant).message, 'Confirmado por el servidor. Puede viajar.');
+  for (const resultado of ['yaUtilizado', 'vencido', 'tramoIncorrecto', 'anuladoPorDevolucion']) {
+    const plain = format.describeValidation((await run(resultado, {})).data, chosen, instant);
+    assert.deepEqual(format.describeValidation((await run(resultado, { parado: true })).data, chosen, instant), plain);
+  }
+  assert.equal((await run('valido', { parado: 'si' })).ok, false);
+});

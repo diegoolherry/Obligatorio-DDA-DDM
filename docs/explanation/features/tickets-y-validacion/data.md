@@ -49,6 +49,8 @@ Un ticket parado (FIN-048) se reconoce por `tramo_intento_compra.parado`; la API
 
 `TicketsCache` guarda en `AsyncStorage`, clave `berrutti:passenger-tickets:v1`, un único registro: `schemaVersion`, `subject` (identificador público), `updatedAt` y la lista de tickets, incluido `qrOpaco`.
 
+En Mobile (FIN-048), la caché acepta el campo opcional `parado` y sigue leyendo las copias guardadas por la versión anterior, que no lo traen; la versión del esquema no cambia. El detalle del ticket muestra «Va parado» en lugar del asiento, también sin conexión.
+
 ## Retención
 
 TBD (owner: TBD).

@@ -49,6 +49,6 @@ Guardas del consumo (una sola sentencia `UPDATE`): QR igual, `usado_utc IS NULL`
 ## Hallazgos
 
 1. **Un ticket de un servicio futuro se puede consumir hoy.** La guarda es solo `ti.salida >= inicio de hoy`, sin límite superior (`src/Api/API-Berruti/API-Berruti/Repositories/Operational/TicketsRepository.cs:51`). [mvp.md](../../mvp.md) habla de validar el "tramo actual".
-2. **La copia offline no acepta `anulado`.** `TicketsCache` solo admite `sinUsar`, `utilizado` y `vencido` (`src/Mobile/src/services/Tickets/TicketsCache.ts:28`), mientras `TicketsService.ts` sí admite `anulado`. Con un ticket anulado en la lista, `replace` devuelve `false`, `MyTickets` ignora el resultado (`MyTickets.tsx:45`) y queda la copia anterior, que puede mostrar ese ticket como `sinUsar` con QR activo sin conexión. La API lo rechaza igual al validar.
+2. **Resuelto (FIN-048-03): la copia offline de Mobile acepta `anulado`.** `TicketsCache` guarda `sinUsar`, `utilizado`, `vencido` y `anulado` y rechaza cualquier otro estado. Sin conexión, el ticket anulado se muestra como «Anulado» y sin QR, igual que con conexión. Antes, una lista con un ticket anulado no se guardaba y quedaba la copia anterior.
 3. **Solo `Devuelto` anula.** Un pago en `DevolucionPendiente` deja el ticket utilizable; ver [hallazgos de compra y pagos](../compra-y-pagos/states.md).
 4. **Una copia offline no vence sola.** Conserva el estado recibido; la pantalla advierte que puede no estar al día.

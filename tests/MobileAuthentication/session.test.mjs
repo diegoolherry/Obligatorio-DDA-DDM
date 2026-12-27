@@ -644,3 +644,35 @@ test('Mobile recovery mode lives inside the ingreso screen, with a way back and 
   assert.match(component, /label="Volver al ingreso"/);
   assert.doesNotMatch(component, /console\.|secureTextEntry|AsyncStorage|SecureStore|Linking|router/);
 });
+
+// FIN-048: the only object body of an error that leaves the session, rebuilt field by field.
+const standingLeg = { orden: 1, servicioId: 'SV-01', origenNombre: 'Ombúes', destinoNombre: 'Colonia' };
+const standingBody = { codigo: 'requiereViajarParado', mensaje: 'texto del servidor', tramos: [{ ...standingLeg, secreto: 'x' }], secreto: 'y' };
+
+test('authorizedRequest: 409 requiereViajarParado exposes only the validated legs, never server text', async () => {
+  const { service } = fixture([reply(200, success), reply(409, standingBody)]);
+  await service.login(request);
+  assert.deepEqual(await service.authorizedRequest({ method: 'POST', path: '/api/intentos-compra', body: {} }),
+    { outcome: 'response', status: 409, tramosParados: [standingLeg] });
+});
+
+test('authorizedRequest: any other object, status or malformed or oversized standing body stays hidden', async () => {
+  const bodies = [
+    { ...standingBody, codigo: 'otro' },
+    { ...standingBody, tramos: [] },
+    { ...standingBody, tramos: 'x' },
+    { ...standingBody, tramos: Array.from({ length: 11 }, (_, i) => ({ ...standingLeg, orden: i + 1 })) },
+    { ...standingBody, tramos: [standingLeg, standingLeg] },
+    { ...standingBody, tramos: [{ ...standingLeg, orden: 0 }] },
+    { ...standingBody, tramos: [{ ...standingLeg, servicioId: '../x' }] },
+    { ...standingBody, tramos: [{ ...standingLeg, origenNombre: 'a'.repeat(201) }] },
+    { ...standingBody, tramos: [{ ...standingLeg, destinoNombre: '' }] },
+    { ...standingBody, mensaje: 'a'.repeat(9000) },
+  ];
+  const { service } = fixture([reply(200, success), ...bodies.map(body => reply(409, body)), reply(400, standingBody), reply(403, standingBody)]);
+  await service.login(request);
+  const path = '/api/intentos-compra';
+  for (const body of bodies) assert.deepEqual(await service.authorizedRequest({ method: 'POST', path, body: {} }), { outcome: 'response', status: 409 }, JSON.stringify(body).slice(0, 80));
+  assert.deepEqual(await service.authorizedRequest({ method: 'POST', path, body: {} }), { outcome: 'response', status: 400 });
+  assert.deepEqual(await service.authorizedRequest({ method: 'POST', path, body: {} }), { outcome: 'response', status: 403 });
+});

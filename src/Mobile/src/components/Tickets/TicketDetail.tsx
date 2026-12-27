@@ -1,7 +1,7 @@
 import { ScrollView, Text, View } from 'react-native';
 import type { TicketPasajeroDto } from '../../contracts/tickets';
 import {
-  detailPresentation, formatDate, formatTime, routeTitle,
+  detailPresentation, formatDate, formatTime, routeTitle, seatLabel,
 } from '../../services/Tickets/ticketFormat';
 import { Button } from '../ui/Button';
 import { Banner } from '../ui/Banner';
@@ -10,10 +10,11 @@ import { TicketBadge } from './TicketCard';
 
 export function TicketDetail({ ticket, cachedAt, onBack }: { ticket: TicketPasajeroDto; cachedAt?: string; onBack: () => void }) {
   const { qr, notice } = detailPresentation(ticket);
+  const seat = seatLabel(ticket);
   return (
     <ScrollView contentContainerClassName="gap-4 p-4">
       {cachedAt !== undefined && (
-        <Banner kind="warning" title="QR de copia sin conexión">
+        <Banner kind="warning" title={qr === 'hidden' ? 'Copia sin conexión' : 'QR de copia sin conexión'}>
           {`Última actualización: ${new Date(cachedAt).toLocaleString('es-UY')}. Puede no estar al día; el cobrador valida con la API.`}
         </Banner>
       )}
@@ -46,10 +47,10 @@ export function TicketDetail({ ticket, cachedAt, onBack }: { ticket: TicketPasaj
             <Text className="text-lg font-bold text-ink-900">{formatDate(ticket.salida)}</Text>
           </View>
         </View>
-        {ticket.numeroAsiento !== null && (
+        {seat !== undefined && (
           <View>
             <Text className="text-sm font-semibold text-ink-500">Asiento</Text>
-            <Text className="text-lg font-bold text-ink-900">{ticket.numeroAsiento}</Text>
+            <Text className="text-lg font-bold text-ink-900">{seat}</Text>
           </View>
         )}
       </View>

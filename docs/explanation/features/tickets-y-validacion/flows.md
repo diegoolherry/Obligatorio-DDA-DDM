@@ -80,6 +80,7 @@ sequenceDiagram
 - Si el efecto falla, la transacción revierte también la clave. El repositorio hace hasta 3 intentos solo cuando la fila duplicada ya no está.
 - Sin `idValidacion`, el consumo del ticket es el `UPDATE` solo, sin transacción explícita.
 - Mobile genera un UUID por escaneo y lo reutiliza en **Reintentar**, disponible ante fallos `network`, `server`, `invalidResponse` y `cancelled`.
+- En Mobile (FIN-048), un resultado `valido` de un ticket parado agrega «Va parado» al mensaje; los demás resultados no cambian.
 
 ### Hallazgos
 

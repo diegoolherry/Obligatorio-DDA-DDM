@@ -87,6 +87,12 @@ export function cardAction(ticket: TicketPasajeroDto): 'Mostrar QR' | 'Ver detal
   return ticket.estado === 'sinUsar' ? 'Mostrar QR' : 'Ver detalle';
 }
 
+/** FIN-048: «Va parado» replaces the seat; undefined when the ticket has nothing to show. */
+export function seatLabel(ticket: TicketPasajeroDto): string | undefined {
+  if (ticket.parado) return 'Va parado';
+  return ticket.numeroAsiento === null ? undefined : String(ticket.numeroAsiento);
+}
+
 export function routeTitle(ticket: TicketPasajeroDto): string {
   return `${ticket.origenNombre} a ${ticket.destinoNombre}`;
 }

@@ -17,6 +17,8 @@ export interface TicketPasajeroDto {
   llegada: string;
   politicaAsiento: PoliticaAsientoTicket;
   numeroAsiento: number | null;
+  /** FIN-048: standing ticket (no seat). Only present when true. */
+  parado?: boolean;
   /** Opaque code to render as a QR. Never log it or show it as text. */
   qrOpaco: string;
   /** UTC instant of the validation; only with estado «utilizado». */

@@ -2678,11 +2678,11 @@
         "Mobile",
         "Docs"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Diego",
       "createdAt": "2026-12-26T23:25:52-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-27T15:46:37-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -2697,7 +2697,7 @@
         "Las compras sentadas no cambian ni piden aceptación.",
         "Pruebas automatizadas cubren los contratos, la aceptación, la caché y la validación; typecheck pasa, el recorrido en dispositivo se describe en el PR y la documentación se actualiza."
       ],
-      "evidence": "Plan: odd/tasks/fin-048-lugares-parados.md."
+      "evidence": "PR: pendiente; rama feat/fin-048-03-mobile-parados. Dependencia FIN-048-01 mergeada en el PR #253, todavía sin estar en done.\nnode --test en tests/Mobile*: 254 de 254; npm run typecheck en una copia temporal: exit 0. Sin recorrido en dispositivo.\nAprobación de Diego y verificación independiente: pendientes."
     }
   ]
 }
