@@ -135,3 +135,9 @@ test('the ordinary 409 means no places left when a full or accepted leg was sent
   assert.match(flow, /!noPlaces && [^\n]*standing\.length > 0/, 'no acceptance is offered');
   assert.match(flow, /!departed && !noPlaces && [^\n]*\(\r?\n\s*<Button label=\{state === 'seatConflict'/, 'nor another start');
 });
+
+test('a rejection only covers the same leg of the same service', async () => {
+  const other = { outcome: 'response', status: 409, tramosParados: [{ ...named(2), servicioId: 'SV-99' }] };
+  assert.equal((await fixture([other]).client.createAttempt(selection, key)).kind, 'conflict');
+  assert.deepEqual(standingLegs([leg(1)], {}, {}, [{ ...named(1), servicioId: 'SV-99' }]), []);
+});

@@ -111,3 +111,10 @@ test('a voided ticket is cached and read back as voided, so it does not keep new
   assert.deepEqual((await new TicketsCache(store).load('subject-1')).data, data);
   assert.equal(await new TicketsCache(store).replace('subject-1', { vigentes: [], anteriores: [{ ...ticket, estado: 'otro' }] }), false);
 });
+
+test('an unknown ticket key invalidates the copy on save and on load', async () => {
+  const data = { vigentes: [{ ...ticket, extra: 1 }], anteriores: [] };
+  assert.equal(await new TicketsCache(storage()).replace('subject-1', data), false);
+  const saved = storage(JSON.stringify({ schemaVersion: 1, subject: 'subject-1', updatedAt: '2026-12-01T00:00:00.000Z', data }));
+  assert.equal(await new TicketsCache(saved).load('subject-1'), undefined);
+});

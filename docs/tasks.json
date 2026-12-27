@@ -2697,7 +2697,7 @@
         "Las compras sentadas no cambian ni piden aceptación.",
         "Pruebas automatizadas cubren los contratos, la aceptación, la caché y la validación; typecheck pasa, el recorrido en dispositivo se describe en el PR y la documentación se actualiza."
       ],
-      "evidence": "PR: pendiente; rama feat/fin-048-03-mobile-parados. Dependencia FIN-048-01 mergeada en el PR #253, todavía sin estar en done.\nnode --test en tests/Mobile*: 254 de 254; npm run typecheck en una copia temporal: exit 0. Sin recorrido en dispositivo.\nAprobación de Diego y verificación independiente: pendientes."
+      "evidence": "PR: pendiente; rama feat/fin-048-03-mobile-parados, commit f16d8de más correcciones sin commit. Dependencia FIN-048-01 mergeada en el PR #253, todavía sin estar en done.\nnode --test en tests/Mobile* con la prueba de la pantalla (copia temporal con npm ci): 272 de 272; npm run typecheck: exit 0; git diff --check: exit 0. Sin recorrido en dispositivo.\nLa verificación independiente encontró fallas de consentimiento, corregidas; re-verificación y aprobación de Diego pendientes."
     }
   ]
 }

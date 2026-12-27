@@ -125,7 +125,6 @@ El texto libre puede contener cualquier dato que escriba la persona; la API no l
 
 ## Hallazgos
 
-- `TicketsCache` no acepta el estado `anulado` (`src/Mobile/src/services/Tickets/TicketsCache.ts:28`), que el contrato sí define (`src/Mobile/src/contracts/tickets.ts:3`). Una lista con un ticket anulado no se guarda. > Inferido: queda la copia anterior, donde ese ticket puede figurar `sinUsar` con su QR. La API igual rechaza su validación.
 - No hay en los controllers ninguna ruta para borrar, exportar o desactivar una cuenta, ni para borrar conversaciones.
 
 ## Preguntas abiertas

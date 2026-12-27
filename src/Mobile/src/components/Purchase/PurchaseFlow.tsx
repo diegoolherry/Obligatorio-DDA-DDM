@@ -157,6 +157,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
 
   // Render-time `busy` can be stale for two quick taps; the ref closes that gap so only one create is in flight.
   const creating = useRef(false);
+  const paying = useRef(false);
 
   async function createAttempt() {
     if (creating.current || busy || attempt || state === 'uncertainCreate' || (seatLegs.length > 0 && seatsBlocked) || acceptanceMissing) return;
@@ -209,7 +210,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
         setNoPlaces(true); setState('error'); setMessage('No quedan lugares en este viaje. Volvé a los resultados y elegí otro.'); return;
       }
       if (result.kind === 'conflict') {
-        setChosenSeats({}); setConfirmedLegs({}); setState('seatConflict'); setMessage(result.message);
+        setAcceptedKey(''); setChosenSeats({}); setConfirmedLegs({}); setState('seatConflict'); setMessage(result.message);
         if (!(await loadSeats())) setMessage(`${result.message} La disponibilidad no se pudo actualizar.`);
         return;
       }
@@ -236,12 +237,15 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   }
 
   async function acceptQuote() {
-    if (!attempt || !quote || busy) return;
+    if (!attempt || !quote || busy || lateMissing || paying.current) return;
     if (new Date(quote.holdVenceEn).getTime() <= Date.now()) {
       setState('expired'); setMessage('El hold original venció y no se puede extender.'); return;
     }
     setMessage(''); setState('startingPayment');
-    const result = await service.startPayment(attempt.intentoId, quote.huellaCotizacion);
+    paying.current = true;
+    let result: Awaited<ReturnType<PurchaseService['startPayment']>>;
+    try { result = await service.startPayment(attempt.intentoId, quote.huellaCotizacion); }
+    finally { paying.current = false; }
     if (result.kind === 'quoteChanged') {
       setQuote(result.quote); setState('consent'); setMessage('El precio cambió. Revise y aceptá nuevamente la cotización vigente.'); return;
     }
@@ -323,8 +327,15 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   const sentLegs = sentKey.split(',');
   const acceptedLeg = (leg: ItinerarioDto['tramos'][number]) => sentLegs.includes(standingKey([leg]));
   // The consent covers the whole purchase, so the API may stand a leg that was not announced: ask before paying.
-  const late = pending || !currentQuote ? [] : standingOf(currentQuote.tramos).filter(leg => !sentLegs.includes(standingKey([leg])));
+  // Resumed without a started payment, nothing was consented in this flow (sentKey is ''): ask for every standing leg.
+  const late = pending?.pago || !currentQuote ? [] : standingOf(currentQuote.tramos).filter(leg => !sentLegs.includes(standingKey([leg])));
   const lateMissing = late.length > 0 && lateAcceptedKey !== standingKey(late);
+  // Legs known to be full that are not offered as standing: a conflict message must not blame only the chosen seat.
+  const fullLegs = seatLegs.filter(leg => isFullPlan(seatPlans[leg.orden]) && !standing.some(item => item.orden === leg.orden));
+  const fullText = fullLegs.map(leg => ` No quedan asientos en el tramo ${leg.orden} (${leg.origen.nombre} a ${leg.destino.nombre}).`).join('');
+  // Nothing is reserved without an attempt, so whoever does not want to stand (or has no seat) can search again.
+  const canLeave = !attempt && (state === 'uncertainCreate' || state === 'error'
+    || (state === 'idle' && standing.length > 0) || (state === 'seatConflict' && (standing.length > 0 || fullLegs.length > 0)));
   const quoteShown = currentQuote !== undefined && (state === 'consent' || state === 'rejected' || state === 'expired');
   const attemptStanding = attempt && !quoteShown && state !== 'confirmed' && state !== 'refunded' ? standingOf(attempt.itinerario.tramos) : [];
   return (
@@ -335,7 +346,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       {choosingSeats && (
         <View className="gap-2">
           <Text className="text-base font-semibold text-ink-900">Asientos (opcional)</Text>
-          {state === 'seatConflict' && <Banner kind="warning" title="La disponibilidad cambió">{message}</Banner>}
+          {state === 'seatConflict' && <Banner kind="warning" title="La disponibilidad cambió">{`${message}${fullText}`}</Banner>}
           {seatLegs.map(leg => (
             <SeatPicker
               key={`${leg.orden}-${leg.servicioId}`}
@@ -421,7 +432,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       )}
       {message && (state !== 'error' || departed) && state !== 'uncertainCreate' && state !== 'seatConflict' && <Text accessibilityLiveRegion="polite" className="text-sm text-error-700">{message}</Text>}
       {state === 'error' && attempt && !departed && <Button label="Reintentar consulta de precio" disabled={busy} onPress={() => void loadQuote()} />}
-      {(state === 'uncertainCreate' || (state === 'error' && !attempt)) && onDiscard && (
+      {canLeave && onDiscard && (
         <Button label={departed ? 'Buscar otro viaje' : 'Volver a los resultados'} variant="secondary" onPress={onDiscard} />
       )}
       {canFinalize ? (
