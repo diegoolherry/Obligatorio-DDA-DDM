@@ -195,3 +195,25 @@ test('TicketDetail renders no QrCode for a hidden QR (static check; TSX cannot b
   const detail = await readFile(new URL('../../src/Mobile/src/components/Tickets/TicketDetail.tsx', import.meta.url), 'utf8');
   assert.match(detail, /qr !== 'hidden'/);
 });
+
+test('FIN-048: the service keeps parado true and the detail says «Va parado» instead of the seat', async () => {
+  const load = async path => import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(await readFile(new URL(`../../src/Mobile/src/${path}`, import.meta.url), 'utf8'))).toString('base64')}`);
+  const { TicketsService } = await load('services/Tickets/TicketsService.ts');
+  const { seatLabel } = await load('services/Tickets/ticketFormat.ts');
+  const base = { ticketId: 'T', estado: 'sinUsar', servicioId: 'S', tramoId: 'TR', origenNombre: 'A', destinoNombre: 'B',
+    salida: '2026-11-13T07:00:00', llegada: '2026-11-13T08:00:00', politicaAsiento: 'asignacionAutomatica', numeroAsiento: null, qrOpaco: 'q', usadoUtc: null };
+  const listOf = item => new TicketsService({ authorizedRequest: async () => ({ outcome: 'response', status: 200, body: { vigentes: [item], anteriores: [] } }) }).listTickets();
+  assert.deepEqual((await listOf({ ...base, parado: true })).data.vigentes[0], { ...base, parado: true });
+  assert.deepEqual((await listOf(base)).data.vigentes[0], base);
+  assert.equal((await listOf({ ...base, parado: 'si' })).ok, false);
+  assert.equal(seatLabel({ ...base, parado: true }), 'Va parado');
+  assert.equal(seatLabel({ ...base, numeroAsiento: 7 }), '7');
+  assert.equal(seatLabel(base), undefined);
+  const detail = await readFile(new URL('../../src/Mobile/src/components/Tickets/TicketDetail.tsx', import.meta.url), 'utf8');
+  assert.match(detail, /const seat = seatLabel\(ticket\)/);
+});
+
+test('the detail of a voided offline copy does not announce a QR', async () => {
+  const detail = await readFile(new URL('../../src/Mobile/src/components/Tickets/TicketDetail.tsx', import.meta.url), 'utf8');
+  assert.match(detail, /title=\{qr === 'hidden' \? 'Copia sin conexión' : 'QR de copia sin conexión'\}/);
+});

@@ -1,12 +1,12 @@
-﻿import { Alert, Linking, Text, View } from 'react-native';
+﻿import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
-import { buildSeatSelection, canFinishPurchase, departedMessage } from '../../services/Purchase/PurchaseService';
+import { buildSeatSelection, canFinishPurchase, departedMessage, hasFreeSeat, isFullPlan, legSeatText, noRoomOnConflict, standingKey, standingLegs } from '../../services/Purchase/PurchaseService';
 import type { PurchaseFinalization, PurchaseService } from '../../services/Purchase/PurchaseService';
 import { newIdValidacion as newCreationKey } from '../../services/TicketValidation/TicketValidationFlow';
 import type {
   CompraConfirmadaResponseDto, CotizarCompraResponseDto, IniciarIntentoCompraResponseDto, IntentoPendienteResponseDto, PagoResponseDto,
-  SeleccionTramoCompraDto,
+  SeleccionTramoCompraDto, TramoParadoDto,
 } from '../../contracts/purchase';
 import type { ItinerarioDto } from '../../contracts/itinerary';
 import { Banner } from '../ui/Banner';
@@ -15,6 +15,9 @@ import { SeatPicker } from './SeatPicker';
 import type { SeatPlanLoad } from './SeatPicker';
 
 // seatConflict (FIN-030): the API rejected the chosen seats (409); the plan is reloaded and every leg confirmed again.
+// accepted: standingKey of the legs consented for this create ('' = no consent sent).
+// noRoom: what an ordinary 409 means for this create (see noRoomOnConflict).
+type CreationRequest = { key: string; tramos: SeleccionTramoCompraDto[]; accepted: string; noRoom: boolean };
 type FlowState = 'idle' | 'seatConflict' | 'creatingAttempt' | 'loadingQuote' | 'consent' | 'startingPayment' | 'pending'
   | 'unknown' | 'syncing' | 'rejected' | 'refundPending' | 'refunded' | 'confirmed' | 'expired'
   | 'uncertainCreate' | 'canceling' | 'error';
@@ -39,6 +42,30 @@ const deadline = (value: string) => {
     : 'no disponible';
 };
 
+// FIN-048: names each standing leg and asks for an explicit consent; nothing is reserved or paid without it.
+function StandingNotice({ legs, checked, disabled, onToggle }: {
+  legs: TramoParadoDto[]; checked: boolean; disabled: boolean; onToggle: () => void;
+}) {
+  return (
+    <View className="gap-2 rounded-lg bg-warning-100 p-4" accessibilityLiveRegion="polite">
+      <Text className="text-lg font-bold text-warning-800" accessibilityRole="header">No quedan asientos</Text>
+      {legs.map(leg => (
+        <Text key={`${leg.orden}-${leg.servicioId}`} className="text-base text-warning-800">
+          Tramo {leg.orden}: No quedan asientos de {leg.origenNombre} a {leg.destinoNombre}: se viaja parado.
+        </Text>
+      ))}
+      <Pressable
+        accessibilityRole="checkbox" accessibilityLabel="Acepto viajar parado en los tramos indicados"
+        accessibilityState={{ checked, disabled }} disabled={disabled} onPress={onToggle}
+        className="min-h-12 flex-row items-center gap-3 rounded-md border-2 border-warning-800 bg-surface-0 px-3 py-2"
+      >
+        <Text className="text-xl text-ink-900">{checked ? '☑' : '☐'}</Text>
+        <Text className="flex-1 text-base text-ink-900">Acepto viajar parado en los tramos indicados</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 export function PurchaseFlow({ itinerary, authentication, service, onClose, onFinalize, pending, onDiscard, onAttemptReady, onCancel }: {
   itinerary: ItinerarioDto; authentication: IAuthenticationService; service: PurchaseService; onClose: () => void;
   onFinalize: (reason: PurchaseFinalization) => void; onCancel?: () => void; onAttemptReady?: (id: string) => void;
@@ -59,16 +86,30 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   const [chosenSeats, setChosenSeats] = useState<Record<number, number | undefined>>({});
   const [confirmedLegs, setConfirmedLegs] = useState<Record<number, boolean>>({});
   // Request kept only while its create is ambiguous: retrying it with the same key never creates a second hold.
-  const [creation, setCreation] = useState<{ key: string; tramos: SeleccionTramoCompraDto[] }>();
+  const [creation, setCreation] = useState<CreationRequest>();
+  // FIN-048: legs the API rejected without consent, and the exact legs the passenger accepted (this flow only).
+  const [rejected, setRejected] = useState<TramoParadoDto[]>([]);
+  const [acceptedKey, setAcceptedKey] = useState('');
+  // An ordinary conflict reloaded the maps after the rejection, so a free seat there is newer than it.
+  const [rejectionOutdated, setRejectionOutdated] = useState(false);
+  const [noPlaces, setNoPlaces] = useState(false);
+  const [sentKey, setSentKey] = useState('');
+  const [lateAcceptedKey, setLateAcceptedKey] = useState('');
   // FIN-047: once the service departed nothing that reserves, quotes or pays again is offered. A payment may still
   // exist after the payment start (or the cancellation) was refused, so it stays verifiable.
   const [departed, setDeparted] = useState<{ message: string; mayHavePayment: boolean } | undefined>(() => departedBy(pending?.pago));
   const noticeIfDeparted = (next: PagoResponseDto) => setDeparted(current => departedBy(next) ?? current);
   const mustConfirmSeats = state === 'seatConflict';
-  const choosingSeats = !departed && !pending && !attempt && seatLegs.length > 0 && (state === 'idle' || state === 'seatConflict' || state === 'error');
+  const choosingSeats = !departed && !noPlaces && !pending && !attempt && seatLegs.length > 0 && (state === 'idle' || state === 'seatConflict' || state === 'error');
+  // A map that could not be reloaded proves nothing: that rejection is kept.
+  const standing = standingLegs(itinerary.tramos, seatPlans, chosenSeats,
+    rejectionOutdated ? rejected.filter(leg => !hasFreeSeat(seatPlans[leg.orden])) : rejected);
+  const acceptanceMissing = standingKey(standing) !== '' && acceptedKey !== standingKey(standing);
   const seatsBlocked = seatLegs.some(leg => {
     const load = seatPlans[leg.orden];
     // Like the Web, any failed plan blocks the start until it is retried: the seat cannot be validated without it.
+    // A standing leg has no seat to confirm.
+    if (standing.some(item => item.orden === leg.orden) || isFullPlan(load)) return !load || load.state !== 'ready';
     return !load || load.state !== 'ready' || (mustConfirmSeats && !confirmedLegs[leg.orden]);
   });
   const busy = state === 'creatingAttempt' || state === 'loadingQuote' || state === 'startingPayment' || state === 'syncing' || state === 'canceling';
@@ -120,11 +161,15 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
 
   // Render-time `busy` can be stale for two quick taps; the ref closes that gap so only one create is in flight.
   const creating = useRef(false);
+  const paying = useRef(false);
 
   async function createAttempt() {
-    if (creating.current || busy || attempt || state === 'uncertainCreate' || (seatLegs.length > 0 && seatsBlocked)) return;
+    if (creating.current || busy || attempt || state === 'uncertainCreate' || (seatLegs.length > 0 && seatsBlocked) || acceptanceMissing) return;
     if (!authentication.getState().authenticated) { setState('error'); setMessage('Ingrese con tu cuenta de pasajero antes de iniciar la compra.'); return; }
-    const request = { key: newCreationKey(), tramos: buildSeatSelection(itinerary.tramos, chosenSeats) };
+    const selection = { key: newCreationKey(), tramos: buildSeatSelection(itinerary.tramos, chosenSeats) };
+    const accepted = standingKey(standing);
+    const full = seatLegs.filter(leg => isFullPlan(seatPlans[leg.orden])).map(leg => leg.orden);
+    const request = { ...selection, accepted, noRoom: noRoomOnConflict(selection.tramos, full, accepted) };
     setCreation(request);
     await submitCreation(request);
   }
@@ -136,11 +181,14 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
     await submitCreation(creation, true);
   }
 
-  async function submitCreation(request: { key: string; tramos: SeleccionTramoCompraDto[] }, retry = false) {
+  async function submitCreation(request: CreationRequest, retry = false) {
     creating.current = true;
     setMessage(''); setState('creatingAttempt');
     let result: Awaited<ReturnType<PurchaseService['createAttempt']>>;
-    try { result = await service.createAttempt(request.tramos, request.key); }
+    try {
+      result = request.accepted === '' ? await service.createAttempt(request.tramos, request.key)
+        : await service.createAttempt(request.tramos, request.key, true);
+    }
     catch { result = { ok: false, kind: 'ambiguous', message: 'No se pudo confirmar la creación del intento. No vuelva a crearlo automáticamente.' }; }
     finally { creating.current = false; }
     if (!result.ok) {
@@ -151,18 +199,29 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       // A retry that fails for another reason does not prove the first create failed: keep the same request and key.
       if (retry && result.kind === 'error') { setState('uncertainCreate'); setMessage(`${result.message} El intento original sigue sin confirmar.`); return; }
       setCreation(undefined);
+      if (result.kind === 'standing') {
+        // Nothing was reserved. Ask (again): an earlier acceptance never carries over to this answer.
+        setRejected(result.tramos); setAcceptedKey(''); setRejectionOutdated(false); setState('idle'); setMessage(result.message);
+        const named = result.tramos.map(item => item.orden);
+        void loadSeats(seatLegs.filter(leg => named.includes(leg.orden)));
+        return;
+      }
       if (result.kind === 'conflict' && seatLegs.length === 0) {
         // No leg takes a chosen seat: nothing to pick again, so it is an ordinary error (as before FIN-030).
         setState('error'); setMessage('El itinerario ya no está disponible. Volvé a los resultados y elegí otro viaje.'); return;
       }
+      if (result.kind === 'conflict' && request.noRoom) {
+        setNoPlaces(true); setState('error'); setMessage('No quedan lugares en este viaje. Volvé a los resultados y elegí otro.'); return;
+      }
       if (result.kind === 'conflict') {
-        setChosenSeats({}); setConfirmedLegs({}); setState('seatConflict'); setMessage(result.message);
+        setRejectionOutdated(true); setAcceptedKey(''); setChosenSeats({}); setConfirmedLegs({}); setState('seatConflict'); setMessage(result.message);
         if (!(await loadSeats())) setMessage(`${result.message} La disponibilidad no se pudo actualizar.`);
         return;
       }
       setState('error'); setMessage(result.message); return;
     }
     setCreation(undefined);
+    setSentKey(request.accepted);
     setAttempt(result.data);
     onAttemptReady?.(result.data.intentoId);
     setState('idle');
@@ -182,12 +241,15 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   }
 
   async function acceptQuote() {
-    if (!attempt || !quote || busy) return;
+    if (!attempt || !quote || busy || lateMissing || paying.current) return;
     if (new Date(quote.holdVenceEn).getTime() <= Date.now()) {
       setState('expired'); setMessage('El hold original venció y no se puede extender.'); return;
     }
     setMessage(''); setState('startingPayment');
-    const result = await service.startPayment(attempt.intentoId, quote.huellaCotizacion);
+    paying.current = true;
+    let result: Awaited<ReturnType<PurchaseService['startPayment']>>;
+    try { result = await service.startPayment(attempt.intentoId, quote.huellaCotizacion); }
+    finally { paying.current = false; }
     if (result.kind === 'quoteChanged') {
       setQuote(result.quote); setState('consent'); setMessage('El precio cambió. Revise y aceptá nuevamente la cotización vigente.'); return;
     }
@@ -264,6 +326,23 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   }
 
   const currentQuote = quote?.cotizacionActual;
+  const standingOf = (legs: ItinerarioDto['tramos']) => legs.filter(leg => leg.parado)
+    .map(leg => ({ orden: leg.orden, servicioId: leg.servicioId, origenNombre: leg.origen.nombre, destinoNombre: leg.destino.nombre }));
+  const sentLegs = sentKey.split(',');
+  const acceptedLeg = (leg: ItinerarioDto['tramos'][number]) => sentLegs.includes(standingKey([leg]));
+  // The consent covers the whole purchase, so the API may stand a leg that was not announced: ask before paying.
+  // A quote is only accepted to start a new payment. A resumed attempt consented nothing in this flow (sentKey is ''),
+  // so every standing leg is asked, also after an earlier payment that ended rejected.
+  const late = !currentQuote ? [] : standingOf(currentQuote.tramos).filter(leg => !sentLegs.includes(standingKey([leg])));
+  const lateMissing = late.length > 0 && lateAcceptedKey !== standingKey(late);
+  // Legs known to be full that are not offered as standing: a conflict message must not blame only the chosen seat.
+  const fullLegs = seatLegs.filter(leg => isFullPlan(seatPlans[leg.orden]) && !standing.some(item => item.orden === leg.orden));
+  const fullText = fullLegs.map(leg => ` No quedan asientos en el tramo ${leg.orden} (${leg.origen.nombre} a ${leg.destino.nombre}).`).join('');
+  // Nothing is reserved without an attempt, so whoever does not want to stand (or has no seat) can search again.
+  const canLeave = !attempt && (state === 'uncertainCreate' || state === 'error'
+    || (state === 'idle' && standing.length > 0) || (state === 'seatConflict' && (standing.length > 0 || fullLegs.length > 0)));
+  const quoteShown = currentQuote !== undefined && (state === 'consent' || state === 'rejected' || state === 'expired');
+  const attemptStanding = attempt && !quoteShown && state !== 'confirmed' && state !== 'refunded' ? standingOf(attempt.itinerario.tramos) : [];
   return (
     <View className="gap-3 rounded-lg border border-primary-300 bg-surface-0 p-4">
       <Text className="text-lg font-bold text-ink-900">Compra TEST</Text>
@@ -272,7 +351,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       {choosingSeats && (
         <View className="gap-2">
           <Text className="text-base font-semibold text-ink-900">Asientos (opcional)</Text>
-          {state === 'seatConflict' && <Banner kind="warning" title="La disponibilidad cambió">{message}</Banner>}
+          {state === 'seatConflict' && <Banner kind="warning" title="La disponibilidad cambió">{`${message}${fullText}`}</Banner>}
           {seatLegs.map(leg => (
             <SeatPicker
               key={`${leg.orden}-${leg.servicioId}`}
@@ -284,9 +363,19 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           ))}
         </View>
       )}
-      {!departed && ((state === 'idle' && !pending) || (state === 'error' && !attempt) || state === 'seatConflict') && (
-        <Button label={state === 'seatConflict' ? 'Reintentar compra con esta selección' : 'Iniciar compra'} disabled={busy || (seatLegs.length > 0 && seatsBlocked)} onPress={() => void createAttempt()} />
+      {!departed && !noPlaces && ((state === 'idle' && !pending && !attempt) || (state === 'error' && !attempt) || state === 'seatConflict') && standing.length > 0 && (
+        <View className="gap-1">
+          <StandingNotice legs={standing} checked={!acceptanceMissing} disabled={busy}
+            onToggle={() => { setMessage(''); setAcceptedKey(acceptanceMissing ? standingKey(standing) : ''); }} />
+          {acceptanceMissing && <Text className="text-sm text-ink-700">Para iniciar la compra tenés que aceptar viajar parado.</Text>}
+        </View>
       )}
+      {!departed && !noPlaces && ((state === 'idle' && !pending) || (state === 'error' && !attempt) || state === 'seatConflict') && (
+        <Button label={state === 'seatConflict' ? 'Reintentar compra con esta selección' : 'Iniciar compra'} disabled={busy || acceptanceMissing || (seatLegs.length > 0 && seatsBlocked)} onPress={() => void createAttempt()} />
+      )}
+      {attemptStanding.map(leg => (
+        <Text key={`parado-${leg.orden}`} className="text-base text-ink-900">Tramo {leg.orden}: {leg.origenNombre} a {leg.destinoNombre} · Va parado</Text>
+      ))}
       {state === 'creatingAttempt' && <Button label="Creando intento…" loading onPress={() => {}} />}
       {state === 'loadingQuote' && <Text accessibilityLiveRegion="polite" className="text-base text-ink-900">Consultando el precio vigente…</Text>}
       {currentQuote && (state === 'consent' || state === 'rejected' || state === 'expired') && (
@@ -294,15 +383,19 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
           <Text className="text-base font-semibold text-ink-900">Cotización vigente</Text>
           {currentQuote.tramos.slice().sort((a, b) => a.orden - b.orden).map(leg => (
             <Text key={`${leg.orden}-${leg.servicioId}`} className="text-base text-ink-900">
-              Tramo {leg.orden}: {leg.origen.nombre} a {leg.destino.nombre} · {money(leg.importe)}{leg.precioEstimado ? ' (Precio estimado)' : ''} · sale {hour(leg.salida)}{leg.salidaEstimada ? ' (Hora estimada)' : ''} · llega {hour(leg.llegada)}{leg.llegadaEstimada ? ' (Hora estimada)' : ''} · {leg.politicaAsiento === 'sinAsiento' ? 'sin asiento' : chosenSeats[leg.orden] !== undefined ? `asiento ${chosenSeats[leg.orden]} elegido` : pending ? 'con asiento' : 'asiento automático'}
+              Tramo {leg.orden}: {leg.origen.nombre} a {leg.destino.nombre} · {money(leg.importe)}{leg.precioEstimado ? ' (Precio estimado)' : ''} · sale {hour(leg.salida)}{leg.salidaEstimada ? ' (Hora estimada)' : ''} · llega {hour(leg.llegada)}{leg.llegadaEstimada ? ' (Hora estimada)' : ''} · {legSeatText(leg, chosenSeats[leg.orden], pending !== undefined, acceptedLeg(leg))}
             </Text>
           ))}
           <Text className="text-lg font-bold text-ink-900">Total: {money(currentQuote.precioTotal)}{currentQuote.precioEstimado ? ' (Precio estimado)' : ''}</Text>
+          {late.length > 0 && !expired && (
+            <StandingNotice legs={late} checked={!lateMissing} disabled={state !== 'consent'}
+              onToggle={() => setLateAcceptedKey(lateMissing ? standingKey(late) : '')} />
+          )}
           {quote?.cambioPrecio && <Banner kind="warning">El precio cambió desde la reserva. Revise el valor vigente antes de continuar.</Banner>}
           {expired ? <Banner kind="error">El hold original venció. No se puede extender.</Banner>
             : state === 'rejected'
               ? !departed && <Button label="Revisar precio y reintentar" disabled={busy} onPress={() => void loadQuote()} />
-              : <Button label="Acepto el precio y continuar" disabled={state !== 'consent'} onPress={() => void acceptQuote()} />}
+              : <Button label="Acepto el precio y continuar" disabled={state !== 'consent' || lateMissing} onPress={() => void acceptQuote()} />}
         </View>
       )}
       {state === 'startingPayment' && <Text accessibilityLiveRegion="polite" className="text-base text-ink-900">Iniciando el pago…</Text>}
@@ -328,7 +421,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
         <View className="gap-2" accessibilityLiveRegion="polite">
           <Banner kind="success" title="Compra confirmada" children={`Compra ${purchase.compraId} · ${purchase.tickets.length} tickets emitidos · ${money(purchase.importeTotal)}.`} />
           {purchase.tickets.slice().sort((a, b) => a.orden - b.orden).map(ticket => (
-            <Text key={ticket.ticketId} className="text-sm text-ink-900">Tramo {ticket.orden}: {ticket.origenNombre} a {ticket.destinoNombre} · ticket {ticket.ticketId} · asiento {ticket.numeroAsiento ?? 'sin asiento'}</Text>
+            <Text key={ticket.ticketId} className="text-sm text-ink-900">Tramo {ticket.orden}: {ticket.origenNombre} a {ticket.destinoNombre} · ticket {ticket.ticketId} · {ticket.parado ? 'Va parado' : `asiento ${ticket.numeroAsiento ?? 'sin asiento'}`}</Text>
           ))}
         </View>
       )}
@@ -344,7 +437,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       )}
       {message && (state !== 'error' || departed) && state !== 'uncertainCreate' && state !== 'seatConflict' && <Text accessibilityLiveRegion="polite" className="text-sm text-error-700">{message}</Text>}
       {state === 'error' && attempt && !departed && <Button label="Reintentar consulta de precio" disabled={busy} onPress={() => void loadQuote()} />}
-      {(state === 'uncertainCreate' || (state === 'error' && !attempt)) && onDiscard && (
+      {canLeave && onDiscard && (
         <Button label={departed ? 'Buscar otro viaje' : 'Volver a los resultados'} variant="secondary" onPress={onDiscard} />
       )}
       {canFinalize ? (

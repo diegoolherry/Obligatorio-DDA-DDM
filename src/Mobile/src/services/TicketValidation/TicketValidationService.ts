@@ -36,10 +36,12 @@ function text(value: unknown): value is string {
 
 function toTicket(value: unknown): TicketValidadoDto | undefined {
   if (!record(value) || !text(value.ticketId) || !text(value.servicioId) || !text(value.tramoId)
-    || !text(value.origenNombre) || !text(value.destinoNombre) || !text(value.salida) || !text(value.llegada)) return undefined;
+    || !text(value.origenNombre) || !text(value.destinoNombre) || !text(value.salida) || !text(value.llegada)
+    || !(value.parado === undefined || typeof value.parado === 'boolean')) return undefined;
   return {
     ticketId: value.ticketId, servicioId: value.servicioId, tramoId: value.tramoId,
     origenNombre: value.origenNombre, destinoNombre: value.destinoNombre, salida: value.salida, llegada: value.llegada,
+    ...(value.parado === true ? { parado: true } : {}),
   };
 }
 

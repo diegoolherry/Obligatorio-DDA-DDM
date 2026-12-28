@@ -9,6 +9,8 @@ Esta guía tiene dos partes: la [receta de punta a punta](#mercado-pago-test-de-
 - **Observado, E2E real Web + API + MySQL local + Checkout Pro TEST (2026-11-19, [PR #130](https://github.com/diegoolherry/Obligatorio-DDA-DDM/pull/130)):** compra aprobada con 2 tickets; verificación tardía (después del vencimiento del hold) que termina en devolución; orden sin pagar cancelada al vencer el hold. Detalle en la [receta](#mercado-pago-test-de-punta-a-punta).
 - **Límites:** la suite MySQL usa órdenes controladas por DTO y no llama a Mercado Pago. El rechazo definitivo (`OTHE`) no se pudo forzar en el E2E. La compra desde Mobile no se ejecutó en ese E2E.
 
+Las pruebas de la pantalla de compra de Mobile (`tests/MobilePurchase/standing-flow.test.mjs`, FIN-048) necesitan `npm ci` en `src/Mobile` y corren con `node --test tests/MobilePurchase/*.test.mjs` desde la raíz; sin las dependencias se omiten y la salida lo avisa con `SKIPPED`.
+
 ## Mercado Pago TEST de punta a punta
 
 Receta para alguien que nunca lo hizo. Usa solo cuentas de prueba y la base local descartable; no hay cobros reales. Nunca pegues el token en chat, logs, capturas ni `EXPO_PUBLIC_*`.

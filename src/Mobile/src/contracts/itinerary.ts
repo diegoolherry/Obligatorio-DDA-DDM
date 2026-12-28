@@ -19,6 +19,10 @@ export interface TramoItinerarioDto {
   salidaEstimada?: boolean;
   llegadaEstimada?: boolean;
   politicaAsiento: PoliticaAsiento;
+  /** FIN-048: the passenger travels standing on this leg. Only present when true. */
+  parado?: boolean;
+  /** FIN-048: only in the public search, and only when no seat remains. */
+  disponibilidad?: 'soloParados' | 'completo';
 }
 
 export interface TransbordoDto {

@@ -22,6 +22,8 @@ export interface TicketValidadoDto {
   salida: string;
   /** Uruguay local time without zone. */
   llegada: string;
+  /** FIN-048: the passenger travels standing. Only present when true. */
+  parado?: boolean;
 }
 
 export interface ResultadoValidacionTicketDto {
