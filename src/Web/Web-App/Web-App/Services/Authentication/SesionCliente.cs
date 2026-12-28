@@ -98,10 +98,13 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
         return texto.Length > LimiteMotivoApi ? texto[..LimiteMotivoApi] : texto;
     }
 
-    // FIN-048: 409 {codigo: "requiereViajarParado", mensaje, tramos}. Un cuerpo incompleto se trata como cualquier otro 409.
+    // FIN-048: 409 {codigo: "requiereViajarParado", mensaje, tramos}. Un cuerpo incompleto o fuera de estos límites
+    // (los mismos de Mobile) se trata como cualquier otro 409.
+    private const int LimiteCuerpoParados = 8192, LimiteTramosParados = 10, LimiteNombreParada = 200;
     private static IReadOnlyList<Web_App.Models.Purchase.TramoParadoDto>? TramosParadosDeApi(HttpResponseMessage response, string body)
     {
-        if (response.StatusCode != System.Net.HttpStatusCode.Conflict || !body.TrimStart().StartsWith('{')) return null;
+        body = body.Trim();
+        if (response.StatusCode != System.Net.HttpStatusCode.Conflict || body.Length > LimiteCuerpoParados || !body.StartsWith('{')) return null;
         try
         {
             using var documento = JsonDocument.Parse(body);
@@ -109,7 +112,9 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
                 || codigo.GetString() != "requiereViajarParado"
                 || !documento.RootElement.TryGetProperty("tramos", out var tramos)) return null;
             var lista = tramos.Deserialize<List<Web_App.Models.Purchase.TramoParadoDto>>(Json);
-            return lista is { Count: > 0 } && lista.All(t => t is { Orden: > 0 }) ? lista : null;
+            return lista is { Count: > 0 and <= LimiteTramosParados }
+                && lista.All(t => t is { Orden: > 0, OrigenNombre.Length: > 0 and <= LimiteNombreParada, DestinoNombre.Length: > 0 and <= LimiteNombreParada })
+                && lista.Select(t => t.Orden).Distinct().Count() == lista.Count ? lista : null;
         }
         catch (JsonException) { return null; }
     }

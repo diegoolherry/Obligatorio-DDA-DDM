@@ -310,13 +310,13 @@ internal static class StandingChecks
         await p.Clic(p.Boton(Seguir));
         check(api.Cantidad(Pagar) == 1, "FIN-048 the resumed purchase is paid after accepting");
 
-        // Con el pago ya iniciado sigue como antes.
+        // Con un pago anterior rechazado, el pago nuevo también pide aceptar.
         var rechazado = Pendiente.Replace("\"pendiente\"", "\"rechazado\"");
         var (otra, q) = await AbrirAsync((clave, _) => clave == Cotizacion ? R(200, cotizado) : null, pendiente: Retomado(rechazado));
         await using var __ = otra;
         await q.Clic(q.Boton("Revisar cotización para reintentar"));
-        check(q.Texto.Contains("Va parado") && Check(q) is null && q.Boton(Seguir)?.Deshabilitado == false,
-            "FIN-048 a resumed purchase with a started payment does not ask again");
+        check(q.Texto.Contains("Va parado") && Check(q) is not null && q.Boton(Seguir)?.Deshabilitado == true,
+            "FIN-048 a resumed purchase asks again before a new payment");
     }
 
     private static async Task AsientoLiberadoYOtraVezLleno(Action<bool, string> check)

@@ -183,6 +183,10 @@ sealed class Checks
         await CancelIntentChecks.RunAsync((condition, name) => True(condition, name));
         await ServiceDepartedChecks.RunAsync((condition, name) => True(condition, name));
         await StandingChecks.RunAsync((condition, name) => True(condition, name));
+        await StandingConsentChecks.RunAsync((condition, name) => True(condition, name));
+        await StandingConsentChecks.PendientesAsync((condition, name) => True(condition, name));
+        await StandingFocusChecks.RunAsync((condition, name) => True(condition, name));
+        await StandingFocusChecks.F6((condition, name) => True(condition, name));
         HoldDisplayChecks.Run((condition, name) => True(condition, name));
         CheckRazorAttributes();
         CheckEstimateLabels();

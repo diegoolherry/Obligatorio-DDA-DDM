@@ -2666,7 +2666,7 @@
         "Las compras sentadas no cambian ni piden aceptación.",
         "Pruebas automatizadas cubren autorización, aviso y aceptación; el recorrido manual se describe en el PR y la documentación se actualiza."
       ],
-      "evidence": "PR pendiente (rama feat/fin-048-02-web-parados). FIN-048-01 fusionada en el PR #253 (9a74243) pero todavía no done: esta tarea no puede pasar a done antes. Plan: odd/tasks/fin-048-lugares-parados.md.\n2026-12-27: WebPurchase 383/383, WebMisCompras 32/32, WebVehicles 45/45, WebAuthentication 419/419, demás Web* y AuthenticationContracts sin fallos; build Web sin advertencias; recorrido en Edge sin interfaz con MySQL descartable y proveedor de pago falso.\nVerificación independiente y aprobación de Diego pendientes."
+      "evidence": "PR pendiente (rama feat/fin-048-02-web-parados); commits 517ce08, 8677d25 y el siguiente (hallazgos de la verificación). FIN-048-01 fusionada en el PR #253 (9a74243) pero todavía no done: esta tarea no puede pasar a done antes. Plan: odd/tasks/fin-048-lugares-parados.md.\n2026-12-27: WebPurchase 429/429, demás Web* y AuthenticationContracts sin fallos; build Web sin advertencias; recorrido en Edge sin interfaz (sobre 8677d25) con MySQL descartable y proveedor de pago falso.\nVerificación independiente sobre 8677d25: un hallazgo bloqueante y otros menores, corregidos con pruebas; aprobación de Diego pendiente."
     },
     {
       "id": "FIN-048-03",

@@ -12,6 +12,7 @@ sealed record Pedido(string Clave, string? Cuerpo);
 sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
 {
     public readonly List<Pedido> Pedidos = [];
+    public readonly List<string> Focos = []; // referencias de los elementos que pidieron el foco
     public Func<string, string?, Task<(int Status, string Body)>?> Ruta = (_, _) => null;
     private readonly ServiceProvider _proveedor;
     private readonly AsyncServiceScope _alcance;
@@ -27,7 +28,7 @@ sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
         services.AddHttpClient("Autenticacion").ConfigurePrimaryHttpMessageHandler(() => this);
         services.AddScoped<ISesionCliente, SesionCliente>();
         services.AddScoped<NavigationManager, Navegacion>();
-        services.AddSingleton<IJSRuntime, SinNavegador>();
+        services.AddSingleton<IJSRuntime>(new SinNavegador(Focos));
         services.AddScoped<Web_App.Services.Purchase.CompraCliente>();
         services.AddScoped<Web_App.Services.Purchase.MisComprasCliente>();
         services.AddScoped<Web_App.Services.Operational.BusquedaItinerariosCliente>();
@@ -73,9 +74,13 @@ sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
         protected override void NavigateToCore(string uri, bool forceLoad) { }
     }
 
-    private sealed class SinNavegador : IJSRuntime
+    private sealed class SinNavegador(List<string> focos) : IJSRuntime
     {
-        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => ValueTask.FromResult<TValue>(default!);
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
+        {
+            if (args is [ElementReference elemento, ..]) focos.Add(elemento.Id);
+            return ValueTask.FromResult<TValue>(default!);
+        }
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => ValueTask.FromResult<TValue>(default!);
     }
 }

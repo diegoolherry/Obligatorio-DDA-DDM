@@ -257,8 +257,9 @@
     private readonly HashSet<int> _paradosAceptados = [];
     private bool _aceptaAntesDePagar;
     // La aceptación vale para toda la compra: la API puede dejar parado un tramo que el aviso no nombró. En una
-    // compra retomada sin pago no se sabe qué se aceptó; con el pago ya iniciado no se vuelve a preguntar.
-    private IReadOnlyList<TramoItinerarioDto> ParadosSinAceptar => _intento is null || _cotizacion is null || IntentoPendiente?.Pago is not null
+    // compra retomada no se sabe qué se aceptó, haya habido un pago o no: se pide antes de cada pago nuevo.
+    // Verificar un pago iniciado o abrir su checkout no pregunta nada.
+    private IReadOnlyList<TramoItinerarioDto> ParadosSinAceptar => _intento is null || _cotizacion is null
         ? []
         : _cotizacion.CotizacionActual.Tramos.Concat(_intento.Itinerario.Tramos)
             .Where(tramo => tramo.Parado && !_paradosAceptados.Contains(tramo.Orden))
@@ -297,6 +298,12 @@
         .Where(tramo => EsParado(tramo.Orden)).OrderBy(tramo => tramo.Orden).ToArray();
     private bool EsParado(int orden) => !_asientosElegidos.ContainsKey(orden) && (_paradosInformados.Contains(orden)
         || (!_sinLugar && PlanoLleno(orden) && Itinerario.Tramos.Any(t => t.Orden == orden && t.Disponibilidad == DisponibilidadTramo.SoloParados)));
+    // Un 409 común no prueba que no haya lugar, pero un tramo lleno no se resuelve cambiando de asiento en otro.
+    private string SinAsientosEn()
+    {
+        var llenos = TramosConAsiento.Where(t => PlanoLleno(t.Orden)).Select(t => $"{t.Origen.Nombre} a {t.Destino.Nombre}").ToArray();
+        return llenos.Length == 0 ? "" : $" Además, no quedan asientos de {string.Join(" y de ", llenos)}.";
+    }
     private bool PlanoLleno(int orden) => _disponibilidadPorTramo.TryGetValue(orden, out var plano) && !plano.Asientos.Any(asiento => asiento.Disponible);
     private bool MostrarReserva => _intento is null && !_creacionAmbigua && _avisoSalido is null
         && (_disponibilidadCargada || (!TieneTramosConAsiento && _paradosInformados.Count > 0));
@@ -394,7 +401,9 @@
             NumeroAsiento = t.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica
                 && _asientosElegidos.TryGetValue(t.Orden, out var numero) ? numero : null
         }).ToArray();
-        _creacionPendiente = new CreacionIntentoPendiente(Guid.NewGuid(), seleccion, TramosParados.Count > 0 && _aceptaParados);
+        // La aceptación vale para toda la compra: con otro tramo lleno que el aviso no nombra, primero contesta la API.
+        var faltaNombrar = TramosConAsiento.Any(t => PlanoLleno(t.Orden) && !EsParado(t.Orden));
+        _creacionPendiente = new CreacionIntentoPendiente(Guid.NewGuid(), seleccion, TramosParados.Count > 0 && _aceptaParados && !faltaNombrar);
         await EnviarCreacionAsync();
     }
 
@@ -482,7 +491,8 @@
                 if (cargada)
                     _mensaje = sinAsientos
                         ? "No quedan lugares para este viaje: no se reservó nada. Volvé a los itinerarios y elegí otro."
-                        : "La disponibilidad cambió. Volvé a elegir o confirmá la asignación automática antes de reintentar.";
+                        : "La disponibilidad cambió. Volvé a elegir o confirmá la asignación automática antes de reintentar."
+                            + SinAsientosEn();
                 else
                     _mensaje = "La disponibilidad cambió y no se pudo actualizar. " + _mensaje;
             }
@@ -504,7 +514,7 @@
             await CrearIntentoAsync();
             return;
         }
-        await CargarDisponibilidadAsync();
+        if (await CargarDisponibilidadAsync()) _enfocarAviso = TramosParados.Count > 0;
     }
 
     private async Task<bool> CargarDisponibilidadAsync()
@@ -737,6 +747,10 @@
         if (_estado == EstadoCompra.Confirmado || _estado == EstadoCompra.Devuelto || expiradoSinPagoPendiente)
             await OnFinalizar.InvokeAsync();
         else
+        {
+            // La compra queda montada: lo marcado y no enviado no vale al reabrirla.
+            _aceptaAntesDePagar = false;
             await OnCerrar.InvokeAsync();
+        }
     }
 }
