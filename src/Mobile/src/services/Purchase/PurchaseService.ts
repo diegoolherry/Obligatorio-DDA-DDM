@@ -118,6 +118,11 @@ export function searchSeatText(leg: Pick<TramoItinerarioDto, 'politicaAsiento' |
 
 type SeatsOfLeg = { state: string; plan?: AsientosServicioDto };
 
+/** A loaded plan that shows a seat. False while loading or after a failed load. */
+export function hasFreeSeat(load: SeatsOfLeg | undefined): boolean {
+  return load?.plan?.asientos.some(seat => seat.disponible) === true;
+}
+
 /** A loaded plan with every seat taken. It does not say whether there is standing room (the maximum may be 0). */
 export function isFullPlan(load: SeatsOfLeg | undefined): boolean {
   const seats = load?.plan?.asientos;
@@ -144,7 +149,7 @@ export function standingLegs(
   return [...tramos].sort((a, b) => a.orden - b.orden).filter(leg => {
     if (chosen[leg.orden] !== undefined) return false;
     if (rejected.some(item => item.orden === leg.orden && item.servicioId === leg.servicioId)) return true;
-    return leg.disponibilidad === 'soloParados' && !plans[leg.orden]?.plan?.asientos.some(seat => seat.disponible);
+    return leg.disponibilidad === 'soloParados' && !hasFreeSeat(plans[leg.orden]);
   }).map(leg => ({ orden: leg.orden, servicioId: leg.servicioId, origenNombre: leg.origen.nombre, destinoNombre: leg.destino.nombre }));
 }
 

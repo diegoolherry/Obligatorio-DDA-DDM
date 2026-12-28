@@ -55,7 +55,7 @@ const attempt = (itinerary, ...orders) => ({ intentoId: 'IC-1', holdVenceEn, iti
 const settle = async () => { for (let i = 0; i < 10; i++) await new Promise(resolve => { setImmediate(resolve); }); };
 
 /** plans: free seats per leg, one entry per load (the last one repeats). standing: legs the created attempt stands. */
-async function mount({ itinerary, plans = {}, creates = [], standing = [], pending }) {
+async function mount({ itinerary, plans = {}, creates = [], standing = [], pays = [], pending }) {
   hooks = []; effects = []; alerts = [];
   const sent = []; const payments = []; const events = [];
   const authentication = { getState: () => ({ authenticated: true }), async authorizedRequest({ path, body }) {
@@ -63,13 +63,14 @@ async function mount({ itinerary, plans = {}, creates = [], standing = [], pendi
     if (seats) {
       const queue = plans[seats[2]];
       const free = await (queue.length > 1 ? queue.shift() : queue[0]);
+      if (free === null) return answer(500);
       return answer(200, { servicioId: seats[1], salidaId: 'SA-1', asientos: free.map((disponible, i) => ({ numero: i + 1, disponible })) });
     }
     if (path.endsWith('/cotizacion')) {
       const quoted = stand(itinerary, ...standing);
       return answer(200, { intentoId: 'IC-1', holdVenceEn, huellaCotizacion: 'a'.repeat(64), cambioPrecio: false, cotizacionActual: quoted, cotizacionOriginal: quoted });
     }
-    if (path.endsWith('/pagos')) { payments.push(body); return { outcome: 'network' }; }
+    if (path.endsWith('/pagos')) { payments.push(body); return pays.shift() ?? { outcome: 'network' }; }
     if (path.endsWith('/cancelacion')) return { outcome: 'response', status: 204 };
     sent.push(JSON.stringify(body));
     return creates.shift();
@@ -87,8 +88,9 @@ async function mount({ itinerary, plans = {}, creates = [], standing = [], pendi
     enabled: label => { const node = find(label); return node !== undefined && !node.props.disabled; },
     checked: () => find(BOX)?.props.accessibilityState.checked,
     /** force: calls the handler even when the control is disabled (a tap that arrives late). */
-    async press(label, { times = 1, force = false } = {}) {
-      const node = find(label);
+    /** nth: which control with that label, in screen order (one seat map per leg). */
+    async press(label, { times = 1, force = false, nth = 0 } = {}) {
+      const node = walk(render()).filter(item => item.type === 'Pressable' && item.props.accessibilityLabel === label)[nth];
       assert.ok(node && (force || !node.props.disabled), `«${label}» is not available`);
       for (let i = 0; i < times; i++) node.props.onPress();
       await settle();
@@ -254,4 +256,66 @@ test('S3: paying is refused while the late acceptance is missing, and a double t
   assert.equal(flow.payments.length, 0);
   await flow.press(BOX); await flow.press(PAY, { times: 2 });
   assert.equal(flow.payments.length, 1);
+});
+
+test('S9: after an ordinary conflict a freed seat wins over an earlier standing rejection', { skip }, async () => {
+  const itinerary = trip(leg(1));
+  const flow = await mount({ itinerary, plans: { 1: [[true, false], [false, true], [true, false]] },
+    creates: [needs(1), conflict, needs(1), answer(201, attempt(itinerary, 1))], standing: [1] });
+  await flow.press(START); await flow.press(BOX);
+  await flow.press('Asiento 2, disponible'); await flow.press(START);
+  assert.doesNotMatch(flow.text(), /se viaja parado/);
+  await flow.press('Confirmar asignación automática'); await flow.press(RETRY);
+  assert.equal(flow.bodies()[2].aceptaParados, undefined);
+  // The API is still authoritative: a new rejection asks again, even with a free seat in the map.
+  assert.equal(flow.checked(), false);
+  assert.equal(flow.enabled(START), false);
+  await flow.press(BOX); await flow.press(START);
+  assert.equal(flow.bodies()[3].aceptaParados, true);
+});
+
+test('S3: retrying a rejected payment of a resumed attempt asks for every standing leg before the new payment', { skip }, async () => {
+  const itinerary = stand(trip(leg(1)), 1);
+  const flow = await mount({ itinerary, standing: [1], pending: { intento: attempt(itinerary, 1), pago: started } });
+  await flow.press('Revisar cotización para reintentar');
+  assert.match(flow.text(), /Tramo 1: No quedan asientos de P1 a P2/);
+  assert.equal(flow.checked(), false);
+  assert.equal(flow.enabled(PAY), false);
+  await flow.press(PAY, { force: true });
+  assert.equal(flow.payments.length, 0);
+  await flow.press(BOX); await flow.press(PAY);
+  assert.equal(flow.payments.length, 1);
+});
+
+test('S3: a price change keeps the consent for the same legs only, and paying works again', { skip }, async () => {
+  const itinerary = trip(leg(1), leg(2));
+  const standing = [1];
+  const flow = await mount({ itinerary, standing, pays: [conflict, conflict],
+    pending: { intento: attempt(itinerary, 1), pago: null } });
+  await flow.press(BOX); await flow.press(PAY);
+  assert.equal(flow.checked(), true);
+  standing.push(2);
+  await flow.press(PAY);
+  assert.equal(flow.payments.length, 2);
+  assert.equal(flow.checked(), false, 'another set of standing legs has to be accepted');
+  assert.equal(flow.enabled(PAY), false);
+});
+
+test('S9: the notice stays when the map cannot be reloaded after an ordinary conflict', { skip }, async () => {
+  const flow = await mount({ itinerary: trip(leg(1), leg(2)), plans: { 1: [[true], [true], null], 2: [[true]] }, creates: [needs(1), conflict] });
+  await flow.press(START); await flow.press(BOX);
+  // A chosen seat on leg 2 keeps the purchase open after the ordinary conflict.
+  await flow.press('Asiento 1, disponible', { nth: 1 }); await flow.press(START);
+  assert.match(flow.text(), /Tramo 1: No quedan asientos de P1 a P2: se viaja parado/);
+  assert.equal(flow.checked(), false);
+});
+
+test('S9: a later error does not bring back a rejection that the reloaded map outdated', { skip }, async () => {
+  const flow = await mount({ itinerary: trip(leg(1)), plans: { 1: [[true]] },
+    creates: [needs(1), conflict, { outcome: 'response', status: 400 }] });
+  await flow.press(START); await flow.press(BOX);
+  await flow.press('Asiento 1, disponible'); await flow.press(START);
+  await flow.press('Confirmar asignación automática'); await flow.press(RETRY);
+  assert.doesNotMatch(flow.text(), /se viaja parado/);
+  assert.equal(flow.checked(), undefined);
 });

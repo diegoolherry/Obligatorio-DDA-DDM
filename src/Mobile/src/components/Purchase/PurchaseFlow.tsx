@@ -1,7 +1,7 @@
 ﻿import { Alert, Linking, Pressable, Text, View } from 'react-native';
 import { useEffect, useRef, useState } from 'react';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
-import { buildSeatSelection, canFinishPurchase, departedMessage, isFullPlan, legSeatText, noRoomOnConflict, standingKey, standingLegs } from '../../services/Purchase/PurchaseService';
+import { buildSeatSelection, canFinishPurchase, departedMessage, hasFreeSeat, isFullPlan, legSeatText, noRoomOnConflict, standingKey, standingLegs } from '../../services/Purchase/PurchaseService';
 import type { PurchaseFinalization, PurchaseService } from '../../services/Purchase/PurchaseService';
 import { newIdValidacion as newCreationKey } from '../../services/TicketValidation/TicketValidationFlow';
 import type {
@@ -90,6 +90,8 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   // FIN-048: legs the API rejected without consent, and the exact legs the passenger accepted (this flow only).
   const [rejected, setRejected] = useState<TramoParadoDto[]>([]);
   const [acceptedKey, setAcceptedKey] = useState('');
+  // An ordinary conflict reloaded the maps after the rejection, so a free seat there is newer than it.
+  const [rejectionOutdated, setRejectionOutdated] = useState(false);
   const [noPlaces, setNoPlaces] = useState(false);
   const [sentKey, setSentKey] = useState('');
   const [lateAcceptedKey, setLateAcceptedKey] = useState('');
@@ -99,7 +101,9 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   const noticeIfDeparted = (next: PagoResponseDto) => setDeparted(current => departedBy(next) ?? current);
   const mustConfirmSeats = state === 'seatConflict';
   const choosingSeats = !departed && !noPlaces && !pending && !attempt && seatLegs.length > 0 && (state === 'idle' || state === 'seatConflict' || state === 'error');
-  const standing = standingLegs(itinerary.tramos, seatPlans, chosenSeats, rejected);
+  // A map that could not be reloaded proves nothing: that rejection is kept.
+  const standing = standingLegs(itinerary.tramos, seatPlans, chosenSeats,
+    rejectionOutdated ? rejected.filter(leg => !hasFreeSeat(seatPlans[leg.orden])) : rejected);
   const acceptanceMissing = standingKey(standing) !== '' && acceptedKey !== standingKey(standing);
   const seatsBlocked = seatLegs.some(leg => {
     const load = seatPlans[leg.orden];
@@ -197,7 +201,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
       setCreation(undefined);
       if (result.kind === 'standing') {
         // Nothing was reserved. Ask (again): an earlier acceptance never carries over to this answer.
-        setRejected(result.tramos); setAcceptedKey(''); setState('idle'); setMessage(result.message);
+        setRejected(result.tramos); setAcceptedKey(''); setRejectionOutdated(false); setState('idle'); setMessage(result.message);
         const named = result.tramos.map(item => item.orden);
         void loadSeats(seatLegs.filter(leg => named.includes(leg.orden)));
         return;
@@ -210,7 +214,7 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
         setNoPlaces(true); setState('error'); setMessage('No quedan lugares en este viaje. Volvé a los resultados y elegí otro.'); return;
       }
       if (result.kind === 'conflict') {
-        setAcceptedKey(''); setChosenSeats({}); setConfirmedLegs({}); setState('seatConflict'); setMessage(result.message);
+        setRejectionOutdated(true); setAcceptedKey(''); setChosenSeats({}); setConfirmedLegs({}); setState('seatConflict'); setMessage(result.message);
         if (!(await loadSeats())) setMessage(`${result.message} La disponibilidad no se pudo actualizar.`);
         return;
       }
@@ -327,8 +331,9 @@ export function PurchaseFlow({ itinerary, authentication, service, onClose, onFi
   const sentLegs = sentKey.split(',');
   const acceptedLeg = (leg: ItinerarioDto['tramos'][number]) => sentLegs.includes(standingKey([leg]));
   // The consent covers the whole purchase, so the API may stand a leg that was not announced: ask before paying.
-  // Resumed without a started payment, nothing was consented in this flow (sentKey is ''): ask for every standing leg.
-  const late = pending?.pago || !currentQuote ? [] : standingOf(currentQuote.tramos).filter(leg => !sentLegs.includes(standingKey([leg])));
+  // A quote is only accepted to start a new payment. A resumed attempt consented nothing in this flow (sentKey is ''),
+  // so every standing leg is asked, also after an earlier payment that ended rejected.
+  const late = !currentQuote ? [] : standingOf(currentQuote.tramos).filter(leg => !sentLegs.includes(standingKey([leg])));
   const lateMissing = late.length > 0 && lateAcceptedKey !== standingKey(late);
   // Legs known to be full that are not offered as standing: a conflict message must not blame only the chosen seat.
   const fullLegs = seatLegs.filter(leg => isFullPlan(seatPlans[leg.orden]) && !standing.some(item => item.orden === leg.orden));
