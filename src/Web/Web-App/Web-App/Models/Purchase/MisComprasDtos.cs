@@ -18,6 +18,7 @@ public sealed class TicketPasajeroDto
     public DateTime Llegada { get; set; }
     public PoliticaAsiento PoliticaAsiento { get; set; }
     public int? NumeroAsiento { get; set; }
+    public bool Parado { get; set; }
     public string QrOpaco { get; set; } = string.Empty;
     public DateTime? UsadoUtc { get; set; }
 }

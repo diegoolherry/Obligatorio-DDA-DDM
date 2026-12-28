@@ -124,7 +124,7 @@ else
                                 <li>
                                     <strong>Tramo @tramo.Orden: @tramo.Origen.Nombre → @tramo.Destino.Nombre</strong><br />
                                     Sale @Hora(tramo.Salida)@if (tramo.SalidaEstimada) { <span> (Hora estimada)</span> } · llega @Hora(tramo.Llegada)@if (tramo.LlegadaEstimada) { <span> (Hora estimada)</span> } · @Precio(tramo.Importe)@if (tramo.PrecioEstimado) { <span> (Precio estimado)</span> }<br />
-                                    <span class="text-secondary">Asiento: @Politica(tramo.PoliticaAsiento)</span>
+                                    <span class="text-secondary">Asiento: @(tramo.Disponibilidad switch { DisponibilidadTramo.SoloParados => "no quedan, se viaja parado", DisponibilidadTramo.Completo => "sin lugar", _ => Politica(tramo.PoliticaAsiento) })</span>
                                 </li>
                                 @if (itinerario.Transbordo != null && tramo.Orden == 1)
                                 {
@@ -134,7 +134,24 @@ else
                                 }
                             }
                         </ul>
-                        <button type="button" class="btn btn-primary" @onclick="() => SeleccionarCompra(itinerario)">Comprar este viaje</button>
+                        @if (Completo(itinerario))
+                        {
+                            <div class="alert alert-error">
+                                <p class="alert-title">Completo</p>
+                                @foreach (var tramo in itinerario.Tramos.Where(t => t.Disponibilidad == DisponibilidadTramo.Completo).OrderBy(t => t.Orden))
+                                {
+                                    <p>@($"No quedan asientos ni lugares parados de {tramo.Origen.Nombre} a {tramo.Destino.Nombre}.")</p>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            @foreach (var tramo in itinerario.Tramos.Where(t => t.Disponibilidad == DisponibilidadTramo.SoloParados).OrderBy(t => t.Orden))
+                            {
+                                <div class="alert alert-warning">@($"No hay asientos disponibles de {tramo.Origen.Nombre} a {tramo.Destino.Nombre}: te toca ir parado.")</div>
+                            }
+                            <button type="button" class="btn btn-primary" @onclick="() => SeleccionarCompra(itinerario)">Comprar este viaje</button>
+                        }
                     </article>
                 }
             }
@@ -208,7 +225,11 @@ else
         Ultima = (precarga.OrigenId, precarga.DestinoId, precarga.Fecha);
         await EjecutarAsync();
         if (Estado != EstadoBusqueda.Exito || precarga.Hora is null || ErrorPendiente is not null) return;
-        if (precarga.ElegirItinerario(Itinerarios) is { } elegido) SeleccionarCompra(elegido);
+        if (precarga.ElegirItinerario(Itinerarios) is { } elegido)
+        {
+            if (Completo(elegido)) AvisoPrecarga = "Ese viaje está completo. Elegí otro de la lista.";
+            else SeleccionarCompra(elegido);
+        }
         else AvisoPrecarga = "No encontramos ese horario exacto; elegí uno de la lista.";
     }
 
@@ -273,12 +294,13 @@ else
 
     private void SeleccionarCompra(ItinerarioDto itinerario)
     {
-        if (CompraSeleccionada is not null) return;
+        if (CompraSeleccionada is not null || Completo(itinerario)) return;
         PendienteRecuperado = null;
         CompraSeleccionada = itinerario;
         CompraVisible = true;
         _secuenciaCompra++;
     }
+    private static bool Completo(ItinerarioDto itinerario) => itinerario.Tramos.Any(t => t.Disponibilidad == DisponibilidadTramo.Completo);
     private void CerrarCompra() => CompraVisible = false;
     private void FinalizarCompra()
     {

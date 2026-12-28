@@ -7,6 +7,7 @@ try
 {
     var checks = new Checks();
     await checks.RunAsync();
+    await checks.MaximoParadosAsync();
     Console.WriteLine($"{checks.Count}/{checks.Count} Web vehicle checks passed.");
     return 0;
 }
@@ -82,6 +83,84 @@ sealed class Checks
             && pagina.Contains("Cliente.CambiarVehiculoAsync(") && pagina.Contains("Vehículo académico de") && pagina.Contains("Sin vehículo: no se ofrece plano")
             && pagina.Contains("Cambiar"), "la pagina muestra y cambia el vehiculo de cada salida");
         True(pagina.Contains("no representan la flota real") && !pagina.Contains("plano oficial") && !pagina.Contains("línea regular"), "no se afirma flota real ni planos oficiales");
+    }
+
+    private const string Modelos = """[{"id":"VE-22","nombre":"Vehículo académico de 22 asientos","cantidadAsientos":22,"maximoParados":0},{"id":"VE-28","nombre":"Vehículo académico de 28 asientos","cantidadAsientos":28,"maximoParados":0},{"id":"VE-42","nombre":"Vehículo académico de 42 asientos","cantidadAsientos":42,"maximoParados":10},{"id":"VE-46","nombre":"Vehículo académico de 46 asientos","cantidadAsientos":46,"maximoParados":0}]""";
+    private const string Listar = "GET /api/administracion/salidas/vehiculos";
+    private const string Guardar = "PUT /api/administracion/salidas/vehiculos/VE-28/maximo-parados";
+    private static Task<(int, string)> Http(int status, string body) => Task.FromResult((status, body));
+
+    // FIN-048-02: máximo de parados por modelo, sobre la página renderizada y la sesión real.
+    public async Task MaximoParadosAsync()
+    {
+        var listado = 500;
+        var escritura = () => Http(200, """{"id":"VE-28","nombre":"Vehículo académico de 28 asientos","cantidadAsientos":28,"maximoParados":8}""");
+        await using var api = new ApiFalsa();
+        await api.IngresarAsync("administrador");
+        api.Ruta = (clave, _) => clave switch
+        {
+            "GET /api/autenticacion/prueba-administrador" => Http(200, """{"identificadorUsuario":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","rol":"administrador"}"""),
+            Listar => Http(listado, listado == 200 ? Modelos : ""),
+            Guardar => escritura(),
+            _ => clave.StartsWith("GET ") ? Http(200, "[]") : null
+        };
+        var pagina = await api.MontarAsync(typeof(Web_App.Components.Pages.Admin.AdministracionOperativa));
+        Nodo? Campo(string id) => pagina.Buscar("input", "id", "parados-" + id);
+        Nodo? Boton() => pagina.Buscar("button", "aria-label", "Guardar máximo de Vehículo académico de 28 asientos");
+        Nodo? Formulario() => pagina.Buscar("form", "id", "form-parados-VE-28");
+
+        True(pagina.Texto.Contains("Lugares parados por vehículo") && pagina.Texto.Contains("No se pudieron cargar los máximos de parados."), "load error is shown");
+        listado = 200;
+        await pagina.Clic(pagina.Boton("Reintentar máximos"));
+        foreach (var (id, maximo) in new[] { ("VE-22", "0"), ("VE-28", "0"), ("VE-42", "10"), ("VE-46", "0") })
+            True(Campo(id)?.Valor("value") == maximo, $"retry lists {id} with its maximum");
+        True(pagina.Texto.Contains("vale para todas las salidas que usan ese modelo") && pagina.Texto.Contains("Bajarlo no cancela pasajes vendidos"), "the screen says what the number does");
+
+        foreach (var invalido in new[] { "51", "-1", "1.5", "", "diez" })
+        {
+            await pagina.Cambiar(Campo("VE-28"), invalido);
+            await pagina.Enviar(Formulario());
+            True(api.Cantidad(Guardar) == 0 && pagina.Texto.Contains("Ingresá un número entero entre 0 y 50.") && Campo("VE-28")?.Valor("aria-invalid") == "true",
+                $"«{invalido}» is rejected without a request");
+        }
+        foreach (var limite in new[] { 0, 50 })
+        {
+            var antes = api.Cantidad(Guardar);
+            await pagina.Cambiar(Campo("VE-28"), limite.ToString());
+            await pagina.Enviar(Formulario());
+            True(api.Cantidad(Guardar) == antes + 1 && api.Pedidos[^1].Cuerpo == $"{{\"maximoParados\":{limite}}}", $"{limite} is sent");
+        }
+
+        var demora = new TaskCompletionSource<(int, string)>();
+        escritura = () => demora.Task;
+        var enviados = api.Cantidad(Guardar);
+        await pagina.Cambiar(Campo("VE-28"), "8");
+        var primero = pagina.Enviar(Formulario());
+        True(Boton()?.Deshabilitado == true && pagina.Texto.Contains("Guardando…"), "saving state");
+        var segundo = pagina.Enviar(Formulario());
+        True(api.Cantidad(Guardar) == enviados + 1, "a double submit sends one request");
+        demora.SetResult((200, """{"id":"VE-28","nombre":"Vehículo académico de 28 asientos","cantidadAsientos":28,"maximoParados":8}"""));
+        await primero; await segundo;
+        True(pagina.Texto.Contains("Guardado: Vehículo académico de 28 asientos. Máximo de parados: 8.") && Campo("VE-28")?.Valor("value") == "8", "success is reported");
+
+        foreach (var (status, cuerpo, mensaje) in new[] { (409, "\"Otra escritura ganó. Reintentá.\"", "Otra escritura ganó. Reintentá."), (403, "", "La API denegó el acceso de administrador."), (401, "", "La sesión venció o no es válida. Ingresá nuevamente.") })
+        {
+            escritura = () => Http(status, cuerpo);
+            await pagina.Cambiar(Campo("VE-28"), "9");
+            await pagina.Enviar(Formulario());
+            True(pagina.Texto.Contains(mensaje) && !pagina.Texto.Contains("Guardado:"), $"{status} is reported without success");
+        }
+        True(!api.Sesion.Estado.Autenticada, "401 discards the session");
+
+        foreach (var rol in new[] { "pasajero", "cobrador", "vendedor" })
+        {
+            await using var otra = new ApiFalsa();
+            await otra.IngresarAsync(rol);
+            otra.Ruta = (_, _) => Http(403, "");
+            var negada = await otra.MontarAsync(typeof(Web_App.Components.Pages.Admin.AdministracionOperativa));
+            True(!negada.Texto.Contains("Lugares parados por vehículo") && negada.Texto.Contains("Acceso no confirmado") && otra.Cantidad(Listar) == 0,
+                $"{rol} neither sees nor queries the screen");
+        }
     }
 
     private static string RaizWeb()

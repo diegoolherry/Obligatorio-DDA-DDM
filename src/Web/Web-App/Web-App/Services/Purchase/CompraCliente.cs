@@ -23,10 +23,10 @@ public sealed class CompraCliente
     }
 
     public async Task<ResultadoCompra<IniciarIntentoCompraResponseDto>> CrearIntentoAsync(
-        IReadOnlyList<SeleccionTramoCompraDto> tramos, Guid? claveCreacion = null)
+        IReadOnlyList<SeleccionTramoCompraDto> tramos, Guid? claveCreacion = null, bool aceptaParados = false)
     {
         var resultado = await EnviarAsync<IniciarIntentoCompraResponseDto>(HttpMethod.Post, "/api/intentos-compra",
-            new IniciarIntentoCompraRequestDto { ClaveCreacion = claveCreacion, Tramos = tramos.ToList() }, ambigua: true,
+            new IniciarIntentoCompraRequestDto { ClaveCreacion = claveCreacion, Tramos = tramos.ToList(), AceptaParados = aceptaParados }, ambigua: true,
             estadoServicioSalido: (int)HttpStatusCode.BadRequest);
         if (resultado.Tipo != TipoResultadoCompra.Exito || resultado.Datos is not { } intento) return resultado;
 
@@ -134,6 +134,9 @@ public sealed class CompraCliente
         if (!respuesta.Exito && estadoServicioSalido is not null && respuesta.EstadoHttp == estadoServicioSalido
             && respuesta.MotivoApi == RechazoServicioSalido)
             return Salido<T>(respuesta.EstadoHttp);
+        if (!respuesta.Exito && respuesta.TramosParados is { } parados)
+            return new(TipoResultadoCompra.RequiereViajarParado, default, respuesta.EstadoHttp,
+                "Todavía no reservamos ni cobramos nada. Para seguir tenés que aceptar viajar parado.", Parados: parados);
         return Convertir<T>(respuesta, ambigua);
     }
 
