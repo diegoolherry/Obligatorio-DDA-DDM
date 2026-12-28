@@ -1,0 +1,53 @@
+@using Web_App.Models.Operational
+@using Web_App.Services.Authentication
+@using Web_App.Services.Operational
+@inject ISesionCliente Sesion
+@inject MostradorCliente Cliente
+
+<Tarjeta Clase="mb-section">
+    <h2 class="h3">Reimprimir una venta</h2>
+    <form @onsubmit="BuscarAsync" @onsubmit:preventDefault>
+        <div class="field">
+            <label for="numero-venta">Número de venta</label>
+            <input id="numero-venta" autocomplete="off" maxlength="20" placeholder="CO-12" @bind="_numero" />
+        </div>
+        <button type="submit" class="btn btn-primary" disabled="@_buscando">@(_buscando ? "Buscando…" : "Buscar venta")</button>
+    </form>
+</Tarjeta>
+
+@if (_error is not null)
+{
+    <Alerta Tipo="TipoAviso.Error">@_error</Alerta>
+}
+@if (_venta is not null)
+{
+    <h3 class="h4">Venta @_venta.VentaId</h3>
+    @if (_venta.NombrePasajero is not null || _venta.ContactoPasajero is not null)
+    {
+        <p>Pasajero: @(_venta.NombrePasajero ?? "sin nombre") · Contacto: @(_venta.ContactoPasajero ?? "sin contacto")</p>
+    }
+    <TicketsVenta Venta="_venta" />
+}
+
+@code {
+    [Parameter] public EventCallback AlPerderSesion { get; set; }
+
+    private string? _numero;
+    private string? _error;
+    private VentaMostradorDto? _venta;
+    private bool _buscando;
+
+    private async Task BuscarAsync()
+    {
+        if (_buscando) return;
+        _buscando = true;
+        _venta = null;
+        _error = null;
+        try { (_venta, _error) = await Cliente.ConsultarVentaAsync((_numero ?? "").Trim().ToUpperInvariant()); }
+        finally
+        {
+            _buscando = false;
+            if (!Sesion.Estado.Autenticada) await AlPerderSesion.InvokeAsync();
+        }
+    }
+}

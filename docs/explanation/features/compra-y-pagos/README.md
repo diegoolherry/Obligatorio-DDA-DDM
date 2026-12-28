@@ -23,6 +23,9 @@ sources:
   - src/Api/API-Berruti/API-Berruti/Services/Operational/MercadoPagoCheckoutClient.cs
   - src/Web/Web-App/Web-App/Components/Purchase/**
   - src/Web/Web-App/Web-App/Services/Purchase/**
+  - src/Web/Web-App/Web-App/Components/Counter/**
+  - src/Web/Web-App/Web-App/Services/Operational/MostradorCliente.cs
+  - src/Web/Web-App/Web-App/Services/Operational/VentasEnCurso.cs
   - src/Mobile/src/components/Purchase/**
   - src/Mobile/src/services/Purchase/**
 verified: 6422ca7
@@ -117,6 +120,7 @@ No hay webhook ni tarea en segundo plano: el resultado del pago avanza solo cuan
 - Web (`CompraItinerario.razor`) y Mobile (`PurchaseFlow.tsx`) repiten una creación ambigua con la misma `claveCreacion` y solo abren una `checkoutUrl` HTTPS.
 - Ante un `202` de `sincronizar`, Web lee el cuerpo (`CompraCliente.SincronizarPagoAsync`) y Mobile lo descarta y muestra resultado desconocido (`PurchaseService.syncPayment`).
 - Web muestra «Completo», pide aceptar antes de reservar un lugar parado y rotula «Va parado» ([flujos](flows.md#compra-exitosa-reserva), FIN-048-02).
+- El mostrador Web (`/mostrador`, `VentaMostrador.razor`, FIN-045-03) reutiliza la búsqueda, el plano de asientos y el cliente de disponibilidad de la compra. Genera una `claveVenta` por envío y, si no llega respuesta, repite exactamente el mismo cuerpo; la venta pendiente queda solo en la memoria del circuito, así que recargar la pierde. Con lugares parados aceptados manda `numeroAsiento` en cada tramo sentado, para que la API no deje parado un tramo que el vendedor no avisó. La guía de uso es [vender en el mostrador](../../../how-to/vender-en-el-mostrador.md).
 - La lista de compras está en Web (`MisCompras.razor`, `MisComprasCliente`). No se encontró consumo de `GET /api/compras` en `src/Mobile/src`.
 
 ## Ver también

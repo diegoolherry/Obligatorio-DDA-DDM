@@ -17,4 +17,6 @@ public interface ISesionCliente
     Task<RespuestaApiAdministracion> SolicitarAutenticadaAsync(HttpMethod metodo, string ruta, string? json, TimeSpan espera) =>
         SolicitarAutenticadaAsync(metodo, ruta, json);
     void Descartar();
+    // FIN-045-03: identificador opaco de la cuenta con sesión, para no entregar a otra una venta sin confirmar.
+    string? IdentificadorUsuario => null;
 }

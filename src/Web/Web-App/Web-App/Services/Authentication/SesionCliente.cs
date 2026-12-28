@@ -14,6 +14,7 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
     private string? _token;
     private DateTimeOffset _vence;
     private RolIngreso? _rol;
+    public string? IdentificadorUsuario { get; private set; }
     private int _ocupada;
     private long _version;
     private const long LimiteRespuestaListados = 16 * 1024 * 1024;
@@ -28,6 +29,7 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
         _token = null;
         _vence = default;
         _rol = null;
+        IdentificadorUsuario = null;
     }
 
     public Task<ResultadoAutenticacion> IngresarAsync(SolicitudIngresoDto solicitud) =>
@@ -64,12 +66,13 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
             using var response = await client.SendAsync(request);
             string body = await response.Content.ReadAsStringAsync();
             if (response.StatusCode == System.Net.HttpStatusCode.Unauthorized) Descartar();
+            var (codigo, importeActual) = CodigoDeApi(response, body);
             return response.IsSuccessStatusCode
                 ? new(true, (int)response.StatusCode, body, "Operación completada.")
                 : new(false, (int)response.StatusCode, null, response.StatusCode == System.Net.HttpStatusCode.Forbidden
                     ? textoDenegado : response.StatusCode == System.Net.HttpStatusCode.Unauthorized
                     ? "La sesión venció o no es válida. Ingresá nuevamente." : "La API no pudo completar la operación.",
-                    MotivoDeApi(response, body), TramosParadosDeApi(response, body));
+                    MotivoDeApi(response, body), TramosParadosDeApi(response, body), codigo, importeActual);
         }
         catch (HttpRequestException) { return new(false, null, null, "No se pudo contactar con la API. Revisá la conexión y reintentá."); }
         catch (TaskCanceledException) { return new(false, null, null, "La solicitud agotó el tiempo de espera. Reintentá."); }
@@ -96,6 +99,23 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
         texto = texto?.Trim();
         if (string.IsNullOrEmpty(texto)) return null;
         return texto.Length > LimiteMotivoApi ? texto[..LimiteMotivoApi] : texto;
+    }
+
+    // FIN-045-03: el mostrador decide por el código, nunca por el texto.
+    private static (string? Codigo, decimal? ImporteActual) CodigoDeApi(HttpResponseMessage response, string body)
+    {
+        if (response.StatusCode is not (System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.Conflict)
+            || body.Length > LimiteCuerpoParados || !body.TrimStart().StartsWith('{')) return (null, null);
+        try
+        {
+            using var documento = JsonDocument.Parse(body);
+            var raiz = documento.RootElement;
+            var codigo = raiz.TryGetProperty("codigo", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            var importe = raiz.TryGetProperty("importeActual", out var i) && i.ValueKind == JsonValueKind.Number
+                && i.TryGetDecimal(out var valor) && valor > 0 ? valor : (decimal?)null;
+            return (codigo, importe);
+        }
+        catch (JsonException) { return (null, null); }
     }
 
     // FIN-048: 409 {codigo: "requiereViajarParado", mensaje, tramos}. Un cuerpo incompleto o fuera de estos límites
@@ -208,6 +228,7 @@ public class SesionCliente(IHttpClientFactory factory, IConfiguration configurat
                     _token = dto.Token;
                     _vence = vence;
                     _rol = dto.Rol;
+                    IdentificadorUsuario = dto.IdentificadorUsuario;
                 }
                 else
                 {

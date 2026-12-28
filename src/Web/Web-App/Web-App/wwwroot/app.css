@@ -401,3 +401,24 @@ h1:focus { outline: none; }
 .aviso-parados-acepto { display: flex; align-items: center; gap: var(--spacing-3); min-height: var(--touch-min); font-weight: 600; margin-right: 5rem; }
 .aviso-parados-acepto input { flex: none; width: 1.5rem; height: 1.5rem; }
 .campo-parados { width: 6rem; }
+
+/* FIN-045-03: venta de mostrador y ticket impreso. */
+.venta-total { font-size: var(--text-title); font-weight: 800; margin-top: var(--spacing-4); }
+.venta-confirmar { max-width: 100%; padding-block: var(--spacing-2); }
+.btn-secondary[aria-pressed="true"] { background: var(--color-primary-600); color: var(--color-surface-0); text-decoration: underline; text-underline-offset: 0.3em; }
+.tickets { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--spacing-4); }
+.ticket { width: 72mm; max-width: 100%; padding: 4mm; background: #FFFFFF; color: #000000; border: 1px solid var(--color-border-200); text-align: center; overflow-wrap: anywhere; }
+.ticket p { margin: 0 0 1mm; }
+.ticket-marca, .ticket-recorrido { font-weight: 800; font-size: var(--text-subtitle); }
+.ticket-lugar { font-weight: 800; font-size: var(--text-title); }
+.ticket-leyenda { font-weight: 700; }
+.ticket .codigo-qr { width: 50mm; max-width: 100%; margin: 2mm auto; border: 0; border-radius: 0; }
+
+/* Impresión: rollo de 80 mm (72 mm útiles) y A4. Solo salen los tickets, en negro sobre blanco, sin partirse. */
+@page { margin: 4mm; }
+@media print {
+    body:has(.ticket) *:not(:has(.ticket)):not(.ticket):not(.ticket *) { display: none !important; }
+    body:has(.ticket), body:has(.ticket) *:has(.ticket) { display: block; margin: 0; padding: 0; border: 0; min-height: 0; max-width: none; background: #FFFFFF; box-shadow: none; }
+    .ticket { display: block; margin: 0; padding: 2mm 0 4mm; border: 0; border-bottom: 1px dashed #000000; break-inside: avoid; page-break-inside: avoid; font-size: 11pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .ticket .codigo-qr path { fill: #000000; }
+}

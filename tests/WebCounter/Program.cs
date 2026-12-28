@@ -1,0 +1,474 @@
+// FIN-045-03: venta de mostrador en la Web, sobre los componentes renderizados.
+using System.Text.Json;
+using Web_App.Components.Pages.Vendedor;
+using Web_App.Services.Abonos;
+
+var total = 0;
+var fallas = 0;
+void Check(bool condicion, string nombre)
+{
+    total++;
+    if (condicion) return;
+    fallas++;
+    Console.Error.WriteLine("FAIL " + nombre);
+}
+
+foreach (var caso in new Func<Action<bool, string>, Task>[]
+{
+    Casos.Acceso, Casos.VentaSentada, Casos.DatosOpcionalesYNuevaVenta, Casos.AsientoElegido, Casos.Parado, Casos.PlanoLlenoSinAviso,
+    Casos.DosTramos, Casos.ImporteCambiado, Casos.RespuestaPerdida, Casos.SesionVencida, Casos.DobleClic, Casos.ContenidoNuevoClaveNueva,
+    Casos.Rechazos, Casos.Reimpresion
+})
+{
+    try { await caso(Check); }
+    catch (Exception e) { Check(false, $"{caso.Method.Name} threw {e.GetType().Name}: {e.Message}"); }
+}
+
+Console.WriteLine($"{total - fallas}/{total} Web counter checks passed.");
+return fallas == 0 ? 0 : 1;
+
+static class Casos
+{
+    const string Ventas = "POST /api/mostrador/ventas";
+    const string Plano1 = "GET /api/servicios/SV-01/asientos";
+    const string Plano2 = "GET /api/servicios/SV-02/asientos";
+    const string Casilla = "Ya le avisé que va parado y acepta.";
+    const string Libre1 = """{"servicioId":"SV-01","salidaId":"SA-01","asientos":[{"numero":1,"disponible":false},{"numero":2,"disponible":true},{"numero":3,"disponible":true}]}""";
+    const string Libre2 = """{"servicioId":"SV-02","salidaId":"SA-02","asientos":[{"numero":1,"disponible":false},{"numero":4,"disponible":true}]}""";
+    const string Lleno1 = """{"servicioId":"SV-01","salidaId":"SA-01","asientos":[{"numero":1,"disponible":false},{"numero":2,"disponible":false}]}""";
+    static readonly string Qr1 = new('a', 64), Qr2 = new('b', 64);
+
+    static Task<(int, string)> R(int status, string body) => Task.FromResult((status, body));
+    static string Tramo(int orden, string de, string a, string extra = "") =>
+        $$"""{"orden":{{orden}},"servicioId":"SV-0{{orden}}","tramoId":"TR-0{{orden}}","origen":{"id":"P{{orden}}","nombre":"{{de}}"},"destino":{"id":"P{{orden + 1}}","nombre":"{{a}}"},"salida":"2027-01-05T{{8 + orden:00}}:00:00","llegada":"2027-01-05T{{8 + orden:00}}:45:00","importe":300,"politicaAsiento":"asignacionAutomatica"{{extra}}}""";
+    static string Viajes(string extra = "") =>
+        $$"""[{"salida":"2027-01-05T09:00:00","llegada":"2027-01-05T09:45:00","precioTotal":300,"transbordo":null,"tramos":[{{Tramo(1, "Ombúes", "Colonia", extra)}}]}]""";
+    static string DosViajes(string extra = "") =>
+        $$"""[{"salida":"2027-01-05T09:00:00","llegada":"2027-01-05T10:45:00","precioTotal":600,"transbordo":{"parada":{"id":"P2","nombre":"Colonia"},"minutos":15},"tramos":[{{Tramo(1, "Ombúes", "Colonia", extra)}},{{Tramo(2, "Colonia", "Carmelo")}}]}]""";
+    const string Parados = ",\"disponibilidad\":\"soloParados\"";
+    static string Ticket(int orden, string de, string a, int? asiento, bool parado, decimal importe = 300) =>
+        $$"""{"ticketId":"TI-2{{orden}}","orden":{{orden}},"servicioId":"SV-0{{orden}}","tramoId":"TR-0{{orden}}","origenNombre":"{{de}}","destinoNombre":"{{a}}","salida":"2027-01-05T{{8 + orden:00}}:00:00","llegada":"2027-01-05T{{8 + orden:00}}:45:00","importe":{{importe}},"politicaAsiento":"asignacionAutomatica","numeroAsiento":{{(asiento?.ToString() ?? "null")}}{{(parado ? ",\"parado\":true" : "")}},"qrOpaco":"{{(orden == 1 ? Qr1 : Qr2)}}"}""";
+    static string Venta(string tickets, decimal importe = 300, string extra = "") =>
+        $$"""{"ventaId":"CO-12","confirmadoUtc":"2027-01-01T15:00:00Z","importeTotal":{{importe}},"moneda":"UYU","medioPago":"efectivo","agencia":{"id":"AG-1","nombre":"Terminal Colonia"},"tickets":[{{tickets}}]{{extra}}}""";
+    static readonly string Sentada = Venta(Ticket(1, "Ombúes", "Colonia", 2, false));
+    static string RechazoParados(int orden = 1) =>
+        $$"""{"codigo":"requiereViajarParado","mensaje":"No quedan asientos de Ombúes a Colonia: se viaja parado.","tramos":[{"orden":{{orden}},"servicioId":"SV-0{{orden}}","origenNombre":"Ombúes","destinoNombre":"Colonia"}]}""";
+    static string Codigo(string codigo, string mensaje = "Mensaje de la API.") => $$"""{"codigo":"{{codigo}}","mensaje":"{{mensaje}}"}""";
+
+    sealed class Mostrador_(ApiFalsa api, Pantalla p) : IAsyncDisposable
+    {
+        public ApiFalsa Api = api;
+        public Pantalla P = p;
+        public ValueTask DisposeAsync() => Api.DisposeAsync();
+    }
+
+    // Venta por defecto y planos libres; cada caso pisa lo que necesita con «ruta».
+    static async Task<Mostrador_> AbrirAsync(Func<string, string?, Task<(int, string)>?>? ruta = null, string? viajes = null, string rol = "vendedor")
+    {
+        var api = new ApiFalsa();
+        await api.IngresarAsync(rol);
+        api.Ruta = (clave, cuerpo) => ruta?.Invoke(clave, cuerpo) ?? clave switch
+        {
+            "GET /api/mostrador/agencia" => R(200, """{"id":"AG-1","nombre":"Terminal Colonia"}"""),
+            "GET /api/paradas" => R(200, """[{"id":"P1","nombre":"Ombúes"},{"id":"P2","nombre":"Colonia"},{"id":"P3","nombre":"Carmelo"}]"""),
+            "GET /api/itinerarios" => R(200, viajes ?? Viajes()),
+            Plano1 => R(200, Libre1),
+            Plano2 => R(200, Libre2),
+            Ventas => R(201, Sentada),
+            _ => null
+        };
+        return new(api, await api.MontarAsync(typeof(Mostrador)));
+    }
+
+    static async Task BuscarAsync(Pantalla p)
+    {
+        await p.Cambiar(p.Buscar("select", "id", "venta-origen"), "P1");
+        await p.Cambiar(p.Buscar("select", "id", "venta-destino"), "P2");
+        await p.Enviar(p.Arbol().Todos().FirstOrDefault(n => n.Etiqueta == "form"));
+    }
+
+    static Nodo? Elegir(Pantalla p) => p.Buscar("button", "aria-label", "Elegir el viaje de las 09:00");
+    static async Task ElegirAsync(Pantalla p) { await BuscarAsync(p); await p.Clic(Elegir(p)); }
+    static Nodo? Confirmar(Pantalla p, string importe = "$ 300,00") => p.Boton($"Cobré {importe} en efectivo, confirmar venta");
+    static Nodo? Casillero(Pantalla p) => p.Buscar("input", "type", "checkbox");
+    static List<JsonElement> Cuerpos(ApiFalsa api) =>
+        api.Pedidos.Where(x => x.Clave == Ventas).Select(x => JsonDocument.Parse(x.Cuerpo!).RootElement).ToList();
+    static Guid Clave(JsonElement cuerpo) => cuerpo.GetProperty("claveVenta").GetGuid();
+    static bool Acepta(JsonElement cuerpo) => cuerpo.TryGetProperty("aceptaParados", out var v) && v.GetBoolean();
+    static List<Nodo> Tickets(Pantalla p) => p.Arbol().Todos().Where(n => n.Valor("class")?.Split(' ').Contains("ticket") == true).ToList();
+
+    public static async Task Acceso(Action<bool, string> check)
+    {
+        foreach (var rol in new string?[] { null, "pasajero", "cobrador" })
+        {
+            await using var api = new ApiFalsa();
+            if (rol is not null) await api.IngresarAsync(rol);
+            var p = await api.MontarAsync(typeof(Mostrador));
+            check(api.Pedidos.Count == 0 && p.Buscar("select", "id", "venta-origen") is null && p.Buscar("input", "id", "numero-venta") is null,
+                $"counter page offers nothing and calls nothing for {rol ?? "anonymous"}");
+        }
+        await using var admin = await AbrirAsync(rol: "administrador");
+        check(admin.P.Buscar("input", "id", "numero-venta") is not null && admin.P.Buscar("select", "id", "venta-origen") is null
+            && admin.P.Boton("Vender") is null && admin.Api.Pedidos.Count == 0, "administrator can only open sales, never sell");
+        await using var v = await AbrirAsync();
+        check(v.P.Texto.Contains("Terminal Colonia") && v.P.Buscar("select", "id", "venta-origen") is not null
+            && v.P.ContieneMarcado("for=\"venta-origen\"") && v.P.Buscar("input", "id", "venta-fecha") is not null,
+            "seller sees the agency and the search form");
+    }
+
+    public static async Task VentaSentada(Action<bool, string> check)
+    {
+        await using var m = await AbrirAsync();
+        var p = m.P;
+        await ElegirAsync(p);
+        check(p.Texto.Contains("Total a cobrar: $ 300,00") && m.Api.Cantidad(Plano1) == 1 && m.Api.Cantidad(Ventas) == 0 && Casillero(p) is null,
+            "choosing a trip loads its seats and shows the server's total without selling");
+        await p.Clic(Confirmar(p));
+        var cuerpo = Cuerpos(m.Api).Single();
+        check(cuerpo.EnumerateObject().Select(x => x.Name).Order().SequenceEqual(new[] { "claveVenta", "importeEsperado", "tramos" })
+            && Clave(cuerpo) != Guid.Empty && cuerpo.GetProperty("importeEsperado").GetDecimal() == 300m
+            && cuerpo.GetProperty("tramos").GetRawText() == """[{"orden":1,"servicioId":"SV-01","numeroAsiento":null}]""",
+            "a plain cash sale sends key, selection and expected amount only");
+        var tickets = Tickets(p);
+        check(tickets.Count == 1 && p.Texto.Contains("Venta CO-12 registrada. Cobrado: $ 300,00."), "the confirmed sale shows one ticket per leg");
+        var t = tickets.FirstOrDefault()?.TextoCompleto() ?? "";
+        foreach (var dato in new[] { "Terminal Colonia", "Ombúes a Colonia", "05/01/2027", "09:00", "Asiento 2", "$ 300,00", "TI-21", "CO-12", "No es un comprobante fiscal" })
+            check(t.Contains(dato), "the ticket shows " + dato);
+        check(!t.Contains("Va parado"), "a seated ticket does not say Va parado");
+        var camino = tickets.FirstOrDefault()?.Todos().FirstOrDefault(n => n.Etiqueta == "path")?.Valor("d");
+        check(camino == CodigoQr.Codificar(Qr1).CaminoSvg(), "the ticket draws the QR of the issued code");
+        await p.Clic(p.Boton("Imprimir tickets"));
+        check(m.Api.Llamadas.Contains("print"), "printing uses the browser");
+        check(Confirmar(p) is null && p.Buscar("select", "id", "venta-origen") is null, "after selling there is nothing left to confirm");
+    }
+
+    public static async Task DatosOpcionalesYNuevaVenta(Action<bool, string> check)
+    {
+        await using var m = await AbrirAsync();
+        var p = m.P;
+        await ElegirAsync(p);
+        await p.Cambiar(p.Buscar("input", "id", "venta-nombre"), "  Ana Prueba  ");
+        await p.Cambiar(p.Buscar("input", "id", "venta-contacto"), "099 000 000");
+        check(p.ContieneMarcado("for=\"venta-nombre\"") && p.Buscar("input", "id", "venta-nombre")?.Valor("maxlength") == "100",
+            "optional data has a label and the API limit");
+        await p.Clic(Confirmar(p));
+        var cuerpo = Cuerpos(m.Api).Single();
+        check(cuerpo.GetProperty("nombre").GetString() == "Ana Prueba" && cuerpo.GetProperty("contacto").GetString() == "099 000 000", "name and contact are sent trimmed");
+        check(!p.Texto.Contains("Ana Prueba") && !p.Texto.Contains("099 000 000"), "name and contact do not stay on the sold screen or the ticket");
+        await p.Clic(p.Boton("Nueva venta"));
+        check(Tickets(p).Count == 0 && !p.Texto.Contains("CO-12") && p.Buscar("select", "id", "venta-origen")?.Valor("value") is null or ""
+            && Elegir(p) is null && !p.Texto.Contains("Total a cobrar"), "«Nueva venta» starts clean");
+        await ElegirAsync(p);
+        check(p.Buscar("input", "id", "venta-nombre")?.Valor("value") is null or "", "the previous passenger data is gone");
+        await p.Clic(Confirmar(p));
+        var cuerpos = Cuerpos(m.Api);
+        check(cuerpos.Count == 2 && !cuerpos[1].TryGetProperty("nombre", out _) && !cuerpos[1].TryGetProperty("contacto", out _)
+            && Clave(cuerpos[0]) != Clave(cuerpos[1]), "another sale uses another key and no old data");
+    }
+
+    public static async Task AsientoElegido(Action<bool, string> check)
+    {
+        await using var m = await AbrirAsync();
+        var p = m.P;
+        await ElegirAsync(p);
+        await p.Clic(p.Buscar("button", "aria-label", "Asiento 3, disponible"));
+        await p.Clic(Confirmar(p));
+        check(Cuerpos(m.Api).Single().GetProperty("tramos")[0].GetProperty("numeroAsiento").GetInt32() == 3, "the chosen seat is sent");
+    }
+
+    public static async Task Parado(Action<bool, string> check)
+    {
+        var parada = Venta(Ticket(1, "Ombúes", "Colonia", null, true));
+        await using var m = await AbrirAsync((c, _) => c switch { Plano1 => R(200, Lleno1), Ventas => R(201, parada), _ => null }, Viajes(Parados));
+        var p = m.P;
+        await ElegirAsync(p);
+        check(p.Texto.Contains("«No hay asientos disponibles, te toca ir parado de Ombúes a Colonia.»") && Casillero(p)?.Valor("checked") != "True",
+            "before charging the seller is told what to say");
+        check(Confirmar(p)?.Deshabilitado == true, "cannot confirm before telling the passenger");
+        await p.Clic(Confirmar(p));
+        check(m.Api.Cantidad(Ventas) == 0, "nothing is sold without the confirmation");
+        await p.Marcar(Casillero(p), true);
+        await p.Clic(Confirmar(p));
+        check(m.Api.Cantidad(Ventas) == 1 && Acepta(Cuerpos(m.Api)[0]), "the confirmed notice sends aceptaParados");
+        var t = Tickets(p).FirstOrDefault()?.TextoCompleto() ?? "";
+        check(t.Contains("Va parado") && !t.Contains("Asiento"), "the standing ticket says Va parado instead of a seat");
+        check(!p.Texto.Contains("sin aviso previo"), "an announced standing leg raises no alarm");
+        await p.Clic(p.Boton("Nueva venta"));
+        await ElegirAsync(p);
+        check(Confirmar(p)?.Deshabilitado == true, "acceptance does not survive another sale");
+
+        await using var s = await AbrirAsync((c, _) => c == Plano1 ? R(200, Lleno1) : null, Viajes(Parados));
+        await ElegirAsync(s.P);
+        await s.P.Marcar(Casillero(s.P), true);
+        await s.P.Clic(Confirmar(s.P));
+        check(s.P.Texto.Contains("Se liberó un asiento de Ombúes a Colonia: va sentado.") && Tickets(s.P).Count == 1, "an announced standing leg that got a seat is reported");
+    }
+
+    public static async Task PlanoLlenoSinAviso(Action<bool, string> check)
+    {
+        var intentos = 0;
+        await using var m = await AbrirAsync((c, _) => c switch
+        {
+            Plano1 => R(200, Lleno1),
+            Ventas => ++intentos == 2 ? R(201, Venta(Ticket(1, "Ombúes", "Colonia", null, true))) : R(409, RechazoParados()),
+            _ => null
+        });
+        var p = m.P;
+        await ElegirAsync(p);
+        check(Casillero(p) is null && !p.Texto.Contains("parado") && p.Texto.Contains("No quedan asientos en el tramo 1"), "a full map alone does not claim standing room");
+        await p.Clic(Confirmar(p));
+        check(intentos == 1 && !Acepta(Cuerpos(m.Api)[0]) && Casillero(p) is not null && Tickets(p).Count == 0 && Confirmar(p)?.Deshabilitado == true
+            && p.Texto.Contains("No se vendió nada"), "the API rejection asks the seller to tell the passenger");
+        check(m.Api.Cantidad(Plano1) == 2, "the map is refreshed after the rejection");
+        await p.Marcar(Casillero(p), true);
+        await p.Clic(Confirmar(p));
+        var cuerpos = Cuerpos(m.Api);
+        check(cuerpos.Count == 2 && Acepta(cuerpos[1]) && Clave(cuerpos[0]) != Clave(cuerpos[1]), "accepting sends a new key with aceptaParados");
+
+        // Un rechazo nuevo vuelve a preguntar.
+        var veces = 0;
+        await using var n = await AbrirAsync((c, _) => c switch { Plano1 => R(200, Lleno1), Ventas => ++veces > 0 ? R(409, RechazoParados()) : null, _ => null }, Viajes(Parados));
+        await ElegirAsync(n.P);
+        await n.P.Marcar(Casillero(n.P), true);
+        await n.P.Clic(Confirmar(n.P));
+        check(Casillero(n.P)?.Valor("checked") != "True" && Confirmar(n.P)?.Deshabilitado == true, "a new rejection asks again");
+    }
+
+    public static async Task DosTramos(Action<bool, string> check)
+    {
+        var parada = Venta(Ticket(1, "Ombúes", "Colonia", null, true) + "," + Ticket(2, "Colonia", "Carmelo", 4, false), 600);
+        await using var m = await AbrirAsync((c, _) => c switch { Plano1 => R(200, Lleno1), Ventas => R(201, parada), _ => null }, DosViajes(Parados));
+        var p = m.P;
+        await ElegirAsync(p);
+        await p.Marcar(Casillero(p), true);
+        await p.Clic(Confirmar(p, "$ 600,00"));
+        var tramos = Cuerpos(m.Api).Single().GetProperty("tramos");
+        check(tramos[0].GetProperty("numeroAsiento").ValueKind == JsonValueKind.Null && tramos[1].GetProperty("numeroAsiento").GetInt32() == 4,
+            "with standing accepted the other leg is pinned to a free seat so it cannot turn standing unannounced");
+        check(Tickets(p).Count == 2, "two legs print two tickets");
+
+        var sinAviso = Venta(Ticket(1, "Ombúes", "Colonia", null, true) + "," + Ticket(2, "Colonia", "Carmelo", null, true), 600);
+        await using var s = await AbrirAsync((c, _) => c switch { Plano1 => R(200, Lleno1), Ventas => R(201, sinAviso), _ => null }, DosViajes(Parados));
+        await ElegirAsync(s.P);
+        await s.P.Marcar(Casillero(s.P), true);
+        await s.P.Clic(Confirmar(s.P, "$ 600,00"));
+        var texto = s.P.Texto;
+        check(texto.Contains("sin aviso previo") && texto.Contains("«No hay asientos disponibles, te toca ir parado de Colonia a Carmelo.»")
+            && texto.IndexOf("sin aviso previo", StringComparison.Ordinal) < texto.IndexOf("Imprimir tickets", StringComparison.Ordinal),
+            "an unannounced standing leg is shown prominently before printing");
+
+        // Otro tramo lleno que el aviso no nombra: primero contesta la API.
+        await using var f = await AbrirAsync((c, _) => c switch
+        {
+            Plano1 => R(200, Lleno1),
+            Plano2 => R(200, """{"servicioId":"SV-02","salidaId":"SA-02","asientos":[{"numero":1,"disponible":false}]}"""),
+            Ventas => R(409, RechazoParados(2)),
+            _ => null
+        }, DosViajes(Parados));
+        await ElegirAsync(f.P);
+        await f.P.Marcar(Casillero(f.P), true);
+        await f.P.Clic(Confirmar(f.P, "$ 600,00"));
+        check(!Acepta(Cuerpos(f.Api).Single()), "acceptance is not sent while a full leg was never announced");
+    }
+
+    public static async Task ImporteCambiado(Action<bool, string> check)
+    {
+        var intentos = 0;
+        await using var m = await AbrirAsync((c, _) => c == Ventas
+            ? ++intentos == 1 ? R(409, """{"codigo":"importeCambiado","mensaje":"El importe cambió.","importeActual":350.00}""")
+                : R(201, Venta(Ticket(1, "Ombúes", "Colonia", 2, false, 350), 350))
+            : null);
+        var p = m.P;
+        await ElegirAsync(p);
+        await p.Clic(Confirmar(p));
+        check(p.Texto.Contains("El importe cambió de $ 300,00 a $ 350,00. No se vendió nada.") && m.Api.Cantidad(Ventas) == 1 && Tickets(p).Count == 0,
+            "a changed price shows old and new and never retries alone");
+        check(Confirmar(p, "$ 350,00")?.Deshabilitado == true && Confirmar(p) is null, "the new amount has to be confirmed again");
+        await p.Clic(Confirmar(p, "$ 350,00"));
+        check(m.Api.Cantidad(Ventas) == 1, "nothing is sent before confirming the new amount");
+        await p.Marcar(Casillero(p), true);
+        await p.Clic(Confirmar(p, "$ 350,00"));
+        var cuerpos = Cuerpos(m.Api);
+        check(cuerpos.Count == 2 && cuerpos[1].GetProperty("importeEsperado").GetDecimal() == 350m && Clave(cuerpos[0]) != Clave(cuerpos[1])
+            && Tickets(p).Count == 1, "the confirmed new amount is sent as importeEsperado with a new key");
+    }
+
+    public static async Task RespuestaPerdida(Action<bool, string> check)
+    {
+        foreach (var (nombre, primera) in new (string, Func<Task<(int, string)>>)[]
+        {
+            ("network error", () => Task.FromException<(int, string)>(new HttpRequestException("x"))),
+            ("timeout", () => Task.FromException<(int, string)>(new TaskCanceledException())),
+            ("500", () => R(500, "")),
+            ("unreadable 201", () => R(201, "no es json")),
+            ("201 without tickets", () => R(201, Venta(""))),
+            ("ventaConcurrente", () => R(409, Codigo("ventaConcurrente"))),
+        })
+        {
+            var intentos = 0;
+            await using var m = await AbrirAsync((c, _) => c == Ventas ? ++intentos == 1 ? primera() : R(200, Sentada) : null);
+            var p = m.P;
+            await ElegirAsync(p);
+            await p.Cambiar(p.Buscar("input", "id", "venta-nombre"), "Ana");
+            await p.Clic(Confirmar(p));
+            check(Tickets(p).Count == 0 && !p.Texto.Contains("registrada.") && p.Boton("Reintentar la misma venta") is not null, $"{nombre}: nothing is shown as sold");
+            check(Confirmar(p) is null && p.Buscar("select", "id", "venta-origen") is null && p.Buscar("input", "id", "venta-nombre") is null
+                && p.Boton("Nueva venta") is null && p.Boton("Reimprimir una venta")?.Deshabilitado == true,
+                $"{nombre}: no second sale can be started");
+            // Volver a la página en el mismo circuito conserva la venta sin confirmar.
+            var otra = await m.Api.MontarAsync(typeof(Mostrador));
+            check(otra.Boton("Reintentar la misma venta") is not null, $"{nombre}: the pending sale survives leaving the page");
+            await otra.Clic(otra.Boton("Reintentar la misma venta"));
+            var cuerpos = m.Api.Pedidos.Where(x => x.Clave == Ventas).Select(x => x.Cuerpo).ToList();
+            check(cuerpos.Count == 2 && cuerpos[0] == cuerpos[1], $"{nombre}: the retry is the same request with the same key");
+            check(Tickets(otra).Count == 1, $"{nombre}: the retry shows the sold ticket");
+        }
+    }
+
+    public static async Task SesionVencida(Action<bool, string> check)
+    {
+        var intentos = 0;
+        await using var m = await AbrirAsync((c, _) => c == Ventas ? ++intentos switch { 1 => R(500, ""), 2 => R(401, ""), _ => R(200, Sentada) } : null);
+        var p = m.P;
+        await ElegirAsync(p);
+        await p.Clic(Confirmar(p));
+        await p.Clic(p.Boton("Reintentar la misma venta"));
+        check(!m.Api.Sesion.Estado.Autenticada && p.Texto.Contains("Necesitás ingresar") && p.Texto.Contains("Quedó una venta sin confirmar")
+            && Tickets(p).Count == 0 && m.Api.Cantidad(Ventas) == 2, "a 401 asks to sign in, keeps the pending sale and does not loop");
+        await m.Api.IngresarAsync("vendedor", new string('B', 42) + "A");
+        var ajena = await m.Api.MontarAsync(typeof(Mostrador));
+        check(ajena.Boton("Reintentar la misma venta") is null, "another account does not inherit the pending sale");
+        await m.Api.SalirAsync();
+        await m.Api.IngresarAsync("vendedor");
+        var propia = await m.Api.MontarAsync(typeof(Mostrador));
+        await propia.Clic(propia.Boton("Reintentar la misma venta"));
+        check(Tickets(propia).Count == 1, "the same account can retry after signing in again");
+
+        await using var n = await AbrirAsync((c, _) => c == Ventas ? R(401, "") : null);
+        await ElegirAsync(n.P);
+        await n.P.Clic(Confirmar(n.P));
+        check(n.P.Texto.Contains("Necesitás ingresar") && !n.P.Texto.Contains("Quedó una venta sin confirmar") && Tickets(n.P).Count == 0,
+            "a 401 on the first send sold nothing");
+    }
+
+    public static async Task DobleClic(Action<bool, string> check)
+    {
+        var espera = new TaskCompletionSource<(int, string)>();
+        await using var m = await AbrirAsync((c, _) => c == Ventas ? espera.Task : null);
+        var p = m.P;
+        await ElegirAsync(p);
+        var boton = Confirmar(p);
+        p.Confirmacion = new TaskCompletionSource();
+        var primero = p.Clic(boton);
+        var segundo = p.Clic(boton);
+        check(m.Api.Cantidad(Ventas) == 1, "a double click sends one request");
+        p.Confirmacion.SetResult();
+        p.Confirmacion = null;
+        check(p.Boton("Registrando la venta…")?.Deshabilitado == true, "the button shows it is working");
+        espera.SetResult((201, Sentada));
+        await primero; await segundo;
+        check(m.Api.Cantidad(Ventas) == 1 && Tickets(p).Count == 1, "and shows one sale");
+
+        var lenta = new TaskCompletionSource<(int, string)>();
+        var veces = 0;
+        await using var r = await AbrirAsync((c, _) => c == Ventas ? ++veces == 1 ? R(500, "") : lenta.Task : null);
+        await ElegirAsync(r.P);
+        await r.P.Clic(Confirmar(r.P));
+        var reintento = r.P.Boton("Reintentar la misma venta");
+        var uno = r.P.Clic(reintento);
+        var dos = r.P.Clic(reintento);
+        check(r.Api.Cantidad(Ventas) == 2, "a double click on retry sends one request");
+        lenta.SetResult((200, Sentada));
+        await uno; await dos;
+    }
+
+    public static async Task ContenidoNuevoClaveNueva(Action<bool, string> check)
+    {
+        await using var m = await AbrirAsync((c, _) => c == Ventas ? R(400, "\"El nombre admite hasta 100 caracteres.\"") : null);
+        var p = m.P;
+        await ElegirAsync(p);
+        await p.Clic(Confirmar(p));
+        check(p.Texto.Contains("El nombre admite hasta 100 caracteres.") && p.Texto.Contains("No se vendió nada") && Tickets(p).Count == 0, "a rejected request shows the API reason");
+        await p.Cambiar(p.Buscar("input", "id", "venta-nombre"), "Ana");
+        await p.Clic(Confirmar(p));
+        await p.Clic(p.Buscar("button", "aria-label", "Asiento 2, disponible"));
+        await p.Clic(Confirmar(p));
+        var claves = Cuerpos(m.Api).Select(Clave).ToList();
+        check(claves.Count == 3 && claves.Distinct().Count() == 3, "every content change uses a new key");
+    }
+
+    public static async Task Rechazos(Action<bool, string> check)
+    {
+        await using (var m = await AbrirAsync((c, _) => c == Ventas ? R(409, Codigo("asientoNoDisponible")) : null))
+        {
+            await ElegirAsync(m.P);
+            await m.P.Clic(m.P.Buscar("button", "aria-label", "Asiento 2, disponible"));
+            await m.P.Clic(Confirmar(m.P));
+            check(m.Api.Cantidad(Plano1) == 2 && m.P.Texto.Contains("Ese lugar ya no está disponible. No se vendió nada.")
+                && !m.P.Texto.Contains("Elegiste el asiento") && Tickets(m.P).Count == 0 && m.Api.Cantidad(Ventas) == 1,
+                "a taken seat refreshes the map and shows nothing as sold");
+        }
+        var planos = 0;
+        await using (var m = await AbrirAsync((c, _) => c switch { Ventas => R(409, Codigo("asientoNoDisponible")), Plano1 => R(200, ++planos == 1 ? Libre1 : Lleno1), _ => null }))
+        {
+            await ElegirAsync(m.P);
+            await m.P.Clic(Confirmar(m.P));
+            check(m.P.Texto.Contains("No quedan lugares para este viaje. No se vendió nada.") && Tickets(m.P).Count == 0, "the last place lost is reported as no room");
+        }
+        await using (var m = await AbrirAsync((c, _) => c == Ventas ? R(409, Codigo("servicioYaSalio")) : null))
+        {
+            await ElegirAsync(m.P);
+            await m.P.Clic(Confirmar(m.P));
+            check(m.P.Texto.Contains("El servicio ya salió. No se vendió nada.") && Confirmar(m.P) is null && m.P.Buscar("select", "id", "venta-origen") is not null
+                && Tickets(m.P).Count == 0 && m.Api.Cantidad(Ventas) == 1, "a departed service goes back to the search");
+        }
+        foreach (var (codigo, mensaje) in new[]
+        {
+            ("vendedorSinAgencia", "La cuenta no tiene una agencia asignada. Pedísela al administrador."),
+            ("vendedorNoAutorizado", "La cuenta no puede operar en el mostrador."),
+            ("claveReutilizada", "La clave de la venta ya se usó con otro contenido."),
+        })
+        {
+            await using var m = await AbrirAsync((c, _) => c == Ventas ? R(codigo == "claveReutilizada" ? 409 : 403, Codigo(codigo, mensaje)) : null);
+            await ElegirAsync(m.P);
+            await m.P.Clic(Confirmar(m.P));
+            check(m.P.Texto.Contains(mensaje) && m.P.Texto.Contains("No se vendió nada") && Tickets(m.P).Count == 0 && m.Api.Cantidad(Ventas) == 1,
+                $"{codigo} is explained without selling or looping");
+        }
+        await using (var m = await AbrirAsync((c, _) => c == Plano1 ? R(500, "") : null))
+        {
+            await ElegirAsync(m.P);
+            check(m.P.Texto.Contains("No pudimos cargar los asientos") && Confirmar(m.P) is null && m.P.Boton("Reintentar asientos") is not null && !m.P.Texto.Contains("compra"),
+                "a failed seat map can be retried and nothing can be sold meanwhile");
+        }
+    }
+
+    public static async Task Reimpresion(Action<bool, string> check)
+    {
+        var detalle = Venta(Ticket(1, "Ombúes", "Colonia", 2, false), extra: ",\"nombrePasajero\":\"Ana Prueba\",\"contactoPasajero\":\"099 000 000\"");
+        foreach (var rol in new[] { "vendedor", "administrador" })
+        {
+            await using var m = await AbrirAsync((c, _) => c switch { "GET /api/mostrador/ventas/CO-12" => R(200, detalle), "GET /api/mostrador/ventas/CO-99" => R(404, ""), _ => null }, rol: rol);
+            var p = m.P;
+            await p.Clic(p.Boton("Reimprimir una venta"));
+            Nodo? Formulario() => p.Arbol().Todos().FirstOrDefault(n => n.Etiqueta == "form");
+            await p.Cambiar(p.Buscar("input", "id", "numero-venta"), " co-12 ");
+            await p.Enviar(Formulario());
+            var tickets = Tickets(p);
+            check(tickets.Count == 1 && tickets[0].Todos().FirstOrDefault(n => n.Etiqueta == "path")?.Valor("d") == CodigoQr.Codificar(Qr1).CaminoSvg()
+                && tickets[0].TextoCompleto().Contains("No es un comprobante fiscal"), $"{rol} reprints the sale by number with the same QR");
+            check(p.Texto.Contains("Ana Prueba") && p.Texto.Contains("099 000 000") && !tickets.Any(t => t.TextoCompleto().Contains("Ana Prueba") || t.TextoCompleto().Contains("099")),
+                $"{rol} sees name and contact on screen, never on the ticket");
+            await p.Clic(p.Boton("Imprimir tickets"));
+            check(m.Api.Llamadas.Contains("print"), $"{rol} can print the reprint");
+            await p.Cambiar(p.Buscar("input", "id", "numero-venta"), "CO-99");
+            await p.Enviar(Formulario());
+            check(p.Texto.Contains("No encontramos una venta de mostrador con ese número.") && Tickets(p).Count == 0 && !p.Texto.Contains("Ana Prueba"), $"{rol} unknown number shows nothing");
+            var antes = m.Api.Pedidos.Count;
+            await p.Cambiar(p.Buscar("input", "id", "numero-venta"), "../x?a=1");
+            await p.Enviar(Formulario());
+            check(m.Api.Pedidos.Count == antes, $"{rol} a malformed number is not sent");
+            check(m.Api.Cantidad(Ventas) == 0, $"{rol} reprinting never sells");
+        }
+    }
+}
