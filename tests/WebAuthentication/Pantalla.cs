@@ -33,10 +33,19 @@ sealed class Pantalla(IServiceProvider servicios) : Renderer(servicios, NullLogg
     protected override void HandleException(Exception exception) => Falla ??= exception;
     // Mientras se retiene, el «navegador» no confirmó el último dibujo y un segundo clic todavía llega al servidor.
     public TaskCompletionSource? Confirmacion { get; set; }
-    protected override Task UpdateDisplayAsync(in RenderBatch renderBatch) => Confirmacion?.Task ?? Task.CompletedTask;
+    // Textos y elementos agregados, quitados o cambiados: lo que un lector de pantalla volvería a anunciar.
+    public int CambiosDeContenido { get; set; }
+    protected override Task UpdateDisplayAsync(in RenderBatch renderBatch)
+    {
+        for (var i = 0; i < renderBatch.UpdatedComponents.Count; i++)
+            foreach (var edicion in renderBatch.UpdatedComponents.Array[i].Edits)
+                if (edicion.Type is RenderTreeEditType.PrependFrame or RenderTreeEditType.RemoveFrame or RenderTreeEditType.UpdateText or RenderTreeEditType.UpdateMarkup) CambiosDeContenido++;
+        return Confirmacion?.Task ?? Task.CompletedTask;
+    }
 
     public Task MontarAsync(Type tipo, Dictionary<string, object?>? parametros = null) => Dispatcher.InvokeAsync(async () =>
     {
+        ElementReferenceContext = new WebElementReferenceContext((Microsoft.JSInterop.IJSRuntime)servicios.GetService(typeof(Microsoft.JSInterop.IJSRuntime))!);
         var componente = InstantiateComponent(tipo);
         _raiz = AssignRootComponentId(componente);
         await RenderRootComponentAsync(_raiz, parametros is null ? ParameterView.Empty : ParameterView.FromDictionary(parametros));
@@ -71,6 +80,9 @@ sealed class Pantalla(IServiceProvider servicios) : Renderer(servicios, NullLogg
                     if (marco.AttributeEventHandlerId != 0) padre.Eventos[marco.AttributeName] = marco.AttributeEventHandlerId;
                     else padre.Atributos[marco.AttributeName] = marco.AttributeValue;
                     break;
+                case RenderTreeFrameType.ElementReferenceCapture:
+                    padre.Atributos["referencia"] = marco.ElementReferenceCaptureId;
+                    break;
                 case RenderTreeFrameType.Text:
                     padre.Hijos.Add(new Nodo { Texto = marco.TextContent });
                     break;
@@ -104,5 +116,7 @@ sealed class Pantalla(IServiceProvider servicios) : Renderer(servicios, NullLogg
     public Task Clic(Nodo? nodo) => Disparar(nodo, "onclick", new MouseEventArgs());
     public Task Cambiar(Nodo? nodo, string valor) => Disparar(nodo, "onchange", new ChangeEventArgs { Value = valor },
         nodo is null ? null : new EventFieldInfo { ComponentId = nodo.Componente, FieldValue = valor });
+    public Task Marcar(Nodo? casilla, bool marcada) => Disparar(casilla, "onchange", new ChangeEventArgs { Value = marcada },
+        casilla is null ? null : new EventFieldInfo { ComponentId = casilla.Componente, FieldValue = marcada });
     public Task Enviar(Nodo? formulario) => Disparar(formulario, "onsubmit", EventArgs.Empty);
 }

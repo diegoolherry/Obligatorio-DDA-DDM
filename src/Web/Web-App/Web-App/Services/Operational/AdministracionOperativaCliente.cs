@@ -56,6 +56,16 @@ public class AdministracionOperativaCliente(ISesionCliente sesion)
         var salida = string.IsNullOrWhiteSpace(result.Contenido) ? null : Leer<SalidaVehiculoDto>(result.Contenido);
         return salida == null ? (null, Ilegible) : (salida, null);
     }
+    // FIN-048: máximo de parados del modelo; vale para todas las salidas que lo usan.
+    public async Task<(VehiculoDto? Vehiculo, string? Error)> CambiarMaximoParadosAsync(string vehiculoId, int maximo)
+    {
+        var result = await sesion.SolicitarAdministradorAsync(HttpMethod.Put,
+            $"api/administracion/salidas/vehiculos/{Uri.EscapeDataString(vehiculoId)}/maximo-parados",
+            JsonSerializer.Serialize(new { maximoParados = maximo }, Json));
+        if (!result.Exito) return (null, Motivo(result));
+        var vehiculo = string.IsNullOrWhiteSpace(result.Contenido) ? null : Leer<VehiculoDto>(result.Contenido);
+        return vehiculo == null ? (null, Ilegible) : (vehiculo, null);
+    }
     private const string Ilegible = "La respuesta de la API no se pudo leer. Recargá para ver el estado actual.";
     private static string Motivo(RespuestaApiAdministracion result) => string.IsNullOrWhiteSpace(result.MotivoApi) ? result.Mensaje : result.MotivoApi;
     private static T? Leer<T>(string contenido)

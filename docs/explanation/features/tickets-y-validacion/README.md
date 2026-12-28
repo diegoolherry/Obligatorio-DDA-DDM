@@ -64,7 +64,7 @@ flowchart TB
 | `MyTickets`, `TicketDetail`, `TicketsCache` | Lista, detalle con QR y copia local | `src/Mobile/src/components/Tickets/`, `src/Mobile/src/services/Tickets/` |
 | `TicketValidationScreen`, `TicketValidationFlow` | Cámara, máquina de estados del escaneo y reintento | `src/Mobile/src/components/TicketValidation/`, `src/Mobile/src/services/TicketValidation/` |
 
-En Web, los tickets se ven dentro de `MisCompras.razor`, documentada en [compra y pagos](../compra-y-pagos/README.md).
+En Web, los tickets se ven dentro de `MisCompras.razor`, documentada en [compra y pagos](../compra-y-pagos/README.md). Un ticket parado dice «Va parado» en lugar del asiento (FIN-048-02).
 
 ## Depende de / lo usan
 

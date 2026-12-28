@@ -104,6 +104,20 @@ await Caso("formato invalido", async () =>
     }
 });
 
+await Caso("FIN-048 va parado", async () =>
+{
+    var cuerpo = Cuerpo.Replace("\"ticketId\":\"T-1\",", "\"ticketId\":\"T-1\",\"parado\":true,");
+    await using var api = new ApiFalsa();
+    await api.IngresarAsync("pasajero");
+    api.Ruta = (clave, _) => clave == "GET /api/compras" ? Task.FromResult((200, cuerpo)) : null;
+    var pantalla = await api.MontarAsync(typeof(MisCompras));
+    var texto = pantalla.Texto;
+    Verificar(texto.Contains("Salida 10/12/2026 08:00 · llegada 08:40 · Va parado") && !texto.Contains("asiento sin informar"),
+        "Mis compras muestra «Va parado» en lugar del asiento");
+    Verificar(texto.Contains("llegada 09:30 · asiento 7") && texto.Contains("sin asiento asignado"),
+        "los tickets sentados y sin numerar no cambian");
+});
+
 Verificar(MisCompras.TextoTicket(EstadoTicket.SinUsar) == "Sin usar", "TextoTicket SinUsar");
 Verificar(MisCompras.TextoTicket(EstadoTicket.Utilizado) != "Sin usar" && MisCompras.TextoTicket(EstadoTicket.Utilizado) == "Validado", "TextoTicket Utilizado no es Sin usar");
 Verificar(MisCompras.TextoTicket(EstadoTicket.Vencido) != "Sin usar" && MisCompras.TextoTicket(EstadoTicket.Vencido) == "Vencido", "TextoTicket Vencido no es Sin usar");

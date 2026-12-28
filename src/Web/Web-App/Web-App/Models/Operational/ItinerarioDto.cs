@@ -28,7 +28,13 @@ public class TramoItinerarioDto
     public bool SalidaEstimada { get; set; }
     public bool LlegadaEstimada { get; set; }
     public PoliticaAsiento PoliticaAsiento { get; set; }
+    // FIN-048: el tramo reservado viaja parado; en los sentados el campo no llega.
+    public bool Parado { get; set; }
+    // FIN-048: solo en la búsqueda y solo cuando no quedan asientos (o cupo).
+    public DisponibilidadTramo? Disponibilidad { get; set; }
 }
+
+public enum DisponibilidadTramo { SoloParados, Completo }
 
 public class TransbordoDto
 {

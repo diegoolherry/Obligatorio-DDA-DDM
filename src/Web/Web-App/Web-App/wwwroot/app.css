@@ -393,3 +393,11 @@ h1:focus { outline: none; }
     display: inline-block; min-width: 1.5rem; padding: 0 var(--spacing-1); margin-right: var(--spacing-1);
     border-radius: 999px; background: #C41E24; color: #fff; text-align: center; font-weight: 700;
 }
+
+/* FIN-048: aviso de lugar parado y máximo por vehículo. */
+.aviso-parados { border: 2px solid var(--color-accent-500); border-radius: var(--radius-md); padding: var(--spacing-3) var(--spacing-4); margin: 0 0 var(--spacing-4); min-width: 0; }
+.aviso-parados legend { font-weight: 700; padding: 0 var(--spacing-2); float: none; width: auto; font-size: var(--text-body); }
+/* El margen derecho deja libre la franja del botón flotante «Asistente»: no puede tapar la casilla ni su texto. */
+.aviso-parados-acepto { display: flex; align-items: center; gap: var(--spacing-3); min-height: var(--touch-min); font-weight: 600; margin-right: 5rem; }
+.aviso-parados-acepto input { flex: none; width: 1.5rem; height: 1.5rem; }
+.campo-parados { width: 6rem; }
