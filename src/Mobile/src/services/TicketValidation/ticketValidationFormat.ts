@@ -43,7 +43,7 @@ export interface ChosenService { origen: string; destino: string; salida: string
 /** Minimal shape of a validation answer (structurally the contract DTO; kept local so this file has no imports). */
 export interface ResultInput {
   resultado: 'valido' | 'yaUtilizado' | 'vencido' | 'tramoIncorrecto' | 'codigoInexistente' | 'anuladoPorDevolucion';
-  ticket: { origenNombre: string; destinoNombre: string; salida: string } | null;
+  ticket: { origenNombre: string; destinoNombre: string; salida: string; parado?: boolean } | null;
   usadoUtc: string | null;
 }
 
@@ -78,7 +78,9 @@ function describeTicketResult(result: ResultInput, chosen: ChosenService, format
   switch (result.resultado) {
     case 'valido':
       return {
-        tone: 'success', glyph: '✓', title: 'Ticket válido', message: 'Confirmado por el servidor. Puede viajar.',
+        tone: 'success', glyph: '✓', title: 'Ticket válido',
+        // FIN-048: in the message so it is shown large and read by the live region.
+        message: `Confirmado por el servidor. Puede viajar.${ticket?.parado ? ' Va parado.' : ''}`,
         rows: [{ label: 'Tramo', value: ticketRoute }, { label: 'Servicio', value: ticketDay }, { label: 'Validado', value: when }],
       };
     case 'yaUtilizado':

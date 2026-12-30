@@ -2,7 +2,7 @@
 import type { ItinerarioDto, TramoItinerarioDto } from '../../contracts/itinerary';
 import type {
   AsientosServicioDto, CotizarCompraResponseDto, IniciarIntentoCompraResponseDto, IntentoPendienteResponseDto, PagoResponseDto,
-  PurchaseResult, PurchaseStartResult, SeleccionTramoCompraDto, SincronizarPagoResponseDto,
+  PurchaseResult, PurchaseStartResult, SeleccionTramoCompraDto, SincronizarPagoResponseDto, TramoParadoDto,
 } from '../../contracts/purchase';
 
 const genericMessage = 'La API no pudo completar la compra. Revise la conexión e intente verificar el estado.';
@@ -11,6 +11,7 @@ const ambiguousCreateMessage = 'No se pudo confirmar la creación del intento. N
 
 const seatConflictMessage = 'El asiento elegido ya no está disponible o cambió la configuración del vehículo. Volvé a elegir o confirmá la asignación automática antes de reintentar.';
 const seatNotAllowedMessage = 'Uno de los servicios no admite elegir asiento. Dejá que el servidor lo asigne.';
+const standingMessage = 'No quedan asientos: se viaja parado. Para continuar hay que aceptarlo.';
 const noSeatPlanMessage = 'El servicio no tiene un plano de asientos.';
 const seatsOfflineMessage = 'No se pudo consultar la disponibilidad de asientos. Revisá la conexión e intentá de nuevo.';
 const seatsErrorMessage = 'No se pudo consultar la disponibilidad de asientos.';
@@ -22,6 +23,7 @@ export const departedMessage = 'Este servicio ya salió y no se puede comprar. B
 const pendingMessage = 'No se pudo consultar si tenés una compra pendiente. Revisá la conexión e intentá de nuevo.';
 
 type ApiReply = { outcome: string; status?: number; body?: unknown; motivo?: string };
+const politicaTexto = { sinAsiento: 'sin asiento asignado', asignacionAutomatica: 'asignación automática' };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.length > 0;
@@ -36,7 +38,7 @@ const isLeg = (value: unknown): value is TramoItinerarioDto => isRecord(value)
   && nonEmpty(value.servicioId) && nonEmpty(value.tramoId)
   && isPlace(value.origen) && isPlace(value.destino)
   && isDateString(value.salida) && isDateString(value.llegada)
-  && typeof value.importe === 'number' && Number.isFinite(value.importe) && hasEstimateFlags(value)
+  && typeof value.importe === 'number' && Number.isFinite(value.importe) && hasEstimateFlags(value) && isOptionalFlag(value.parado)
   && (value.politicaAsiento === 'sinAsiento' || value.politicaAsiento === 'asignacionAutomatica');
 const isTransfer = (value: unknown): boolean => isRecord(value) && isPlace(value.parada)
   && Number.isInteger(value.minutos);
@@ -59,7 +61,7 @@ const isPayment = (value: unknown): value is PagoResponseDto => isRecord(value)
 const isTicket = (value: unknown): boolean => isRecord(value) && nonEmpty(value.ticketId)
   && Number.isInteger(value.orden) && nonEmpty(value.servicioId) && nonEmpty(value.tramoId)
   && nonEmpty(value.origenNombre) && nonEmpty(value.destinoNombre) && typeof value.importe === 'number'
-  && (value.numeroAsiento === null || Number.isInteger(value.numeroAsiento)) && nonEmpty(value.qrOpaco);
+  && (value.numeroAsiento === null || Number.isInteger(value.numeroAsiento)) && nonEmpty(value.qrOpaco) && isOptionalFlag(value.parado);
 const isPurchase = (value: unknown): boolean => isRecord(value) && nonEmpty(value.compraId)
   && nonEmpty(value.intentoId) && nonEmpty(value.pagoId) && typeof value.importeTotal === 'number'
   && Array.isArray(value.tickets) && value.tickets.every(isTicket);
@@ -102,6 +104,68 @@ export function buildSeatSelection(tramos: TramoItinerarioDto[], chosen: Record<
   });
 }
 
+/** FIN-048: a single full leg makes the whole itinerary impossible to buy. */
+export function isSoldOut(itinerary: Pick<ItinerarioDto, 'tramos'>): boolean {
+  return itinerary.tramos.some(leg => leg.disponibilidad === 'completo');
+}
+
+/** Seat line of a search result leg. */
+export function searchSeatText(leg: Pick<TramoItinerarioDto, 'politicaAsiento' | 'disponibilidad'>): string {
+  if (leg.disponibilidad === 'completo') return 'Completo: no quedan lugares';
+  if (leg.disponibilidad === 'soloParados') return 'No quedan asientos: se viaja parado';
+  return `Asiento: ${politicaTexto[leg.politicaAsiento]}`;
+}
+
+type SeatsOfLeg = { state: string; plan?: AsientosServicioDto };
+
+/** A loaded plan that shows a seat. False while loading or after a failed load. */
+export function hasFreeSeat(load: SeatsOfLeg | undefined): boolean {
+  return load?.plan?.asientos.some(seat => seat.disponible) === true;
+}
+
+/** A loaded plan with every seat taken. It does not say whether there is standing room (the maximum may be 0). */
+export function isFullPlan(load: SeatsOfLeg | undefined): boolean {
+  const seats = load?.plan?.asientos;
+  return seats !== undefined && seats.length > 0 && seats.every(seat => !seat.disponible);
+}
+
+/**
+ * FIN-048: whether an ordinary 409 on this create means there are no places left: no seat was chosen (so none can be
+ * the reason) and a leg was already full, or standing had been accepted.
+ */
+export function noRoomOnConflict(selection: SeleccionTramoCompraDto[], fullLegs: number[], accepted: string): boolean {
+  return selection.every(item => item.numeroAsiento === undefined)
+    && (accepted !== '' || selection.some(item => fullLegs.includes(item.orden)));
+}
+
+/**
+ * FIN-048: legs the passenger has to accept to travel standing. A leg with a chosen seat never stands. Only the API
+ * rejection or the search say so; a free seat in the plan, newer than the search, means seated.
+ */
+export function standingLegs(
+  tramos: TramoItinerarioDto[], plans: Record<number, SeatsOfLeg | undefined>,
+  chosen: Record<number, number | undefined>, rejected: TramoParadoDto[],
+): TramoParadoDto[] {
+  return [...tramos].sort((a, b) => a.orden - b.orden).filter(leg => {
+    if (chosen[leg.orden] !== undefined) return false;
+    if (rejected.some(item => item.orden === leg.orden && item.servicioId === leg.servicioId)) return true;
+    return leg.disponibilidad === 'soloParados' && !hasFreeSeat(plans[leg.orden]);
+  }).map(leg => ({ orden: leg.orden, servicioId: leg.servicioId, origenNombre: leg.origen.nombre, destinoNombre: leg.destino.nombre }));
+}
+
+/** Identifies the exact legs an acceptance covers; '' when nobody stands. */
+export function standingKey(legs: Pick<TramoParadoDto, 'orden' | 'servicioId'>[]): string {
+  return legs.map(leg => `${leg.orden}:${leg.servicioId}`).join(',');
+}
+
+/** Seat part of a quote line. resumed/accepted: the attempt already holds a seat on a leg that is not standing. */
+export function legSeatText(leg: TramoItinerarioDto, chosen: number | undefined, resumed: boolean, accepted: boolean): string {
+  if (leg.politicaAsiento === 'sinAsiento') return 'sin asiento';
+  if (leg.parado) return 'Va parado';
+  if (chosen !== undefined) return `asiento ${chosen} elegido`;
+  return resumed || accepted ? 'con asiento' : 'asiento automático';
+}
+
 export class PurchaseService {
   private readonly authentication: IAuthenticationService;
 
@@ -122,14 +186,15 @@ export class PurchaseService {
   }
 
   // claveCreacion (optional) lets the UI repeat an ambiguous create with the identical request without a second hold.
-  async createAttempt(tramos: SeleccionTramoCompraDto[], claveCreacion?: string): Promise<PurchaseResult<IniciarIntentoCompraResponseDto>> {
+  async createAttempt(tramos: SeleccionTramoCompraDto[], claveCreacion?: string, aceptaParados = false): Promise<PurchaseResult<IniciarIntentoCompraResponseDto>> {
     if (tramos.length < 1 || tramos.some(item => !Number.isInteger(item.orden) || item.orden < 1 || !item.servicioId || !isSeatNumber(item.numeroAsiento))
       || (claveCreacion !== undefined && !isCreationKey(claveCreacion))) {
       return { ok: false, kind: 'error', message: 'El itinerario no contiene una selección válida.' };
     }
     const selection = tramos.map(({ orden, servicioId, numeroAsiento }) =>
       numeroAsiento === undefined ? { orden, servicioId } : { orden, servicioId, numeroAsiento });
-    const body = claveCreacion === undefined ? { tramos: selection } : { claveCreacion, tramos: selection };
+    const request = claveCreacion === undefined ? { tramos: selection } : { claveCreacion, tramos: selection };
+    const body = aceptaParados ? { ...request, aceptaParados: true } : request;
     const reply = await this.authentication.authorizedRequest({ method: 'POST', path: '/api/intentos-compra', body });
     if (reply.outcome === 'network' || reply.outcome === 'cancelled' || reply.outcome === 'invalidResponse') {
       return { ok: false, kind: 'ambiguous', message: ambiguousCreateMessage, status: reply.status };
@@ -139,6 +204,11 @@ export class PurchaseService {
     if (reply.status >= 200 && reply.status < 300) return isAttempt(reply.body)
       ? { ok: true, data: reply.body, status: reply.status }
       : { ok: false, kind: 'ambiguous', message: ambiguousCreateMessage, status: reply.status };
+    // Only legs that were requested without a chosen seat can stand; anything else is an ordinary conflict.
+    const standing = reply.status === 409 ? reply.tramosParados : undefined;
+    if (standing?.every(leg => selection.some(item => item.orden === leg.orden && item.servicioId === leg.servicioId && !('numeroAsiento' in item)))) {
+      return { ok: false, kind: 'standing', tramos: standing, message: standingMessage, status: 409 };
+    }
     if (reply.status === 409) return { ok: false, kind: 'conflict', message: seatConflictMessage, status: 409 };
     if (reply.status === 400 && reply.motivo === departedReason) return { ok: false, kind: 'departed', message: departedMessage, status: 400 };
     if (reply.status === 400) return { ok: false, kind: 'error', message: seatNotAllowedMessage, status: 400 };

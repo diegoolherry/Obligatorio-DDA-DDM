@@ -3,7 +3,7 @@ import {
   ActivityIndicator, Alert, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, Text, View,
 } from 'react-native';
 import type {
-  BusquedaItinerarioRequest, ItinerarioDto, ParadaDto, PoliticaAsiento, TramoItinerarioDto,
+  BusquedaItinerarioRequest, ItinerarioDto, ParadaDto, TramoItinerarioDto,
 } from '../../contracts/itinerary';
 import type { IItinerarySearchService } from '../../services/Itinerary/IItinerarySearchService';
 import { Banner } from '../ui/Banner';
@@ -13,6 +13,7 @@ import DateTimePicker, { type DateTimePickerEvent } from '@react-native-communit
 import { apiDateToDate, dateToApiDate, formatDisplayDate } from '../../utils/searchDate';
 import type { IAuthenticationService } from '../../services/Authentication/IAuthenticationService';
 import type { IntentoPendienteResponseDto } from '../../contracts/purchase';
+import { isSoldOut, searchSeatText } from '../../services/Purchase/PurchaseService';
 import type { PurchaseFinalization, PurchaseService } from '../../services/Purchase/PurchaseService';
 import { PurchaseFlow } from '../Purchase/PurchaseFlow';
 
@@ -27,11 +28,6 @@ type SearchState =
   | { status: 'error'; message: string }
   | { status: 'empty' }
   | { status: 'success'; results: ItinerarioDto[] };
-
-const seatText: Record<PoliticaAsiento, string> = {
-  sinAsiento: 'sin asiento asignado',
-  asignacionAutomatica: 'asignación automática',
-};
 
 function todayLocal(): string {
   return dateToApiDate(new Date());
@@ -395,7 +391,9 @@ function ItineraryCard({ itinerary, onPurchase }: { itinerary: ItinerarioDto; on
           <Leg leg={leg} />
         </View>
       ))}
-      <Button label="Comprar este viaje" onPress={onPurchase} />
+      {isSoldOut(itinerary)
+        ? <StatusBadge kind="error" label="Completo" />
+        : <Button label="Comprar este viaje" onPress={onPurchase} />}
     </View>
   );
 }
@@ -405,7 +403,7 @@ function Leg({ leg }: { leg: TramoItinerarioDto }) {
     <View className="gap-1 py-1">
       <Text className="text-base font-semibold text-ink-900">{leg.orden}. {leg.origen.nombre} → {leg.destino.nombre}</Text>
       <Text className="text-base text-ink-700">Sale {hour(leg.salida)}{leg.salidaEstimada ? ' (Hora estimada)' : ''} · Llega {hour(leg.llegada)}{leg.llegadaEstimada ? ' (Hora estimada)' : ''} · {money(leg.importe)}{leg.precioEstimado ? ' (Precio estimado)' : ''}</Text>
-      <Text className="text-base text-ink-700">Asiento: {seatText[leg.politicaAsiento]}</Text>
+      <Text className="text-base text-ink-700">{searchSeatText(leg)}</Text>
     </View>
   );
 }

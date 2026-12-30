@@ -44,6 +44,8 @@ export function SeatPicker({ title, load, chosen, mustConfirm, confirmed, disabl
   onChoose: (seat: number | undefined) => void; onRetry: () => void;
 }) {
   const choice = chosen === undefined ? 'Asignación automática del servidor' : `Asiento ${chosen} elegido`;
+  // FIN-048: with every seat taken there is nothing to choose or confirm; the purchase flow asks to accept standing.
+  const full = load.state === 'ready' && load.plan.asientos.length > 0 && load.plan.asientos.every(seat => !seat.disponible);
   return (
     <View className="gap-2 rounded-md border border-border-200 p-3">
       <Text className="text-base font-semibold text-ink-900">{title}</Text>
@@ -77,9 +79,9 @@ export function SeatPicker({ title, load, chosen, mustConfirm, confirmed, disabl
         </View>
       ))}
       <Text accessibilityLiveRegion="polite" className="text-sm text-ink-900">
-        {mustConfirm && !confirmed ? 'Falta confirmar este tramo: elegí un asiento o la asignación automática.' : choice}
+        {full ? 'No quedan asientos en este tramo.' : mustConfirm && !confirmed ? 'Falta confirmar este tramo: elegí un asiento o la asignación automática.' : choice}
       </Text>
-      {load.state !== 'error' || !load.noPlan ? (
+      {!full && (load.state !== 'error' || !load.noPlan) ? (
         <Button
           label={mustConfirm && !confirmed ? 'Confirmar asignación automática' : 'Dejar que el servidor asigne el asiento'}
           variant="secondary" disabled={disabled || (chosen === undefined && (!mustConfirm || confirmed))}

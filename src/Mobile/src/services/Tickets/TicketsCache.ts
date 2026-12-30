@@ -14,7 +14,7 @@ export interface CachedTickets {
 const key = 'berrutti:passenger-tickets:v1';
 const schemaVersion = 1;
 const ticketFields = ['ticketId', 'estado', 'servicioId', 'tramoId', 'origenNombre', 'destinoNombre', 'salida', 'llegada',
-  'politicaAsiento', 'numeroAsiento', 'qrOpaco', 'usadoUtc'];
+  'politicaAsiento', 'numeroAsiento', 'qrOpaco', 'usadoUtc', 'parado'];
 type Snapshot = CachedTickets & { schemaVersion: number; subject: string };
 
 function record(value: unknown): value is Record<string, unknown> {
@@ -25,14 +25,16 @@ function validTicket(value: unknown): value is TicketPasajeroDto {
   return record(value)
     && Object.keys(value).every(field => ticketFields.includes(field))
     && typeof value.ticketId === 'string' && value.ticketId.length > 0
-    && ['sinUsar', 'utilizado', 'vencido'].includes(String(value.estado))
+    && ['sinUsar', 'utilizado', 'vencido', 'anulado'].includes(String(value.estado))
     && typeof value.servicioId === 'string' && typeof value.tramoId === 'string'
     && typeof value.origenNombre === 'string' && typeof value.destinoNombre === 'string'
     && typeof value.salida === 'string' && typeof value.llegada === 'string'
     && ['sinAsiento', 'asignacionAutomatica'].includes(String(value.politicaAsiento))
     && (value.numeroAsiento === null || Number.isInteger(value.numeroAsiento))
     && typeof value.qrOpaco === 'string' && value.qrOpaco.length > 0
-    && (value.usadoUtc === null || typeof value.usadoUtc === 'string');
+    && (value.usadoUtc === null || typeof value.usadoUtc === 'string')
+    // FIN-048: absent in seated tickets and in caches written before this version.
+    && (value.parado === undefined || typeof value.parado === 'boolean');
 }
 
 function toList(value: unknown): ListaTicketsPasajeroDto | undefined {

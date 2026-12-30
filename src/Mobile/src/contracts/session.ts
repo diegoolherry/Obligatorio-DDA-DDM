@@ -1,3 +1,5 @@
+import type { TramoParadoDto } from './purchase';
+
 export type AuthenticationOutcome = 'success' | 'validation' | 'rejected' | 'unauthenticated'
   | 'denied' | 'conflict' | 'configuration' | 'server' | 'network' | 'invalidResponse' | 'busy' | 'cancelled';
 
@@ -34,4 +36,6 @@ export interface AuthorizedResult {
   body?: unknown;
   /** Plain-text reason of a 400 or 409, trimmed and bounded; compare it, do not display it. */
   motivo?: string;
+  /** FIN-048: legs of a 409 requiereViajarParado, validated and rebuilt; no other error body is exposed. */
+  tramosParados?: TramoParadoDto[];
 }

@@ -89,3 +89,32 @@ test('storage errors and malformed ticket snapshots fail closed', async () => {
   assert.equal(await cache.replace('subject-1', list), false);
   assert.equal(await cache.replace('subject-1', { vigentes: [{ ...ticket, payment: 'secret' }], anteriores: [] }), false);
 });
+
+test('FIN-048: a standing ticket is cached and read back offline; caches without the field keep loading', async () => {
+  const standing = { ...ticket, politicaAsiento: 'asignacionAutomatica', parado: true };
+  const store = storage();
+  const cache = new TicketsCache(store, () => '2026-12-06T12:00:00.000Z');
+  assert.equal(await cache.replace('subject-1', { vigentes: [standing], anteriores: [] }), true);
+  assert.deepEqual((await new TicketsCache(store).load('subject-1')).data.vigentes, [standing]);
+  // Snapshot exactly as the installed version wrote it (no «parado» key).
+  const installed = storage(JSON.stringify({ schemaVersion: 1, subject: 'subject-1', updatedAt: '2026-12-01T00:00:00.000Z', data: list }));
+  assert.deepEqual((await new TicketsCache(installed).load('subject-1')).data, list);
+  assert.equal(await cache.replace('subject-1', { vigentes: [{ ...ticket, parado: 'si' }], anteriores: [] }), false);
+});
+
+test('a voided ticket is cached and read back as voided, so it does not keep newer tickets out; unknown states are rejected', async () => {
+  const voided = { ...ticket, ticketId: 'T-2', estado: 'anulado' };
+  const standing = { ...ticket, ticketId: 'T-3', politicaAsiento: 'asignacionAutomatica', parado: true };
+  const data = { vigentes: [standing], anteriores: [voided] };
+  const store = storage();
+  assert.equal(await new TicketsCache(store).replace('subject-1', data), true);
+  assert.deepEqual((await new TicketsCache(store).load('subject-1')).data, data);
+  assert.equal(await new TicketsCache(store).replace('subject-1', { vigentes: [], anteriores: [{ ...ticket, estado: 'otro' }] }), false);
+});
+
+test('an unknown ticket key invalidates the copy on save and on load', async () => {
+  const data = { vigentes: [{ ...ticket, extra: 1 }], anteriores: [] };
+  assert.equal(await new TicketsCache(storage()).replace('subject-1', data), false);
+  const saved = storage(JSON.stringify({ schemaVersion: 1, subject: 'subject-1', updatedAt: '2026-12-01T00:00:00.000Z', data }));
+  assert.equal(await new TicketsCache(saved).load('subject-1'), undefined);
+});

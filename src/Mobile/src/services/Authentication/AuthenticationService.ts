@@ -4,6 +4,7 @@ import type { RolIngreso } from '../../contracts/authentication';
 import type {
   AuthenticationResult, AuthorizedRequest, AuthorizedResult, SessionState,
 } from '../../contracts/session';
+import type { TramoParadoDto } from '../../contracts/purchase';
 
 type Operation = 'ingreso' | 'salida' | 'prueba-pasajero' | 'prueba-cobrador';
 const requiredEmail = 'El correo es obligatorio.';
@@ -75,14 +76,42 @@ function queryString(query: Record<string, number> | undefined): string | undefi
 }
 
 const maxReasonLength = 300;
+const maxStandingBodyLength = 8192;
+const maxStandingLegs = 10;
+const maxStopNameLength = 200;
+const boundedName = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= maxStopNameLength;
+/**
+ * FIN-048: the legs of a 409 requiereViajarParado, the only object body of an error that is read.
+ * The legs are rebuilt field by field, so neither the server message nor any other property leaves the session.
+ */
+function standingLegsOf(text: string): TramoParadoDto[] | undefined {
+  if (text.length > maxStandingBodyLength) return undefined;
+  let value: unknown;
+  try { value = JSON.parse(text); } catch { return undefined; }
+  if (!record(value) || value.codigo !== 'requiereViajarParado' || !Array.isArray(value.tramos)
+    || value.tramos.length < 1 || value.tramos.length > maxStandingLegs) return undefined;
+  const legs: TramoParadoDto[] = [];
+  for (const item of value.tramos as unknown[]) {
+    if (!record(item)) return undefined;
+    const { orden, servicioId, origenNombre, destinoNombre } = item;
+    if (typeof orden !== 'number' || !Number.isInteger(orden) || orden < 1 || legs.some(leg => leg.orden === orden)
+      || typeof servicioId !== 'string' || !/^[A-Za-z0-9-]{1,50}$/.test(servicioId)
+      || !boundedName(origenNombre) || !boundedName(destinoNombre)) return undefined;
+    legs.push({ orden, servicioId, origenNombre, destinoNombre });
+  }
+  return legs;
+}
 /** Text of a 400 or 409: text/plain, or a JSON string when the API negotiates JSON. Objects are never a reason. */
-async function textReason(response: Response): Promise<string | undefined> {
+async function errorDetail(response: Response): Promise<{ motivo?: string; tramosParados?: TramoParadoDto[] }> {
   try {
     const text = (await response.text()).trim();
+    const tramosParados = response.status === 409 && text.startsWith('{') ? standingLegsOf(text) : undefined;
+    if (tramosParados) return { tramosParados };
     const value: unknown = text.startsWith('"') ? JSON.parse(text)
       : response.headers.get('content-type')?.startsWith('text/plain') && !/^[{[]/.test(text) ? text : undefined;
-    return typeof value === 'string' && value ? value.slice(0, maxReasonLength) : undefined;
-  } catch { return undefined; }
+    return typeof value === 'string' && value ? { motivo: value.slice(0, maxReasonLength) } : {};
+  } catch { return {}; }
 }
 
 const maxJwtLength = 4096;
@@ -325,9 +354,9 @@ export class AuthenticationService implements IAuthenticationService {
           return { outcome: 'unauthenticated', status };
         }
         if (status === 400 || status === 409) {
-          const motivo = await textReason(response);
+          const detail = await errorDetail(response);
           if (generation !== this.generation || controller.signal.aborted) return { outcome: 'cancelled' };
-          return motivo === undefined ? { outcome: 'response', status } : { outcome: 'response', status, motivo };
+          return { outcome: 'response', status, ...detail };
         }
         if (status !== 200 && status !== 201) return { outcome: 'response', status };
         let body: unknown;
