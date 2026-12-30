@@ -2698,6 +2698,36 @@
         "Pruebas automatizadas cubren los contratos, la aceptación, la caché y la validación; typecheck pasa, el recorrido en dispositivo se describe en el PR y la documentación se actualiza."
       ],
       "evidence": "PR: pendiente; commits f16d8de, 638c5c7 y el de los últimos ajustes (rama feat/fin-048-03-mobile-parados); FIN-048-01 mergeada en el PR #253, sin estar en done.\n277 pruebas de tests/Mobile* (con la de pantalla, tras npm ci en una copia temporal) y npm run typecheck: exit 0.\nVerificación independiente aprobada en la segunda ronda (138 escenarios sentados idénticos), anterior a la regla de pedir aceptación antes de todo pago nuevo; recorrido en dispositivo y aprobación de Diego pendientes."
+    },
+    {
+      "id": "FIN-050",
+      "name": "Builds y pruebas en CI en cada PR",
+      "description": "Workflow de GitHub Actions que compila API y Web y ejecuta las suites .NET, Node y MySQL, sin cambiar pruebas ni código de producto.",
+      "priority": "alta",
+      "area": [
+        "API",
+        "Web",
+        "Mobile",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-30T15:37:20-03:00",
+      "startedAt": "2026-12-30T15:37:20-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "docs-validation.yml queda como está; un workflow nuevo corre en cada PR a main, en push a main y a mano.",
+        "Compila API y Web en Release con las advertencias como error.",
+        "Corre todas las suites .NET offline, el typecheck de Mobile y las suites Node.",
+        "Corre las suites MySQL contra una instancia descartable, siempre incluidas las de autorización, pagos, QR, abonos y concurrencia.",
+        "Muestra qué suite falló, sigue con las demás y termina en error.",
+        "Falla si una carpeta de tests/ no se ejecuta ni está excluida con un motivo; una suite nueva como tests/WebCounter queda cubierta sola.",
+        "Usa permisos mínimos, sin secretos ni pull_request_target, con timeouts y cancelación de corridas viejas, gastando pocos minutos."
+      ],
+      "evidence": "PR y corrida real en GitHub: pendientes (rama ci/fin-050-pruebas-ci).\nLocal en Windows: ejecutor 41/41, typecheck y Release sin advertencias; offline 38 suites OK y MySqlInspection (Node) falla igual que en la base; las 9 recetas MySQL pasaron en MySQL 26.7 descartable (copia con el puerto cambiado).\nVerificación independiente y aprobación de Diego: pendientes."
     }
   ]
 }
