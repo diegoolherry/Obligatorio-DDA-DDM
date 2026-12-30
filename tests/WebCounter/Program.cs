@@ -1,5 +1,8 @@
 // FIN-045-03: venta de mostrador en la Web, sobre los componentes renderizados.
 using System.Text.Json;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
+using Web_App.Components.Layout;
 using Web_App.Components.Pages.Vendedor;
 using Web_App.Services.Abonos;
 
@@ -17,7 +20,8 @@ foreach (var caso in new Func<Action<bool, string>, Task>[]
 {
     Casos.Acceso, Casos.VentaSentada, Casos.DatosOpcionalesYNuevaVenta, Casos.AsientoElegido, Casos.Parado, Casos.PlanoLlenoSinAviso,
     Casos.DosTramos, Casos.ImporteCambiado, Casos.RespuestaPerdida, Casos.SesionVencida, Casos.DobleClic, Casos.ContenidoNuevoClaveNueva,
-    Casos.Rechazos, Casos.Reimpresion
+    Casos.Rechazos, Casos.Reimpresion, Casos.ConcurrenteTrasRespuestaPerdida, Casos.EstadosAjenosTrasRespuestaPerdida,
+    Casos.AvisoAlSalir
 })
 {
     try { await caso(Check); }
@@ -441,6 +445,132 @@ static class Casos
             check(m.P.Texto.Contains("No pudimos cargar los asientos") && Confirmar(m.P) is null && m.P.Boton("Reintentar asientos") is not null && !m.P.Texto.Contains("compra"),
                 "a failed seat map can be retried and nothing can be sold meanwhile");
         }
+    }
+
+    static Task<(int, string)> Cortada() => Task.FromException<(int, string)>(new TaskCanceledException());
+    const string NoSabemos = "No sabemos si la venta se registró";
+    const string Reintentar = "Reintentar la misma venta";
+
+    public static async Task ConcurrenteTrasRespuestaPerdida(Action<bool, string> check)
+    {
+        var intentos = 0;
+        await using var m = await AbrirAsync((c, _) => c == Ventas
+            ? ++intentos switch { 1 => Cortada(), 2 => R(409, Codigo("ventaConcurrente")), _ => R(200, Sentada) } : null);
+        var p = m.P;
+        await ElegirAsync(p);
+        await p.Clic(Confirmar(p));
+        await p.Clic(p.Boton(Reintentar));
+        check(p.Texto.Contains(NoSabemos) && !p.Texto.Contains("No se vendió") && p.Boton(Reintentar) is not null && Tickets(p).Count == 0,
+            "a busy retry after a lost response never claims nothing was sold");
+        await p.Clic(p.Boton(Reintentar));
+        var cuerpos = m.Api.Pedidos.Where(x => x.Clave == Ventas).Select(x => x.Cuerpo).ToList();
+        check(cuerpos.Count == 3 && cuerpos.Distinct().Count() == 1, "it keeps the same key and body");
+        check(Tickets(p).Count == 1 && p.Texto.Contains("Venta CO-12 registrada.") && p.Boton(Reintentar) is null, "and ends in a single registered sale");
+
+        await using var s = await AbrirAsync((c, _) => c == Ventas ? R(409, Codigo("ventaConcurrente")) : null);
+        await ElegirAsync(s.P);
+        await s.P.Clic(Confirmar(s.P));
+        check(s.P.Texto.Contains("No se vendió: otra operación estaba usando los mismos datos. Reintentá la misma venta.") && !s.P.Texto.Contains(NoSabemos),
+            "without a lost response the busy message is unchanged");
+    }
+
+    public static async Task EstadosAjenosTrasRespuestaPerdida(Action<bool, string> check)
+    {
+        foreach (var (status, body) in new[] { (408, ""), (429, ""), (302, ""), (409, ""), (409, Codigo("otroCodigo")) })
+        {
+            var intentos = 0;
+            await using var m = await AbrirAsync((c, _) => c == Ventas ? ++intentos switch { 1 => Cortada(), 2 => R(status, body), _ => R(200, Sentada) } : null);
+            var p = m.P;
+            await ElegirAsync(p);
+            await p.Clic(Confirmar(p));
+            await p.Clic(p.Boton(Reintentar));
+            var nombre = $"{status} {body} after a lost response";
+            check(p.Texto.Contains(NoSabemos) && !p.Texto.Contains("No se vendió") && p.Boton(Reintentar) is not null && Confirmar(p) is null,
+                nombre + " is still unknown");
+            await p.Clic(p.Boton(Reintentar));
+            var cuerpos = m.Api.Pedidos.Where(x => x.Clave == Ventas).Select(x => x.Cuerpo).ToList();
+            check(cuerpos.Count == 3 && cuerpos.Distinct().Count() == 1 && Tickets(p).Count == 1, nombre + " keeps the key");
+        }
+        foreach (var (status, body) in new[]
+        {
+            (400, "\"El importe esperado es obligatorio.\""), (404, ""),
+            (409, """{"codigo":"importeCambiado","mensaje":"El importe cambió.","importeActual":350.00}"""),
+            (409, RechazoParados()), (409, Codigo("asientoNoDisponible")), (409, Codigo("servicioYaSalio")), (409, Codigo("claveReutilizada")),
+        })
+        {
+            var intentos = 0;
+            await using var m = await AbrirAsync((c, _) => c == Ventas ? ++intentos == 1 ? Cortada() : R(status, body) : null);
+            await ElegirAsync(m.P);
+            await m.P.Clic(Confirmar(m.P));
+            await m.P.Clic(m.P.Boton(Reintentar));
+            check(m.P.Boton(Reintentar) is null && !m.P.Texto.Contains(NoSabemos) && Tickets(m.P).Count == 0,
+                $"{status} {body} is definitive even after a lost response");
+        }
+        foreach (var codigo in new[] { "vendedorSinAgencia", "vendedorNoAutorizado" })
+        {
+            var intentos = 0;
+            await using var m = await AbrirAsync((c, _) => c == Ventas ? ++intentos == 1 ? Cortada() : R(403, Codigo(codigo)) : null);
+            await ElegirAsync(m.P);
+            await m.P.Clic(Confirmar(m.P));
+            await m.P.Clic(m.P.Boton(Reintentar));
+            check(m.P.Boton(Reintentar) is not null && m.P.Texto.Contains(NoSabemos), codigo + " after a lost response keeps the pending sale");
+        }
+    }
+
+    // El aviso del navegador antes de recargar o cerrar: se observa en las llamadas de NavigationLock.
+    static int Activaciones(ApiFalsa api) => api.Llamadas.Count(x => x.EndsWith(".enableNavigationPrompt"));
+    static bool Pregunta(ApiFalsa api) =>
+        api.Llamadas.LastOrDefault(x => x.EndsWith("NavigationPrompt"))?.EndsWith(".enableNavigationPrompt") == true;
+
+    public static async Task AvisoAlSalir(Action<bool, string> check)
+    {
+        var intentos = 0;
+        await using var m = await AbrirAsync((c, _) => c == Ventas ? ++intentos switch { 1 => R(500, ""), 2 => R(401, ""), _ => R(200, Sentada) } : null);
+        var enMostrador = true;
+        RenderFragment cuerpo = b => { if (enMostrador) { b.OpenComponent<Mostrador>(0); b.CloseComponent(); } };
+        Task<Pantalla> Abrir() => m.Api.MontarAsync(typeof(MainLayout), new() { ["Body"] = cuerpo });
+
+        var p = await Abrir();
+        await ElegirAsync(p);
+        check(!Pregunta(m.Api), "nothing is asked without a pending sale");
+        await p.Clic(Confirmar(p));
+        check(Pregunta(m.Api) && Activaciones(m.Api) == 1, "a pending sale asks before leaving, with a single lock");
+        await p.Clic(p.Boton(Reintentar));
+        check(!m.Api.Sesion.Estado.Autenticada && Pregunta(m.Api), "it keeps asking after the session is lost");
+
+        enMostrador = false;
+        var antes = Activaciones(m.Api);
+        await Abrir();
+        check(Activaciones(m.Api) == antes + 1 && Pregunta(m.Api), "it asks on pages other than the counter");
+
+        await m.Api.IngresarAsync("vendedor", new string('B', 42) + "A");
+        enMostrador = true;
+        antes = Activaciones(m.Api);
+        var ajena = await Abrir();
+        check(ajena.Boton(Reintentar) is null && Activaciones(m.Api) == antes + 1 && Pregunta(m.Api), "it asks after signing in as another account");
+
+        await m.Api.SalirAsync();
+        await m.Api.IngresarAsync("vendedor");
+        var propia = await Abrir();
+        check(Pregunta(m.Api), "the owner is still asked before retrying");
+        await propia.Clic(propia.Boton(Reintentar));
+        check(Tickets(propia).Count == 1 && !Pregunta(m.Api), "it stops asking when the sale resolves");
+
+        // La respuesta llega cuando el vendedor ya está en otra página.
+        var espera = new TaskCompletionSource<(int, string)>();
+        await using var n = await AbrirAsync((c, _) => c == Ventas ? espera.Task : null);
+        var lejos = true;
+        RenderFragment otroCuerpo = b => { if (lejos) { b.OpenComponent<Mostrador>(0); b.CloseComponent(); } };
+        var q = await n.Api.MontarAsync(typeof(MainLayout), new() { ["Body"] = otroCuerpo });
+        await ElegirAsync(q);
+        var envio = q.Clic(Confirmar(q));
+        check(Pregunta(n.Api), "it asks while the sale is being sent");
+        lejos = false;
+        await q.Dispatcher.InvokeAsync(() => n.Api.Servicios.GetRequiredService<NavigationManager>().NavigateTo("horarios"));
+        check(q.Buscar("select", "id", "venta-origen") is null && Pregunta(n.Api), "and still asks from another page");
+        espera.SetResult((201, Sentada));
+        await envio;
+        check(!Pregunta(n.Api), "it stops asking when the sale resolves away from the counter");
     }
 
     public static async Task Reimpresion(Action<bool, string> check)

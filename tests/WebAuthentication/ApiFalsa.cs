@@ -35,7 +35,7 @@ sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
         services.AddScoped<Web_App.Services.Operational.BusquedaItinerariosCliente>();
         services.AddScoped<Web_App.Services.Operational.AdministracionOperativaCliente>();
         // Por nombre: en las pruebas previas a FIN-045-03 estos servicios todavía no existían.
-        foreach (var nombre in new[] { "Operational.MostradorCliente", "Operational.VentasEnCurso" })
+        foreach (var nombre in new[] { "Operational.MostradorCliente", "Operational.VentasEnCurso", "Assistant.AsistenteCliente" })
             if (typeof(ISesionCliente).Assembly.GetType("Web_App.Services." + nombre) is { } tipo) services.AddScoped(tipo);
         _proveedor = services.BuildServiceProvider();
         _alcance = _proveedor.CreateAsyncScope();
@@ -84,7 +84,11 @@ sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
     private sealed class Navegacion : NavigationManager
     {
         public Navegacion() => Initialize("https://web.example.invalid/", "https://web.example.invalid/");
-        protected override void NavigateToCore(string uri, bool forceLoad) { }
+        protected override void NavigateToCore(string uri, bool forceLoad)
+        {
+            Uri = ToAbsoluteUri(uri).ToString();
+            NotifyLocationChanged(false);
+        }
     }
 
     private sealed class SinNavegador(List<string> focos, List<string> llamadas) : IJSRuntime

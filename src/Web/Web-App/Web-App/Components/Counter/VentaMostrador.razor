@@ -14,9 +14,6 @@
 @inject VentasEnCurso Ventas
 @inject TimeProvider Reloj
 
-@* Recargar o cerrar la pestaña perdería la clave de una venta sin confirmar: el navegador pregunta antes. *@
-<NavigationLock ConfirmExternalNavigation="@(_venta.SinConfirmar is not null)" />
-
 @if (_venta.Registrada is { } registrada)
 {
     <h2 class="h3" tabindex="-1" @ref="_tituloVendido">@($"Venta {registrada.Venta.VentaId} registrada. Cobrado: {Precio(registrada.Venta.ImporteTotal)}.")</h2>
@@ -434,14 +431,15 @@ else
             pendiente.SinRespuesta = true;
             pendiente.Aviso = null;
         }
+        else if (pendiente.SinRespuesta && !RechazaLaVenta(resultado))
+        {
+            // Solo un rechazo de la venta dice qué pasó con el envío anterior. El 401 y el 403 son de la cuenta.
+            pendiente.Aviso = resultado.EstadoHttp is 401 or 403
+                ? (resultado.Motivo ?? "No se pudo comprobar la venta.") + " " + SinSaber : null;
+        }
         else if (resultado.Codigo == "ventaConcurrente")
         {
             pendiente.Aviso = "No se vendió: otra operación estaba usando los mismos datos. Reintentá la misma venta.";
-        }
-        else if (pendiente.SinRespuesta && resultado.EstadoHttp is 401 or 403)
-        {
-            // El rechazo es de la cuenta, no de la venta: no dice qué pasó con el envío anterior.
-            pendiente.Aviso = (resultado.Motivo ?? "No se pudo comprobar la venta.") + " " + SinSaber;
         }
         else
         {
@@ -450,6 +448,12 @@ else
         }
         await AlCambiar.InvokeAsync();
     }
+
+    // La API busca la clave antes de cotizar: sus 400, 404 y estos códigos confirman que no hay venta que esperar.
+    // «ventaConcurrente» no: el primer envío puede estar todavía registrándose.
+    private static bool RechazaLaVenta(ResultadoVenta resultado) => resultado.EstadoHttp is 400 or 404
+        || (resultado.EstadoHttp == 409 && resultado.Codigo is "importeCambiado" or "requiereViajarParado"
+            or "asientoNoDisponible" or "servicioYaSalio" or "claveReutilizada");
 
     private async Task RechazarAsync(VentaPorConfirmar pendiente, ResultadoVenta resultado)
     {

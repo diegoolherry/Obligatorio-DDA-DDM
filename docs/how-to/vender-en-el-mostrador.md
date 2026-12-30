@@ -20,14 +20,15 @@ Aparece el aviso **Va parado** con los tramos. Antes de cobrar, decile al pasaje
 
 | Lo que ves | Qué hacer |
 | --- | --- |
-| «No sabemos si la venta se registró» | No cobres de nuevo ni empieces otra. Tocá **Reintentar la misma venta**: no se duplica. |
+| «No sabemos si la venta se registró» | No cobres de nuevo ni empieces otra. Tocá **Reintentar la misma venta**: no se duplica. Sigue apareciendo mientras un reintento no aclare qué pasó. |
+| «No se vendió: otra operación estaba usando los mismos datos» | Tocá **Reintentar la misma venta**, sin cobrar de nuevo. |
 | «El importe cambió de … a …» | No se vendió. Avisá el importe nuevo, ajustá el efectivo, marcá la confirmación y volvé a confirmar. |
 | «Ese lugar ya no está disponible» | No se vendió. Elegí otro asiento y confirmá. |
 | «No quedan lugares para este viaje» | No se vendió. Devolvé el efectivo u ofrecé otro viaje. |
 | «El servicio ya salió» | No se vendió. Elegí otro viaje. |
 | «Necesitás ingresar» | Volvé a ingresar con la misma cuenta. Si quedó una venta sin confirmar, reintentala. |
 
-**No recargues ni cierres la pestaña con una venta sin confirmar.** El navegador pregunta antes. Si la recargás, la Web ya no puede reintentarla ni saber su número: pedile a la administración que revise antes de cobrar o vender de nuevo.
+**No recargues ni cierres la pestaña con una venta sin confirmar.** El navegador pregunta antes, en cualquier página de la Web, también si venció la sesión o ingresó otra cuenta en la misma pestaña. Si la recargás, la Web ya no puede reintentarla ni saber su número: pedile a la administración que revise antes de cobrar o vender de nuevo.
 
 ## Imprimir y reimprimir
 
