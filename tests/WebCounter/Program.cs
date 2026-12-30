@@ -21,7 +21,7 @@ foreach (var caso in new Func<Action<bool, string>, Task>[]
     Casos.Acceso, Casos.VentaSentada, Casos.DatosOpcionalesYNuevaVenta, Casos.AsientoElegido, Casos.Parado, Casos.PlanoLlenoSinAviso,
     Casos.DosTramos, Casos.ImporteCambiado, Casos.RespuestaPerdida, Casos.SesionVencida, Casos.DobleClic, Casos.ContenidoNuevoClaveNueva,
     Casos.Rechazos, Casos.Reimpresion, Casos.ConcurrenteTrasRespuestaPerdida, Casos.EstadosAjenosTrasRespuestaPerdida,
-    Casos.AvisoAlSalir
+    Casos.AvisoAlSalir, Casos.RechazoEnOtraPagina
 })
 {
     try { await caso(Check); }
@@ -571,6 +571,159 @@ static class Casos
         espera.SetResult((201, Sentada));
         await envio;
         check(!Pregunta(n.Api), "it stops asking when the sale resolves away from the counter");
+    }
+
+    // Mostrador dentro del layout: «Ir» cambia de página como la navegación del circuito.
+    sealed class Circuito(Mostrador_ m, Func<bool, Task> ir, Pantalla q) : IAsyncDisposable
+    {
+        public ApiFalsa Api => m.Api;
+        public Pantalla P = q;
+        public Task Ir(bool mostrador) => ir(mostrador);
+        public ValueTask DisposeAsync() => m.DisposeAsync();
+    }
+
+    static async Task<Circuito> CircuitoAsync(Func<string, string?, Task<(int, string)>?> ruta)
+    {
+        var m = await AbrirAsync(ruta);
+        var enMostrador = true;
+        RenderFragment cuerpo = b => { if (enMostrador) { b.OpenComponent<Mostrador>(0); b.CloseComponent(); } };
+        var q = await m.Api.MontarAsync(typeof(MainLayout), new() { ["Body"] = cuerpo });
+        return new(m, async mostrador =>
+        {
+            enMostrador = mostrador;
+            await q.Dispatcher.InvokeAsync(() => m.Api.Servicios.GetRequiredService<NavigationManager>().NavigateTo(mostrador ? "mostrador" : "horarios"));
+        }, q);
+    }
+
+    // Confirma la venta, se va a otra página y ahí llega la respuesta.
+    static async Task ResolverLejosAsync(Circuito c, TaskCompletionSource<(int, string)> espera, (int, string) respuesta)
+    {
+        var envio = c.P.Clic(Confirmar(c.P));
+        await c.Ir(false);
+        espera.SetResult(respuesta);
+        await envio;
+    }
+
+    public static async Task RechazoEnOtraPagina(Action<bool, string> check)
+    {
+        const string Cambio = "El importe cambió de $ 300,00 a $ 350,00. No se vendió nada.";
+        const string Ocupado = "Ese lugar ya no está disponible. No se vendió nada.";
+        var importe = (409, """{"codigo":"importeCambiado","mensaje":"El importe cambió.","importeActual":350.00}""");
+
+        var espera = new TaskCompletionSource<(int, string)>();
+        var envios = 0;
+        await using (var c = await CircuitoAsync((r, _) => r == Ventas ? ++envios == 1 ? espera.Task : R(201, Sentada) : null))
+        {
+            await ElegirAsync(c.P);
+            await c.P.Cambiar(c.P.Buscar("input", "id", "venta-nombre"), "Ana");
+            await c.P.Clic(c.P.Buscar("button", "aria-label", "Asiento 3, disponible"));
+            var antes = c.Api.Pedidos.Count;
+            await ResolverLejosAsync(c, espera, importe);
+            check(c.Api.Pedidos.Count == antes + 1 && !Pregunta(c.Api), "a rejection away from the counter calls nothing else and asks nothing on reload");
+            await c.Ir(true);
+            check(c.P.Texto.Contains(Cambio) && Confirmar(c.P, "$ 350,00")?.Deshabilitado == true
+                && c.P.Buscar("input", "id", "venta-nombre")?.Valor("value") == "Ana", "coming back shows the changed price on the sent trip");
+            await c.Ir(false);
+            await c.Ir(true);
+            check(!c.P.Texto.Contains("No se vendió") && Confirmar(c.P, "$ 350,00") is null, "it is not shown on a later visit");
+        }
+
+        espera = new();
+        envios = 0;
+        await using (var c = await CircuitoAsync((r, _) => r == Ventas ? ++envios == 1 ? espera.Task : R(201, Sentada) : null))
+        {
+            await ElegirAsync(c.P);
+            await c.P.Clic(c.P.Buscar("button", "aria-label", "Asiento 3, disponible"));
+            await ResolverLejosAsync(c, espera, importe);
+            await c.Ir(true);
+            await c.P.Marcar(Casillero(c.P), true);
+            await c.P.Clic(Confirmar(c.P, "$ 350,00"));
+            var cuerpos = Cuerpos(c.Api);
+            check(cuerpos.Count == 2 && cuerpos[1].GetProperty("tramos")[0].GetProperty("numeroAsiento").GetRawText() == "3" && Tickets(c.P).Count == 1,
+                "the chosen seat is restored with the sent trip");
+            await c.P.Clic(c.P.Boton("Nueva venta"));
+            check(!c.P.Texto.Contains("No se vendió"), "it is not shown after a new sale");
+        }
+
+        espera = new();
+        await using (var c = await CircuitoAsync((r, _) => r == Ventas ? espera.Task : null))
+        {
+            await ElegirAsync(c.P);
+            await c.P.Clic(c.P.Buscar("button", "aria-label", "Asiento 2, disponible"));
+            await ResolverLejosAsync(c, espera, (409, Codigo("asientoNoDisponible")));
+            await c.Api.SalirAsync();
+            await c.Api.IngresarAsync("vendedor", new string('B', 42) + "A");
+            await c.Ir(true);
+            check(!c.P.Texto.Contains("No se vendió") && Confirmar(c.P) is null, "another account does not see the rejection");
+            await c.Ir(false);
+            await c.Api.SalirAsync();
+            await c.Api.IngresarAsync("vendedor");
+            await c.Ir(true);
+            check(c.P.Texto.Contains(Ocupado) && Confirmar(c.P) is not null, "the owner sees the lost seat on the sent trip");
+            await BuscarAsync(c.P);
+            check(!c.P.Texto.Contains("No se vendió"), "it is not shown after a new search");
+            await c.Ir(false);
+            await c.Ir(true);
+            check(!c.P.Texto.Contains("No se vendió"), "nor on a later visit");
+        }
+
+        foreach (var (respuesta, texto) in new[]
+        {
+            ((409, Codigo("servicioYaSalio")), "El servicio ya salió. No se vendió nada."),
+            ((409, RechazoParados()), "No quedan asientos. No se vendió nada."),
+            ((403, Codigo("vendedorSinAgencia", "Sin agencia.")), "No se vendió nada."),
+        })
+        {
+            espera = new();
+            await using var c = await CircuitoAsync((r, _) => r == Ventas ? espera.Task : null);
+            await ElegirAsync(c.P);
+            await ResolverLejosAsync(c, espera, respuesta);
+            await c.Ir(true);
+            check(c.P.Texto.Contains(texto), "resolved away: " + texto);
+        }
+
+        espera = new();
+        await using (var c = await CircuitoAsync((r, _) => r == Ventas ? espera.Task : null))
+        {
+            await ElegirAsync(c.P);
+            await ResolverLejosAsync(c, espera, (201, Sentada));
+            await c.Ir(true);
+            check(Tickets(c.P).Count == 1 && !c.P.Texto.Contains("No se vendió"), "a sale completed away still shows its tickets");
+        }
+
+        // Vuelve antes de que llegue la respuesta.
+        espera = new();
+        await using (var c = await CircuitoAsync((r, _) => r == Ventas ? espera.Task : null))
+        {
+            await ElegirAsync(c.P);
+            var envio = c.P.Clic(Confirmar(c.P));
+            await c.Ir(false);
+            await c.Ir(true);
+            espera.SetResult(importe);
+            await envio;
+            check(c.P.Texto.Contains(Cambio) && c.P.Boton(Reintentar) is null, "back before the answer: the rejection shows when it arrives");
+            check(c.P.Boton("Reimprimir una venta") is { Deshabilitado: false }, "and the page stops treating the sale as pending");
+        }
+
+        // Vuelve y reintenta: mientras el reintento está en vuelo, el primer rechazo no abre el formulario.
+        espera = new();
+        var segunda = new TaskCompletionSource<(int, string)>();
+        envios = 0;
+        await using (var c = await CircuitoAsync((r, _) => r == Ventas ? ++envios == 1 ? espera.Task : segunda.Task : null))
+        {
+            await ElegirAsync(c.P);
+            var envio = c.P.Clic(Confirmar(c.P));
+            await c.Ir(false);
+            await c.Ir(true);
+            var reintento = c.P.Clic(c.P.Boton(Reintentar));
+            espera.SetResult(importe);
+            await envio;
+            check(c.P.Buscar("select", "id", "venta-origen") is null && !c.P.Texto.Contains("No se vendió") && Pregunta(c.Api),
+                "the sale stays pending while a retry is in flight");
+            segunda.SetResult(importe);
+            await reintento;
+            check(c.P.Texto.Contains(Cambio) && !Pregunta(c.Api), "and the retry's answer shows the rejection");
+        }
     }
 
     public static async Task Reimpresion(Action<bool, string> check)

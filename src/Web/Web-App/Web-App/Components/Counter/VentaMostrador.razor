@@ -13,6 +13,7 @@
 @inject CompraCliente Asientos
 @inject VentasEnCurso Ventas
 @inject TimeProvider Reloj
+@implements IDisposable
 
 @if (_venta.Registrada is { } registrada)
 {
@@ -245,8 +246,9 @@ else
     private readonly HashSet<int> _informados = [];
     private bool _aceptaParados, _sinLugar, _confirmaImporte;
     private decimal? _importeNuevo, _importeAnterior;
-    private bool _buscando, _cargandoAsientos, _enviando, _enfocarVendido, _enfocarOrigen;
+    private bool _buscando, _cargandoAsientos, _enviando, _enfocarVendido, _enfocarOrigen, _descartada;
     private ElementReference _tituloVendido;
+    private Func<Task>? _avisar;
     private InputSelect<string>? _origen;
 
     private decimal Importe => _importeNuevo ?? _viaje?.PrecioTotal ?? 0;
@@ -271,8 +273,40 @@ else
     {
         _venta = Ventas.De(Sesion.IdentificadorUsuario ?? "");
         _form.Fecha = MesesAbono.HoyUruguay(Reloj);
+        _venta.AlResolverAfuera = _avisar = () => InvokeAsync(async () =>
+        {
+            await MostrarRechazoAsync();
+            StateHasChanged();
+        });
         await CargarParadasAsync();
+        await MostrarRechazoAsync();
     }
+
+    private async Task MostrarRechazoAsync()
+    {
+        if (_enviando || _venta.SinConfirmar is not null || _venta.Rechazo is not var (pendiente, resultado)) return;
+        _venta.Rechazo = null;
+        QuitarViaje();
+        _form = FormularioDe(pendiente.Viaje);
+        foreach (var tramo in pendiente.Solicitud.Tramos)
+            if (tramo.NumeroAsiento is int numero) _elegidos[tramo.Orden] = numero;
+        _informados.UnionWith(pendiente.Avisados);
+        _importeNuevo = pendiente.Solicitud.ImporteEsperado;
+        await RechazarAsync(pendiente, resultado);
+    }
+
+    public void Dispose()
+    {
+        _descartada = true;
+        if (_venta.AlResolverAfuera == _avisar) _venta.AlResolverAfuera = null;
+    }
+
+    private static Formulario FormularioDe(ItinerarioDto viaje) => new()
+    {
+        OrigenId = viaje.Tramos[0].Origen.Id ?? "",
+        DestinoId = viaje.Tramos[^1].Destino.Id ?? "",
+        Fecha = DateOnly.FromDateTime(viaje.Salida)
+    };
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -415,7 +449,9 @@ else
         var pendiente = _venta.SinConfirmar!;
         _enviando = true;
         await AlCambiar.InvokeAsync();
+        _venta.Envios++;
         var resultado = await Mostrador.VenderAsync(pendiente.Solicitud);
+        _venta.Envios--;
         _enviando = false;
         if (resultado.Venta is not null)
         {
@@ -425,6 +461,10 @@ else
             _viajes = null;
             QuitarViaje();
             _enfocarVendido = true;
+        }
+        else if (_venta.SinConfirmar != pendiente)
+        {
+            // Otro envío de la misma venta ya la resolvió: esta respuesta no cambia nada.
         }
         else if (resultado.SinRespuesta)
         {
@@ -441,12 +481,19 @@ else
         {
             pendiente.Aviso = "No se vendió: otra operación estaba usando los mismos datos. Reintentá la misma venta.";
         }
-        else
+        else if (!_descartada)
         {
             _venta.SinConfirmar = null;
             await RechazarAsync(pendiente, resultado);
         }
+        else if (_venta.Envios == 0)
+        {
+            // Nadie está mirando este formulario: se guarda sin consultar nada. Con un reintento en vuelo decide él.
+            _venta.SinConfirmar = null;
+            if (resultado.EstadoHttp != 401) _venta.Rechazo = (pendiente, resultado);
+        }
         await AlCambiar.InvokeAsync();
+        if (_descartada && _venta.AlResolverAfuera is { } avisar) await avisar();
     }
 
     // La API busca la clave antes de cotizar: sus 400, 404 y estos códigos confirman que no hay venta que esperar.
@@ -494,8 +541,7 @@ else
         else if (resultado.Codigo == "servicioYaSalio")
         {
             QuitarViaje();
-            _form = new() { OrigenId = pendiente.Viaje.Tramos[0].Origen.Id ?? "",
-                DestinoId = pendiente.Viaje.Tramos[^1].Destino.Id ?? "", Fecha = DateOnly.FromDateTime(pendiente.Viaje.Salida) };
+            _form = FormularioDe(pendiente.Viaje);
             _mensaje = $"El servicio ya salió. {NoVendido} Elegí otro viaje.";
             await EjecutarBusquedaAsync();
         }
