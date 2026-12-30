@@ -13,6 +13,9 @@ const VARIABLES_MYSQL = 'BERR?UTI_MYSQL|GetEnvironmentVariable\\("ConnectionStri
 const MYSQL_CS = new RegExp(`${VARIABLES_MYSQL}|--allow-test-db-writes|mysql-tests\\.json`);
 const MYSQL_MJS = new RegExp(VARIABLES_MYSQL);
 const PLAN = /PLANNED ONLY|--plan: solo muestra|for a safe plan/;
+// Contenido de tests/ que parece una prueba. Solo se ejecutan los .csproj y *.test.mjs que están en la raíz de cada carpeta.
+const PARECE_PRUEBA = /\.(cs|fs|vb)proj$|[._-](test|spec)\.[cm]?[jt]sx?$|^test([._-].*)?\.[cm]?[jt]sx?$|\.(ps1|sh)$/i;
+const SE_EJECUTA = /\.csproj$|\.test\.mjs$/;
 
 function archivos(carpeta) {
   return readdirSync(carpeta, { withFileTypes: true })
@@ -35,6 +38,10 @@ export function descubrir(raiz, { offline = {}, recetas = {}, exclusiones = {}, 
     if (Object.hasOwn(exclusiones, nombre)) errores.push(`tests/${nombre}: es obligatoria, no se puede excluir.`);
   }
 
+  for (const e of readdirSync(tests, { withFileTypes: true })) {
+    if (!e.isDirectory() && PARECE_PRUEBA.test(e.name)) errores.push(`tests/${e.name}: está suelta en tests/ y no se ejecuta.`);
+  }
+
   for (const nombre of carpetas) {
     const obligatoria = obligatorias.includes(nombre);
     if (Object.hasOwn(exclusiones, nombre) && !obligatoria) {
@@ -42,6 +49,13 @@ export function descubrir(raiz, { offline = {}, recetas = {}, exclusiones = {}, 
       continue;
     }
     const carpeta = join(tests, nombre);
+    const todos = archivos(carpeta);
+    for (const f of todos) {
+      const archivo = f.slice(carpeta.length + 1).replaceAll('\\', '/');
+      if (PARECE_PRUEBA.test(archivo.split('/').at(-1)) && (archivo.includes('/') || !SE_EJECUTA.test(archivo))) {
+        errores.push(`tests/${nombre}/${archivo}: parece una prueba y no se ejecutaría.`);
+      }
+    }
     const contenido = readdirSync(carpeta).sort();
     const proyectos = contenido.filter(f => f.endsWith('.csproj'));
     const pruebas = contenido.filter(f => f.endsWith('.test.mjs')).map(f => join(carpeta, f));
@@ -50,18 +64,25 @@ export function descubrir(raiz, { offline = {}, recetas = {}, exclusiones = {}, 
       errores.push(`tests/${nombre}: no se ejecuta ni está excluida (se espera un .csproj o archivos *.test.mjs).`);
       continue;
     }
-    const usaMySql = archivos(carpeta).some(f =>
+    const usaMySql = todos.some(f =>
       (f.endsWith('.cs') && MYSQL_CS.test(readFileSync(f, 'utf8'))) || (f.endsWith('.mjs') && MYSQL_MJS.test(readFileSync(f, 'utf8'))));
     const receta = recetas[nombre];
     if (usaMySql && !receta) errores.push(`tests/${nombre}: usa MySQL y no tiene receta en scripts/ci/config.mjs.`);
-    suites.push({
-      nombre,
-      proyecto: proyectos.length ? join(carpeta, proyectos[0]) : null,
-      pruebas,
-      receta,
-      // Sin receta, una suite que abre MySQL no se ejecuta a ciegas: solo quedan sus modos offline declarados.
-      modos: offline[nombre] ?? (receta || usaMySql ? [] : [[]]),
-    });
+    // Sin receta, una suite que abre MySQL no se ejecuta a ciegas: solo quedan sus modos offline declarados.
+    const modos = offline[nombre] ?? (receta || usaMySql ? [] : [[]]);
+    if (!proyectos.length) {
+      if (receta || Object.hasOwn(offline, nombre)) errores.push(`tests/${nombre}: tiene receta o modos offline pero no un .csproj; se ignorarían.`);
+    } else if (receta) {
+      const corridas = receta.corridas ?? [];
+      // `suite` ejecuta otro proyecto para preparar datos: la receta tiene que comprobar además el propio.
+      if (!corridas.length || corridas.some(c => !c.pasos?.some(p => p.comprueba))
+        || !corridas.some(c => c.pasos.some(p => p.comprueba && !p.suite))) {
+        errores.push(`tests/${nombre}: cada corrida de la receta necesita un paso con comprueba: true, y alguno sobre la propia suite.`);
+      }
+    } else if (!modos.length && !usaMySql) {
+      errores.push(`tests/${nombre}: no tiene modos offline ni receta, así que no se ejecutaría.`);
+    }
+    suites.push({ nombre, proyecto: proyectos.length ? join(carpeta, proyectos[0]) : null, pruebas, receta, modos });
   }
   return { suites, errores };
 }
@@ -100,11 +121,12 @@ export function ejecutarProceso(comando, args, { cwd, env, limiteMs, entrada }) 
   });
 }
 
-function motivoNode(salida) {
+function motivoNode(salida, rutas) {
   const cuenta = clave => Number(new RegExp(`^# ${clave} (\\d+)`, 'm').exec(salida)?.[1] ?? NaN);
   if (cuenta('skipped') !== 0 || cuenta('todo') > 0 || /^\s*(not )?ok .* # (SKIP|TODO)/m.test(salida)) return 'hay pruebas omitidas o pendientes';
-  // Un archivo sin pruebas figura como una prueba con su propia ruta como nombre.
-  if (!(cuenta('tests') > 0) || /^ok \d+ - .*\.test\.mjs\r?$/m.test(salida)) return 'hay archivos sin pruebas';
+  // Un archivo sin pruebas figura como una prueba con su propia ruta como nombre (en TAP, con \ y # escapados).
+  const vacio = [...salida.matchAll(/^ok \d+ - (.*?)\r?$/gm)].some(([, n]) => rutas.includes(n.replace(/\\([\\#])/g, '$1')));
+  if (!(cuenta('tests') > 0) || vacio) return 'hay archivos sin pruebas';
   return null;
 }
 
@@ -115,27 +137,37 @@ export async function correr({ raiz = RAIZ, config: cfg = config, offline = fals
   const entorno = { ...process.env, ...env, DOTNET_NOLOGO: '1', MSBUILDDISABLENODEREUSE: '1', DOTNET_CLI_USE_MSBUILD_SERVER: '0' };
   // Si no se borra, un `node --test` hijo de otro `node --test` cambia su salida.
   delete entorno.NODE_TEST_CONTEXT;
-  const lanzar = (comando, args, extra = {}) =>
-    ejecutor(comando, args, { cwd: raiz, env: { ...entorno, ...extra }, limiteMs: cfg.limiteMs });
+  const lanzar = (comando, args, extra = {}, limiteMs = cfg.limiteMs) =>
+    ejecutor(comando, args, { cwd: raiz, env: { ...entorno, ...extra }, limiteMs });
   const resultados = [];
+  // El resumen se escribe de a una fila: si el job se corta, queda lo que ya terminó.
+  const resumir = linea => { if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${linea}\n`); };
+  const anotar = r => {
+    resultados.push(r);
+    resumir(`| ${r.nombre} (${r.tipo}) | ${r.estado}${r.estado === 'FALLÓ' ? `: ${r.motivo.replaceAll('|', '\\|')}` : ''} | ${r.segundos} |`);
+  };
 
   for (const error of errores) escribir(enActions ? `::error::${error}` : `ERROR: ${error}`);
+  resumir(['## Suites', '', ...errores.map(e => `- Error de cobertura: ${e}`), '', '| Suite | Resultado | Segundos |', '| --- | --- | --- |'].join('\n'));
 
   async function suite(nombre, tipo, trabajo) {
     const inicio = Date.now();
     const log = [];
-    // Cada paso agrega su salida al log de la suite y lanza si el proceso falló.
+    // Cada paso agrega su salida al log de la suite y lanza si el proceso falló. El límite de tiempo es de toda la suite.
     const paso = async (titulo, comando, args, extra) => {
-      const r = await lanzar(comando, args, extra);
+      const resto = inicio + cfg.limiteMs - Date.now();
+      const vencida = `superó el límite de tiempo de ${cfg.limiteMs / 1000} s en: ${titulo}`;
+      if (resto <= 0) throw new Error(vencida);
+      const r = await lanzar(comando, args, extra, resto);
       log.push(`$ ${titulo}`, r.salida.trimEnd());
-      if (r.vencido) throw new Error(`superó el límite de tiempo de ${cfg.limiteMs / 1000} s en: ${titulo}`);
+      if (r.vencido) throw new Error(vencida);
       if (r.codigo !== 0) throw new Error(`código de salida ${r.codigo} en: ${titulo}`);
       return r.salida;
     };
     let motivo = null;
     try { await trabajo(paso); } catch (error) { motivo = error.message; }
     const segundos = ((Date.now() - inicio) / 1000).toFixed(1);
-    resultados.push({ nombre, tipo, estado: motivo ? 'FALLÓ' : 'OK', segundos, motivo });
+    anotar({ nombre, tipo, estado: motivo ? 'FALLÓ' : 'OK', segundos, motivo });
     escribir(`${motivo ? 'FALLÓ' : 'OK   '}  ${nombre} (${tipo})  ${segundos} s${motivo ? `: ${motivo}` : ''}`);
     if (!motivo) return;
     if (enActions) escribir(`::error::${nombre} (${tipo}): ${motivo}\n::group::Log de ${nombre} (${tipo})`);
@@ -150,6 +182,7 @@ export async function correr({ raiz = RAIZ, config: cfg = config, offline = fals
     if (!proyecto) throw new Error(`no hay un proyecto .NET en tests/${nombre}`);
     const salida = await paso(`${nombre} ${args.join(' ')}`.trim(), 'dotnet',
       ['run', '--no-build', '--no-launch-profile', '--project', nombreRelativo(proyecto), '--', ...args], extra);
+    if (!salida.trim()) throw new Error(`${nombre} terminó sin salida`);
     if (PLAN.test(salida)) throw new Error(`${nombre} solo imprimió el plan`);
     return salida;
   };
@@ -179,7 +212,7 @@ export async function correr({ raiz = RAIZ, config: cfg = config, offline = fals
   for (const s of suites.filter(x => x.pruebas.length)) {
     await suite(s.nombre, 'node', async paso => {
       const salida = await paso(`node --test tests/${s.nombre}`, process.execPath, ['--test', '--test-reporter=tap', ...s.pruebas]);
-      const motivo = motivoNode(salida);
+      const motivo = motivoNode(salida, s.pruebas);
       if (motivo) throw new Error(motivo);
     });
   }
@@ -187,7 +220,7 @@ export async function correr({ raiz = RAIZ, config: cfg = config, offline = fals
   const conReceta = suites.filter(x => x.receta);
   if (offline) {
     for (const s of conReceta) {
-      resultados.push({ nombre: s.nombre, tipo: 'MySQL', estado: 'OMITIDA', segundos: '0', motivo: '--offline' });
+      anotar({ nombre: s.nombre, tipo: 'MySQL', estado: 'OMITIDA', segundos: '0', motivo: '--offline' });
       escribir(`OMITIDA  ${s.nombre} (MySQL)  --offline`);
     }
   } else if (conReceta.length) {
@@ -227,13 +260,10 @@ export async function correr({ raiz = RAIZ, config: cfg = config, offline = fals
 
   const fallidas = resultados.filter(r => r.estado === 'FALLÓ');
   const omitidas = resultados.filter(r => r.estado === 'OMITIDA');
-  escribir(`\n${resultados.length - fallidas.length - omitidas.length} OK, ${fallidas.length} fallidas, ${omitidas.length} omitidas, ${errores.length} errores de cobertura.`);
+  const total = `${resultados.length - fallidas.length - omitidas.length} OK, ${fallidas.length} fallidas, ${omitidas.length} omitidas, ${errores.length} errores de cobertura.`;
+  escribir(`\n${total}`);
   for (const f of fallidas) escribir(`  FALLÓ  ${f.nombre} (${f.tipo}): ${f.motivo}`);
-  if (env.GITHUB_STEP_SUMMARY) {
-    appendFileSync(env.GITHUB_STEP_SUMMARY, ['## Suites', '', ...errores.map(e => `- Error de cobertura: ${e}`),
-      '', '| Suite | Resultado | Segundos |', '| --- | --- | --- |',
-      ...resultados.map(r => `| ${r.nombre} (${r.tipo}) | ${r.estado}${r.estado === 'FALLÓ' ? `: ${r.motivo.replaceAll('|', '\\|')}` : ''} | ${r.segundos} |`), ''].join('\n'));
-  }
+  resumir(`\n${total}`);
   return fallidas.length || errores.length ? 1 : 0;
 }
 

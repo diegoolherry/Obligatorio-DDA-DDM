@@ -2727,7 +2727,7 @@
         "Falla si una carpeta de tests/ no se ejecuta ni está excluida con un motivo; una suite nueva como tests/WebCounter queda cubierta sola.",
         "Usa permisos mínimos, sin secretos ni pull_request_target, con timeouts y cancelación de corridas viejas, gastando pocos minutos."
       ],
-      "evidence": "PR y corrida real en GitHub: pendientes (rama ci/fin-050-pruebas-ci).\nLocal en Windows: ejecutor 18/18, typecheck y Release sin advertencias; offline 38 suites OK y MySqlInspection (Node) falla igual que en la base; las 9 recetas MySQL pasaron en MySQL 26.7 descartable (copia con el puerto cambiado).\nVerificación independiente y aprobación de Diego: pendientes."
+      "evidence": "PR y corrida real en GitHub: pendientes (rama ci/fin-050-pruebas-ci).\nLocal en Windows: ejecutor 41/41, typecheck y Release sin advertencias; offline 38 suites OK y MySqlInspection (Node) falla igual que en la base; las 9 recetas MySQL pasaron en MySQL 26.7 descartable (copia con el puerto cambiado).\nVerificación independiente y aprobación de Diego: pendientes."
     }
   ]
 }

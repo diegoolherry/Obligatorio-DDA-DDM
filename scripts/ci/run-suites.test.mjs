@@ -151,6 +151,105 @@ for (const [caso, contenido, mensaje] of [
   });
 }
 
+const verifica = { args: ['--run'], comprueba: true };
+const receta = (...corridas) => ({ corridas: corridas.map(pasos => ({ base: 'compras', pasos })) });
+
+for (const [caso, cambios] of [
+  ['modos offline vacíos y sin receta', { offline: { Db: [] } }],
+  ['una receta sin corridas', { recetas: { Db: receta() } }],
+  ['una receta con una corrida sin pasos', { recetas: { Db: receta([verifica], []) } }],
+  ['una receta que no comprueba nada', { recetas: { Db: receta([{ args: ['--prepare'] }]) } }],
+  ['una receta que solo comprueba otra suite', { recetas: { Db: receta([{ suite: 'Otra', ...verifica }]) } }],
+]) {
+  test(`${caso} es un error de cobertura, también en una obligatoria`, async t => {
+    const raiz = repositorio(t, { 'tests/Db/Db.csproj': '<Project />', 'tests/Otra/Otra.csproj': '<Project />' });
+    const { ejecutor } = dotnetFalso();
+    const { codigo, salida } = await corrida(raiz, { ejecutor, offline: true, config: { ...base, obligatorias: ['Db'], ...cambios } });
+    assert.equal(codigo, 1);
+    assert.match(salida, /ERROR: tests\/Db:/);
+    assert.doesNotMatch(salida, /ERROR: tests\/Otra/);
+  });
+}
+
+for (const [caso, cambios] of [
+  ['modos offline', { offline: { Solo: [['--unit']] } }],
+  ['una receta', { recetas: { Solo: receta([verifica]) } }],
+]) {
+  test(`${caso} sobre una carpeta sin proyecto .NET es un error`, async t => {
+    const raiz = repositorio(t, { 'tests/Solo/a.test.mjs': PASA });
+    const { codigo, salida } = await corrida(raiz, { offline: true, config: { ...base, ...cambios } });
+    assert.equal(codigo, 1);
+    assert.match(salida, /ERROR: tests\/Solo:.*\.csproj/);
+  });
+}
+
+for (const ruta of [
+  'Suite/interna/Otra.csproj', 'Suite/interna/b.test.mjs', 'Suite/b.test.js', 'Suite/b.test.cjs', 'Suite/b.test.ts',
+  'Suite/C.Test.mjs', 'Suite/check.ps1', 'Suite/interna/check.sh', 'suelta.test.mjs', 'Suelta.csproj', 'suelta.ps1',
+]) {
+  test(`tests/${ruta} no se ejecutaría y hace fallar`, async t => {
+    const raiz = repositorio(t, { 'tests/Suite/a.test.mjs': PASA, [`tests/${ruta}`]: 'x' });
+    const { errores } = descubrir(raiz, base);
+    assert.equal(errores.length, 1);
+    assert.ok(errores[0].startsWith(`tests/${ruta}:`), errores[0]);
+  });
+}
+
+test('lo generado, los datos de prueba y las carpetas excluidas no cuentan como pruebas sin ejecutar', t => {
+  const raiz = repositorio(t, {
+    'tests/Suite/a.test.mjs': PASA, 'tests/Suite/bin/x.test.js': 'x', 'tests/Suite/obj/x.csproj': 'x',
+    'tests/Suite/fixtures/x.sh': 'x', 'tests/Suite/node_modules/m/x.test.js': 'x', 'tests/Suite/datos/ayuda.mjs': 'x',
+    'tests/Windows/check.ps1': 'x',
+  });
+  assert.deepEqual(descubrir(raiz, { ...base, exclusiones: { Windows: 'motivo' } }).errores, []);
+});
+
+test('una corrida .NET que termina con 0 y sin salida no cuenta como aprobada', async t => {
+  const raiz = repositorio(t, { 'tests/Muda/Muda.csproj': '<Project />' });
+  const { ejecutor } = dotnetFalso(args => (args[0] === 'run' ? { salida: ' \r\n' } : {}));
+  const { codigo, salida } = await corrida(raiz, { ejecutor });
+  assert.equal(codigo, 1);
+  assert.match(salida, /FALLÓ\s+Muda \(dotnet\).*sin salida/);
+});
+
+test('el límite de tiempo es por suite: los pasos lo comparten', async t => {
+  const raiz = repositorio(t, { 'tests/Lenta/Lenta.csproj': '<Project />' });
+  const limites = [];
+  const ejecutor = async (comando, args, { limiteMs }) => {
+    if (args[0] === 'run') {
+      limites.push(limiteMs);
+      await new Promise(r => setTimeout(r, 300));
+    }
+    return { codigo: 0, salida: 'PASS: ok', vencido: false };
+  };
+  const cfg = { ...base, limiteMs: 500, offline: { Lenta: [['1'], ['2'], ['3']] } };
+  const { codigo, salida } = await corrida(raiz, { ejecutor, config: cfg });
+  assert.equal(codigo, 1);
+  assert.equal(limites.length, 2, 'el tercer modo ya no se lanza');
+  assert.ok(limites[0] <= 500 && limites[1] <= 250, String(limites));
+  assert.match(salida, /límite de tiempo/);
+});
+
+test('el resumen se escribe a medida que terminan las suites', async t => {
+  const raiz = repositorio(t, { 'tests/A/A.csproj': '<Project />', 'tests/B/B.csproj': '<Project />' });
+  const resumen = join(raiz, 'resumen.md');
+  let visto = '';
+  const { ejecutor } = dotnetFalso(args => {
+    if (args[0] === 'run' && args.join(' ').includes('tests/B/')) visto = readFileSync(resumen, 'utf8');
+    return {};
+  });
+  const { codigo } = await corrida(raiz, { ejecutor, env: { GITHUB_STEP_SUMMARY: resumen } });
+  assert.equal(codigo, 0);
+  assert.match(visto, /\| Suite \| Resultado[\s\S]*\| A \(dotnet\) \| OK /);
+  assert.match(readFileSync(resumen, 'utf8'), /B \(dotnet\) \| OK [\s\S]*2 OK, 0 fallidas/);
+});
+
+test('una prueba cuyo nombre termina en .test.mjs no es un archivo sin pruebas', async t => {
+  const raiz = repositorio(t, { 'tests/Node/a.test.mjs': "import test from 'node:test';\ntest('valida otro.test.mjs', () => {});\n" });
+  const { codigo, salida } = await corrida(raiz);
+  assert.equal(codigo, 0, salida);
+});
+
 test('--offline no ejecuta las recetas MySQL y lo dice', async t => {
   const raiz = repositorio(t, {
     'tests/Db/Db.csproj': '<Project />',
@@ -158,7 +257,7 @@ test('--offline no ejecuta las recetas MySQL y lo dice', async t => {
   });
   const { llamadas, ejecutor } = dotnetFalso();
   const { codigo, salida } = await corrida(raiz, {
-    ejecutor, offline: true, config: { ...base, recetas: { Db: { corridas: [{ base: 'compras', pasos: [] }] } } },
+    ejecutor, offline: true, config: { ...base, recetas: { Db: { corridas: [{ base: 'compras', pasos: [{ args: ['--run'], comprueba: true }] }] } } },
   });
   assert.equal(codigo, 0);
   assert.match(salida, /OMITIDA\s+Db \(MySQL\)/);

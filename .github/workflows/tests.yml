@@ -23,8 +23,8 @@ jobs:
     env:
       DOTNET_NOLOGO: "1"
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
-      # Un aviso de seguridad nuevo en NuGet se muestra, pero no rompe PR ajenos.
-      AVISOS_TOLERADOS: NU1901,NU1902,NU1903,NU1904
+      # Un aviso de seguridad nuevo, o no poder consultarlos (NU1900), se muestra pero no rompe PR ajenos.
+      AVISOS_TOLERADOS: NU1900,NU1901,NU1902,NU1903,NU1904
     steps:
       - name: Descargar el código
         uses: actions/checkout@v4
