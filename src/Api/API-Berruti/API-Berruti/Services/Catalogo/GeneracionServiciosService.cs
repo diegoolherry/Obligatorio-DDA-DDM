@@ -53,7 +53,7 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
         var existentes = (await repository.ListarGeneradosAsync(inicio, fin))
             .Select(s => (s.SalidaCatalogoId!, s.TramoId, s.Salida)).ToHashSet();
         var salidasExistentes = (await repository.ListarSalidasGeneradasAsync(desde, hasta))
-            .ToDictionary(s => (s.SalidaCatalogoId!, s.Fecha), s => s.Id);
+            .ToDictionary(s => (s.SalidaCatalogoId!, s.Fecha));
 
         var paradasPorRuta = datos.ParadasRuta.GroupBy(p => p.RutaId).ToDictionary(g => g.Key, g => g.OrderBy(p => p.Orden).ToList());
         var salidasPorRuta = datos.Salidas.ToLookup(s => s.RutaId);
@@ -98,7 +98,11 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
                         if (absorbidas.TryGetValue(salida.Id, out var portadoraId) && PortadoraOpera(portadoraId, fecha)) continue;
                         // Una salida existente conserva su identificador; una nueva se planifica sin él hasta guardar.
                         PlanSalida? plan = null;
-                        var salidaId = salidasExistentes.GetValueOrDefault((salida.Id, fecha));
+                        var existente = salidasExistentes.GetValueOrDefault((salida.Id, fecha));
+                        var salidaId = existente?.Id;
+                        // FIN-049: una salida ya generada conserva su vehículo aunque la ruta haya cambiado el suyo.
+                        var capacidad = existente?.VehiculoId is { } propio && vehiculos.TryGetValue(propio, out var suyo)
+                            ? suyo.CantidadAsientos : vehiculo.CantidadAsientos;
                         if (salidaId is not null) salidasRepetidas++;
                         else plan = PlanificarSalida(salida.Id, fecha, paradasRuta, vehiculo);
 
@@ -121,7 +125,7 @@ public class GeneracionServiciosService(ICatalogoRepository catalogo, IGeneracio
                             var servicio = new Servicio
                             {
                                 TramoId = tramo.Id, Salida = horaSalida, Llegada = dia + horas[j].Hora,
-                                Capacidad = vehiculo.CantidadAsientos, PoliticaAsiento = PoliticaAsiento.AsignacionAutomatica,
+                                Capacidad = capacidad, PoliticaAsiento = PoliticaAsiento.AsignacionAutomatica,
                                 SalidaCatalogoId = salida.Id, SalidaId = salidaId,
                                 OrdenEmbarque = horas[i].Orden, OrdenDesembarque = horas[j].Orden
                             };

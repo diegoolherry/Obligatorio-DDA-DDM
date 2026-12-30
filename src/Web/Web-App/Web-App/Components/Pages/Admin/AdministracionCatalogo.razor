@@ -65,7 +65,7 @@ else
         </div>
     }
     <SeccionBloques Bloques="Catalogo.Bloques" Ocupado="Ocupado" Guardar="GuardarBloqueAsync" AlSolicitarBaja="SolicitarBaja" />
-    <SeccionRutas Bloques="Catalogo.Bloques" Paradas="Paradas" Ocupado="Ocupado" Guardar="GuardarRutaAsync" AlSolicitarBaja="SolicitarBaja" />
+    <SeccionRutas Bloques="Catalogo.Bloques" Paradas="Paradas" Vehiculos="Vehiculos" ErrorVehiculos="@ErrorVehiculos" AlReintentarVehiculos="CargarVehiculosAsync" Ocupado="Ocupado" Guardar="GuardarRutaAsync" AlSolicitarBaja="SolicitarBaja" />
     <SeccionSalidas Bloques="Catalogo.Bloques" Ocupado="Ocupado" Guardar="GuardarSalidaAsync" AlSolicitarBaja="SolicitarBaja" />
     <SeccionFeriados Feriados="Catalogo.Feriados" Ocupado="Ocupado" Guardar="GuardarFeriadoAsync" AlSolicitarBaja="SolicitarBaja" />
     <SeccionExcepciones Excepciones="Catalogo.Excepciones" Bloques="Catalogo.Bloques" Ocupado="Ocupado" Guardar="GuardarExcepcionAsync" AlSolicitarBaja="SolicitarBaja" />
@@ -74,6 +74,8 @@ else
 @code {
     private CatalogoAdministracionDto? Catalogo;
     private IReadOnlyList<ParadaDto> Paradas = [];
+    private IReadOnlyList<VehiculoDto> Vehiculos = [];
+    private string? ErrorVehiculos;
     private bool Autorizado, Ocupado, HayError, Cargando;
     private string Mensaje = "Verificando tus permisos…";
     private BajaCatalogo? _baja;
@@ -109,12 +111,16 @@ else
         var catalogo = await Cliente.ObtenerAsync();
         var paradas = await Operativa.ListarParadasAsync();
         Paradas = paradas.Items;
+        await CargarVehiculosAsync();
         Catalogo = catalogo.Item;
         Cargando = false;
         var error = catalogo.Error ?? paradas.Error;
         if (error != null) Informar(error, string.Empty);
         else if (Mensaje.StartsWith("Verificando") || HayError) Informar(null, "Catálogo actualizado.");
     }
+
+    // Su error se muestra en la sección de rutas: el resto del catálogo no depende de los vehículos.
+    private async Task CargarVehiculosAsync() => (Vehiculos, ErrorVehiculos) = await Operativa.ListarVehiculosAsync();
 
     // Ejecuta una escritura; al terminar recarga el listado. Devuelve true si la API aceptó el cambio.
     private async Task<bool> EjecutarAsync(string? error, string exito)

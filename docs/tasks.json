@@ -2698,6 +2698,32 @@
         "Pruebas automatizadas cubren los contratos, la aceptación, la caché y la validación; typecheck pasa, el recorrido en dispositivo se describe en el PR y la documentación se actualiza."
       ],
       "evidence": "PR: pendiente; commits f16d8de, 638c5c7 y el de los últimos ajustes (rama feat/fin-048-03-mobile-parados); FIN-048-01 mergeada en el PR #253, sin estar en done.\n277 pruebas de tests/Mobile* (con la de pantalla, tras npm ci en una copia temporal) y npm run typecheck: exit 0.\nVerificación independiente aprobada en la segunda ronda (138 escenarios sentados idénticos), anterior a la regla de pedir aceptación antes de todo pago nuevo; recorrido en dispositivo y aprobación de Diego pendientes."
+    },
+    {
+      "id": "FIN-049",
+      "name": "Conservar y asignar el vehículo de una ruta",
+      "description": "Editar una ruta borraba su vehículo y después fallaba la generación de Servicios; tampoco se podía asignar uno desde la administración.",
+      "priority": "alta",
+      "area": [
+        "API",
+        "Web",
+        "Docs"
+      ],
+      "status": "in_progress",
+      "assignee": "Diego",
+      "reviewer": "Diego",
+      "createdAt": "2026-12-30T14:59:33-03:00",
+      "startedAt": "2026-12-30T14:59:33-03:00",
+      "completedAt": null,
+      "completedBy": null,
+      "dependencies": [],
+      "acceptanceCriteria": [
+        "Editar una ruta sin indicar vehículo, o darla de baja, conserva su vehículo.",
+        "La escritura de rutas admite un vehículo opcional y la lectura lo expone; uno desconocido se rechaza sin cambiar datos.",
+        "La administración Web muestra el vehículo de cada ruta, lo preselecciona al editar y lo exige al crear; una ruta sin vehículo se puede reparar.",
+        "Una ruta creada o editada así genera Servicios; las salidas ya generadas no cambian."
+      ],
+      "evidence": "PR: pendiente (rama fix/fin-049-vehiculo-ruta).\nRouteCatalog 487/487, WebVehicles 66/66, WebAuthentication 419/419, PurchaseHolds 210/210; build API y Web sin advertencias; prueba HTTP con MySQL 26.7.0 descartable.\nVerificación independiente sin bloqueantes, con observaciones. El recorrido en navegador encontró un fallo en el selector de vehículo, ya corregido; repetirlo y la aprobación de Diego pendientes."
     }
   ]
 }

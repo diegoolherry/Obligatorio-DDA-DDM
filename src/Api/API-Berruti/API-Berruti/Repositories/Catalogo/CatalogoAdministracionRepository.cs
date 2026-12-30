@@ -1,5 +1,6 @@
 using API_Berruti.Data;
 using API_Berruti.Models.Catalogo;
+using API_Berruti.Models.Operational;
 using API_Berruti.Repositories.Administration;
 using Microsoft.EntityFrameworkCore;
 
@@ -11,6 +12,8 @@ public class CatalogoAdministracionRepository(BerrutiDbContext contexto) : ICata
         contexto.Servicios.AsNoTracking().Where(s => s.SalidaCatalogoId != null)
             .GroupBy(s => s.SalidaCatalogoId!).Select(g => new { g.Key, Cantidad = g.Count() })
             .ToDictionaryAsync(g => g.Key, g => g.Cantidad);
+
+    public Task<List<Vehiculo>> ListarVehiculosAsync() => contexto.Vehiculos.AsNoTracking().ToListAsync();
 
     public Task AgregarBloqueAsync(BloqueHorario bloque) => GuardarAsync(() => { contexto.BloquesHorario.Add(bloque); return Task.CompletedTask; });
 

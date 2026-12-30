@@ -33,6 +33,7 @@ sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
         services.AddScoped<Web_App.Services.Purchase.MisComprasCliente>();
         services.AddScoped<Web_App.Services.Operational.BusquedaItinerariosCliente>();
         services.AddScoped<Web_App.Services.Operational.AdministracionOperativaCliente>();
+        services.AddScoped<Web_App.Services.Catalogo.AdministracionCatalogoCliente>();
         _proveedor = services.BuildServiceProvider();
         _alcance = _proveedor.CreateAsyncScope();
     }

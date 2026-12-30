@@ -145,6 +145,7 @@ internal sealed class MemoryAdministracionRepository(DatosCatalogo datos) : ICat
     public bool ActorInexistente { get; set; }
 
     public Task<Dictionary<string, int>> ContarServiciosPorSalidaAsync() => Task.FromResult(new Dictionary<string, int>(Servicios));
+    public Task<List<Vehiculo>> ListarVehiculosAsync() => Task.FromResult(Vehiculo.Academicos.ToList());
     public Task AgregarBloqueAsync(BloqueHorario bloque) { Saves++; datos.Bloques.Add(bloque); return Task.CompletedTask; }
     public Task ActualizarBloqueAsync(BloqueHorario bloque) { Saves++; Replace(datos.Bloques, b => b.Id == bloque.Id, bloque); return Task.CompletedTask; }
     public Task AgregarRutaAsync(RutaCatalogo ruta, IReadOnlyList<ParadaRuta> paradas) { Saves++; datos.Rutas.Add(ruta); datos.ParadasRuta.AddRange(paradas); return Task.CompletedTask; }
