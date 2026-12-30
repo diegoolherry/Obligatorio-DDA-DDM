@@ -2723,7 +2723,7 @@
         "La administración Web muestra el vehículo de cada ruta, lo preselecciona al editar y lo exige al crear; una ruta sin vehículo se puede reparar.",
         "Una ruta creada o editada así genera Servicios; las salidas ya generadas no cambian."
       ],
-      "evidence": "PR: pendiente (rama fix/fin-049-vehiculo-ruta).\nRouteCatalog 487/487, WebVehicles 66/66, WebAuthentication 419/419, PurchaseHolds 210/210; build API y Web sin advertencias; prueba HTTP con MySQL 26.7.0 descartable.\nVerificación independiente sin bloqueantes, con observaciones. El recorrido en navegador encontró un fallo en el selector de vehículo, ya corregido; repetirlo y la aprobación de Diego pendientes."
+      "evidence": "PR #256 abierto, commit 47e8813 (rama fix/fin-049-vehiculo-ruta).\nRouteCatalog 487/487, WebVehicles 66/66, WebAuthentication 419/419, PurchaseHolds 210/210; build API y Web sin advertencias; prueba HTTP con MySQL 26.7.0 descartable.\nVerificación independiente sin bloqueantes, con observaciones (anterior a la corrección del selector); el recorrido en navegador repetido el 2026-12-30 pasó con el código corregido. Aprobación de Diego pendiente."
     }
   ]
 }
