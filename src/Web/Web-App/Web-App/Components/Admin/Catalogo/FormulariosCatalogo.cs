@@ -31,6 +31,8 @@ public sealed class FormularioRuta
     public string Nombre { get; set; } = string.Empty;
     // Paradas en orden de recorrido; se copia la lista al editar para no alterar el catálogo cargado.
     public List<string> ParadaIds { get; set; } = [];
+    // Obligatorio solo al crear (lo comprueba el formulario); vacío al editar una ruta sin vehículo.
+    public string VehiculoId { get; set; } = string.Empty;
 }
 
 public sealed class FormularioSalida

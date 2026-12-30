@@ -110,11 +110,11 @@ flowchart TB
 
 ## Hallazgos
 
-Rutas relativas a `src/Api/API-Berruti/API-Berruti`. Surgen de leer el código; no se ejecutaron pruebas.
+Rutas relativas a `src/Api/API-Berruti/API-Berruti`. Surgen de leer el código; no se ejecutaron pruebas. Los marcados como resueltos se corrigieron después.
 
-1. **Editar o dar de baja una ruta borra su vehículo.** `Services/Catalogo/CatalogoAdministracionService.cs:145` construye una `RutaCatalogo` nueva sin `VehiculoId` (`:278` en `Copia`) y `Repositories/Catalogo/CatalogoAdministracionRepository.cs:28` hace `Update` de todas las columnas. Con `vehiculo_id` nulo, la generación responde 409.
-2. **Una ruta creada por la API queda sin vehículo** y no hay endpoint que lo asigne (`CatalogoAdministracionService.cs:136`). Si tiene salidas que corren en el rango, falla toda la generación (`GeneracionServiciosService.cs:171`, `VehiculoDe`).
-3. **Cambiar horas y volver a generar duplica servicios.** La clave de repetición incluye la hora (`GeneracionServiciosService.cs:120`): se agregan servicios nuevos a la salida existente y los anteriores siguen a la venta.
+1. **Resuelto (FIN-049): editar o dar de baja una ruta borraba su vehículo.** `ActualizarRutaAsync` y `Copia` de `Services/Catalogo/CatalogoAdministracionService.cs` ahora conservan `VehiculoId`. Las rutas que ya habían quedado sin vehículo se reparan asignándolo en `/admin/catalogo`. Pruebas: `tests/RouteCatalog/RouteVehicleChecks.cs`.
+2. **Resuelto (FIN-049): una ruta creada por la API quedaba sin vehículo y no había cómo asignarlo.** `RutaEscrituraDto.VehiculoId` (opcional) lo asigna al crear o editar, y la Web lo exige al crear. Una ruta creada por la API sin `vehiculoId` sigue sin vehículo y corta la generación (`VehiculoDe`) hasta asignarle uno.
+3. **Cambiar horas y volver a generar duplica servicios.** La clave de repetición incluye la hora (`GeneracionServiciosService.cs:124`): se agregan servicios nuevos a la salida existente y los anteriores siguen a la venta.
 4. **Los cambios de calendario y las bajas no afectan lo generado.** La búsqueda lee `servicio` sin mirar `activo`, feriados ni excepciones (`Repositories/Operational/BusquedaItinerariosRepository.cs:12`).
 5. **Servicios y tramos se editan sin mirar ventas.** `Services/Operational/ServiciosService.cs:18` cambia tramo, horas y capacidad; `TramosService.cs:27` cambia origen y destino. El borrado sí lo frena la FK de `tramo_intento_compra`.
 6. **Las tarifas pueden superponerse.** `Services/Operational/TarifasService.cs` (`ValidarAsync`) no lo valida; la búsqueda elige la de `VigenteDesde` más reciente (`ItinerariosService.cs`, `Combinar`).
@@ -124,5 +124,5 @@ Rutas relativas a `src/Api/API-Berruti/API-Berruti`. Surgen de leer el código; 
 ## Preguntas abiertas
 
 - TBD (owner: equipo): ¿qué pasa con los servicios ya generados o vendidos ante un feriado, excepción, baja o cambio de hora?
-- TBD (owner: equipo): ¿cómo se asigna vehículo a una ruta nueva o editada?
+- Resuelta (FIN-049): el vehículo de una ruta se asigna desde `/admin/catalogo` o con `vehiculoId` en `POST`/`PUT` de rutas; vale para las salidas que se generen después.
 - TBD (owner: equipo): ¿deben rechazarse tarifas superpuestas?

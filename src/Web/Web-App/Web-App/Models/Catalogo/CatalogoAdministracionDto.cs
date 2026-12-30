@@ -28,6 +28,8 @@ public class RutaAdministracionDto
     public string Clave { get; set; } = string.Empty;
     public string Familia { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
+    // Nulo: la ruta no tiene vehículo asignado.
+    public string? VehiculoId { get; set; }
     public List<ParadaRutaDto> Paradas { get; set; } = [];
     public List<SalidaAdministracionDto> Salidas { get; set; } = [];
 }
@@ -73,6 +75,8 @@ public class RutaEscrituraDto
     public string? Nombre { get; set; }
     // Paradas en el orden de recorrido; la primera es el orden 1.
     public List<string> ParadaIds { get; set; } = [];
+    // Nulo: la API conserva el vehículo actual.
+    public string? VehiculoId { get; set; }
 }
 
 public class SalidaEscrituraDto

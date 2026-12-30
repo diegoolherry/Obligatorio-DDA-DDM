@@ -1,4 +1,5 @@
 using API_Berruti.Models.Catalogo;
+using API_Berruti.Models.Operational;
 
 namespace API_Berruti.Repositories.Catalogo;
 
@@ -15,6 +16,7 @@ public sealed record AuditoriaCatalogo(string Actor, DateTime FechaUtc, string A
 public interface ICatalogoAdministracionRepository
 {
     Task<Dictionary<string, int>> ContarServiciosPorSalidaAsync();
+    Task<List<Vehiculo>> ListarVehiculosAsync();
     Task AgregarBloqueAsync(BloqueHorario bloque);
     Task ActualizarBloqueAsync(BloqueHorario bloque);
     Task AgregarRutaAsync(RutaCatalogo ruta, IReadOnlyList<ParadaRuta> paradas);

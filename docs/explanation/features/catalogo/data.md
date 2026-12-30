@@ -67,7 +67,7 @@ erDiagram
 | `bloque_horario.fuente_url` | varchar 200 | Publicación transcripta; puede ser vacía | ídem |
 | `bloque_horario.activo`, `ruta.activo`, `salida_catalogo.activo` | bool | Baja lógica, ver [estados](states.md) | ABM de catálogo |
 | `ruta.bloque_id`, `clave`, `familia`, `nombre` | FK, varchar 16/100/100 | Ruta dirigida; `clave` única | ABM, seed |
-| `ruta.vehiculo_id` | FK nula | Vehículo con el que se genera | Solo el seed (`VehiculosPorRuta`); ver hallazgos 1 y 2 |
+| `ruta.vehiculo_id` | FK nula | Vehículo con el que se genera | Seed (`VehiculosPorRuta`) y ABM de rutas (FIN-049) |
 | `parada_ruta.ruta_id`, `orden`, `parada_id` | PK (ruta, orden) | Orden ≥ 1, local a la ruta; no repite parada consecutiva | ABM, seed |
 | `salida_catalogo.dias` | enum texto | `LunesAViernes`, `Sabados`, `DomingosYFeriados`, `LunesASabado`, `LunesYViernes` | ABM, seed |
 | `salida_catalogo.codigos`, `nota` | varchar 16/200 nulos | Leyenda del horario publicado | ídem |

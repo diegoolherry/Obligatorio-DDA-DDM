@@ -43,7 +43,29 @@
                     <InputText id="ruta-nombre" @bind-Value="_form.Nombre" />
                     <ValidationMessage For="() => _form.Nombre" />
                 </div>
+                <div class="field">
+                    <label for="ruta-vehiculo">Vehículo</label>
+                    @* Un select nuevo por ruta editada: el navegador conserva su selección cuando Blazor no reenvía el valor. *@
+                    <InputSelect @key="_form.Id ?? string.Empty" id="ruta-vehiculo" @bind-Value="_form.VehiculoId" aria-describedby="ruta-vehiculo-ayuda">
+                        @* Una sola opción vacía, siempre presente: si se quitara la elegida, el navegador mostraría la siguiente. *@
+                        <option value="@string.Empty" disabled="@TieneVehiculo" hidden="@TieneVehiculo">@(_form.Id == null ? "Seleccioná un vehículo" : "Sin vehículo asignado")</option>
+                        @if (_form.VehiculoId.Length > 0 && !Vehiculos.Any(v => v.Id == _form.VehiculoId))
+                        {
+                            <option value="@_form.VehiculoId">Vehículo actual (@_form.VehiculoId)</option>
+                        }
+                        @foreach (var v in Vehiculos) { <option value="@v.Id">@v.Nombre</option> }
+                    </InputSelect>
+                    <p id="ruta-vehiculo-ayuda">Define los asientos de las salidas que se generen. Cambiarlo no modifica las salidas ya generadas.</p>
+                    @if (_errorVehiculo != null) { <p class="validation-message" role="alert">@_errorVehiculo</p> }
+                </div>
             </div>
+            @if (ErrorVehiculos != null)
+            {
+                <Alerta Tipo="TipoAviso.Error" Titulo="No se pudo cargar la lista de vehículos.">
+                    @ErrorVehiculos Al editar, la ruta conserva su vehículo; para crear una, reintentá.
+                    <br /><button type="button" class="btn btn-secondary" disabled="@Ocupado" @onclick="() => AlReintentarVehiculos.InvokeAsync()">Reintentar vehículos</button>
+                </Alerta>
+            }
             <fieldset class="field" aria-describedby="ruta-paradas-ayuda">
                 <legend>Paradas en orden de recorrido</legend>
                 <p id="ruta-paradas-ayuda">Una ruta necesita al menos dos paradas, sin repetir la misma de forma consecutiva.</p>
@@ -51,7 +73,7 @@
                 {
                     <Alerta Tipo="TipoAviso.Advertencia">
                         Esta ruta tiene salidas activas: las paradas no se pueden cambiar hasta dar de baja sus salidas.
-                        Podés editar clave, familia y nombre.
+                        Podés editar clave, familia, nombre y vehículo.
                     </Alerta>
                 }
                 @if (_form.ParadaIds.Count == 0)
@@ -107,7 +129,8 @@
                         <span>
                             <strong>@ruta.Clave</strong> · @ruta.Nombre (@ruta.Familia, bloque @bloque.Clave)<br />
                             @string.Join(" → ", ruta.Paradas.OrderBy(p => p.Orden).Select(p => p.Nombre)) ·
-                            @ruta.Salidas.Count @(ruta.Salidas.Count == 1 ? "salida" : "salidas") · @servicios @(servicios == 1 ? "Servicio generado" : "Servicios generados")
+                            @ruta.Salidas.Count @(ruta.Salidas.Count == 1 ? "salida" : "salidas") · @servicios @(servicios == 1 ? "Servicio generado" : "Servicios generados")<br />
+                            @(ruta.VehiculoId == null ? "Sin vehículo asignado: asignale uno para poder generar Servicios." : $"Vehículo: {NombreVehiculo(ruta.VehiculoId)}")
                         </span>
                         <span>
                             <button type="button" class="btn btn-link" disabled="@Ocupado" @onclick="() => Editar(ruta)">Editar</button>
@@ -123,6 +146,9 @@
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<BloqueAdministracionDto> Bloques { get; set; } = [];
     [Parameter, EditorRequired] public IReadOnlyList<ParadaDto> Paradas { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyList<VehiculoDto> Vehiculos { get; set; } = [];
+    [Parameter] public string? ErrorVehiculos { get; set; }
+    [Parameter] public EventCallback AlReintentarVehiculos { get; set; }
     [Parameter] public bool Ocupado { get; set; }
     [Parameter, EditorRequired] public Func<string?, RutaEscrituraDto, Task<bool>> Guardar { get; set; } = (_, _) => Task.FromResult(false);
     [Parameter] public EventCallback<BajaCatalogo> AlSolicitarBaja { get; set; }
@@ -130,16 +156,20 @@
     private readonly FormularioRuta _form = new();
     private string _paradaNueva = string.Empty;
     private string? _errorParadas;
+    private string? _errorVehiculo;
     private readonly Dictionary<string, string> _nombresExtra = [];
 
     private List<(BloqueAdministracionDto Bloque, RutaAdministracionDto Ruta)> Rutas =>
         Bloques.SelectMany(b => b.Rutas.Select(r => (b, r))).ToList();
     // Con salidas activas la API rechaza (409) cambiar las paradas; se bloquea el editor para evitar el intento.
     private RutaAdministracionDto? Actual => _form.Id == null ? null : Rutas.Select(x => x.Ruta).FirstOrDefault(r => r.Id == _form.Id);
+    private bool TieneVehiculo => Actual?.VehiculoId != null;
     private bool ParadasBloqueadas => Actual?.Salidas.Count > 0;
     private int ServiciosEditados => Actual?.Salidas.Sum(s => s.ServiciosGenerados) ?? 0;
     private string NombreParada(string id) =>
         Paradas.FirstOrDefault(p => p.Id == id)?.Nombre ?? (_nombresExtra.TryGetValue(id, out var nombre) ? nombre : id);
+
+    private string NombreVehiculo(string id) => Vehiculos.FirstOrDefault(v => v.Id == id)?.Nombre ?? id;
 
     private void Agregar()
     {
@@ -159,12 +189,14 @@
 
     private async Task GuardarAsync()
     {
-        if (_form.ParadaIds.Count < 2) { _errorParadas = "Agregá al menos dos paradas."; return; }
-        _errorParadas = null;
+        _errorParadas = _form.ParadaIds.Count < 2 ? "Agregá al menos dos paradas." : null;
+        _errorVehiculo = _form.Id == null && _form.VehiculoId.Length == 0 ? "Elegí el vehículo." : null;
+        if (_errorParadas != null || _errorVehiculo != null) return;
         var dto = new RutaEscrituraDto
         {
             BloqueId = _form.BloqueId, Clave = _form.Clave, Familia = _form.Familia, Nombre = _form.Nombre,
-            ParadaIds = [.. _form.ParadaIds]
+            ParadaIds = [.. _form.ParadaIds],
+            VehiculoId = _form.VehiculoId.Length == 0 ? null : _form.VehiculoId
         };
         if (await Guardar(_form.Id, dto)) Limpiar();
     }
@@ -174,13 +206,15 @@
         _form.Id = ruta.Id; _form.BloqueId = ruta.BloqueId; _form.Clave = ruta.Clave; _form.Familia = ruta.Familia; _form.Nombre = ruta.Nombre;
         _form.ParadaIds = ruta.Paradas.OrderBy(p => p.Orden).Select(p => p.ParadaId).ToList();
         foreach (var p in ruta.Paradas) _nombresExtra[p.ParadaId] = p.Nombre;
-        _errorParadas = null;
+        _form.VehiculoId = ruta.VehiculoId ?? string.Empty;
+        _errorParadas = _errorVehiculo = null;
     }
 
     private void Limpiar()
     {
         _form.Id = null; _form.BloqueId = _form.Clave = _form.Familia = _form.Nombre = string.Empty; _form.ParadaIds = [];
-        _paradaNueva = string.Empty; _errorParadas = null;
+        _form.VehiculoId = string.Empty;
+        _paradaNueva = string.Empty; _errorParadas = _errorVehiculo = null;
     }
 
     private Task SolicitarBajaAsync(RutaAdministracionDto ruta) =>

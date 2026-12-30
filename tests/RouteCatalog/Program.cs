@@ -30,6 +30,7 @@ try
     await ResetChecks.RunAsync(json, Check);
     await InactiveCatalogChecks.RunAsync(json, Check);
     await CatalogAdministrationChecks.RunAsync(json, Check);
+    await RouteVehicleChecks.RunAsync(json, Check);
     SeedStopCoordinatesChecks.Run(json, Check);
     await CalendarAdministrationChecks.RunAsync(json, Check);
     await CatalogAuditChecks.RunAsync(json, Check);

@@ -8,6 +8,7 @@ try
     var checks = new Checks();
     await checks.RunAsync();
     await checks.MaximoParadosAsync();
+    await checks.VehiculoDeRutaAsync();
     Console.WriteLine($"{checks.Count}/{checks.Count} Web vehicle checks passed.");
     return 0;
 }
@@ -161,6 +162,93 @@ sealed class Checks
             True(!negada.Texto.Contains("Lugares parados por vehículo") && negada.Texto.Contains("Acceso no confirmado") && otra.Cantidad(Listar) == 0,
                 $"{rol} neither sees nor queries the screen");
         }
+    }
+
+    // FIN-049: vehículo de la ruta en /admin/catalogo, sobre la página renderizada y la sesión real.
+    public async Task VehiculoDeRutaAsync()
+    {
+        const string Catalogo = """{"bloques":[{"id":"b1","clave":"INV","nombre":"Invierno","empresa":"Berrutti","fuenteUrl":"","rutas":[{"id":"r1","bloqueId":"b1","clave":"R-CON","familia":"F","nombre":"Con","vehiculoId":"VE-46","paradas":[{"orden":1,"paradaId":"p1","nombre":"A"},{"orden":2,"paradaId":"p2","nombre":"B"}],"salidas":[]},{"id":"r2","bloqueId":"b1","clave":"R-SIN","familia":"F","nombre":"Sin","vehiculoId":null,"paradas":[{"orden":1,"paradaId":"p1","nombre":"A"},{"orden":2,"paradaId":"p2","nombre":"B"}],"salidas":[]}]}],"feriados":[],"excepciones":[]}""";
+        var vehiculos = 500;
+        await using var api = new ApiFalsa();
+        await api.IngresarAsync("administrador");
+        api.Ruta = (clave, _) => clave switch
+        {
+            "GET /api/autenticacion/prueba-administrador" => Http(200, """{"identificadorUsuario":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","rol":"administrador"}"""),
+            "GET /api/administracion/catalogo" => Http(200, Catalogo),
+            "GET /api/administracion/paradas" => Http(200, """[{"id":"p1","nombre":"A"},{"id":"p2","nombre":"B"}]"""),
+            Listar => Http(vehiculos, vehiculos == 200 ? Modelos : ""),
+            "PUT /api/administracion/catalogo/rutas/r1" or "PUT /api/administracion/catalogo/rutas/r2" or "POST /api/administracion/catalogo/rutas" =>
+                Http(200, """{"id":"r9","bloqueId":"b1","clave":"N","familia":"F","nombre":"N","paradas":[],"salidas":[]}"""),
+            _ => null
+        };
+        var pagina = await api.MontarAsync(typeof(Web_App.Components.Pages.Admin.AdministracionCatalogo));
+        Nodo? Campo(string etiqueta, string id) => pagina.Buscar(etiqueta, "id", id);
+        Nodo? Selector() => Campo("select", "ruta-vehiculo");
+        Nodo Fila(string clave) => pagina.Arbol().Todos().First(n => n.Etiqueta == "li" && n.TextoCompleto().Contains(clave));
+        Task Editar(string clave) => pagina.Clic(Fila(clave).Todos().First(n => n.Etiqueta == "button" && n.TextoCompleto() == "Editar"));
+        Task Enviar() => pagina.Enviar(pagina.Arbol().Todos().First(n => n.Etiqueta == "form" && n.Todos().Any(h => h.Valor("id") == "ruta-clave")));
+        string[] Opciones() => Selector()?.Todos().Where(n => n.Etiqueta == "option").Select(n => n.Valor("value") ?? "").ToArray() ?? [];
+        string Enviado() => api.Pedidos.Last(p => p.Cuerpo != null).Cuerpo!;
+        int Escrituras() => api.Pedidos.Count(p => p.Cuerpo != null);
+        // La opción vacía es un único elemento estable; oculta y deshabilitada cuando la ruta ya tiene vehículo.
+        bool Vacia(string texto, bool ofrecida) => Selector()?.Todos().Where(n => n.Etiqueta == "option" && n.Valor("value") == "").ToArray() is [var o]
+            && o.TextoCompleto() == texto && o.Deshabilitado != ofrecida && (o.Valor("hidden") == "True") != ofrecida;
+
+        True(pagina.Texto.Contains("No se pudo cargar la lista de vehículos.") && pagina.Texto.Contains("R-CON"), "the catalog stays usable when vehicles fail to load");
+        await Editar("R-CON");
+        True(Selector()?.Valor("value") == "VE-46" && Opciones().SequenceEqual(["", "VE-46"]), "without the list the current vehicle stays selected");
+        await Enviar();
+        True(Escrituras() == 1 && Enviado().Contains("\"vehiculoId\":\"VE-46\""), "saving without the list keeps the route vehicle");
+
+        vehiculos = 200;
+        await pagina.Clic(pagina.Boton("Reintentar vehículos"));
+        True(!pagina.Texto.Contains("No se pudo cargar la lista de vehículos.") && Opciones().SequenceEqual(["", "VE-22", "VE-28", "VE-42", "VE-46"]), "retry loads the vehicles");
+        True(Fila("R-CON").TextoCompleto().Contains("Vehículo académico de 46 asientos") && Fila("R-SIN").TextoCompleto().Contains("Sin vehículo asignado"), "the list shows each route vehicle or its absence");
+        True(pagina.Texto.Contains("no modifica las salidas ya generadas"), "the form says generated departures do not change");
+
+        await Editar("R-CON");
+        True(Selector()?.Valor("value") == "VE-46" && Vacia("Sin vehículo asignado", ofrecida: false), "editing preselects the vehicle and offers no empty option");
+        await pagina.Cambiar(Selector(), "VE-28");
+        await Enviar();
+        True(Enviado().Contains("\"vehiculoId\":\"VE-28\""), "editing sends the chosen vehicle");
+
+        await Editar("R-SIN");
+        True(Selector()?.Valor("value") == "" && Vacia("Sin vehículo asignado", ofrecida: true), "a route without vehicle starts empty");
+        await Enviar();
+        True(Enviado().Contains("\"vehiculoId\":null"), "a route without vehicle can still be edited without one");
+        await Editar("R-SIN");
+        await pagina.Cambiar(Selector(), "VE-42");
+        await Enviar();
+        True(api.Pedidos.Last(p => p.Cuerpo != null).Clave.EndsWith("/rutas/r2") && Enviado().Contains("\"vehiculoId\":\"VE-42\""), "a route without vehicle can be repaired");
+
+        // El navegador guarda su propia selección y Blazor no reenvía un valor que no cambió: cada ruta editada (y el alta) usa
+        // un select nuevo. El árbol no muestra el estado del navegador; acá se comprueba esa identidad en cada transición.
+        var selectores = new List<int> { Selector()!.Componente };
+        foreach (var (clave, valor) in new[] { ("R-SIN", ""), ("R-CON", "VE-46"), ("R-SIN", "") })
+        {
+            await Editar(clave);
+            True(Selector()!.Componente != selectores[^1] && Selector()!.Valor("value") == valor, $"editing {clave} renders a new vehicle select");
+            selectores.Add(Selector()!.Componente);
+            await Editar(clave);
+            True(Selector()!.Componente == selectores[^1], $"editing {clave} again keeps its select");
+        }
+        await pagina.Clic(pagina.Boton("Cancelar edición"));
+        True(Selector()!.Componente != selectores[^1] && Selector()!.Valor("value") == "" && Vacia("Seleccioná un vehículo", ofrecida: true), "cancelling renders a new create select");
+
+        await pagina.Cambiar(Campo("select", "ruta-bloque"), "b1");
+        foreach (var campo in new[] { "clave", "familia", "nombre" }) await pagina.Cambiar(Campo("input", "ruta-" + campo), "N");
+        foreach (var parada in new[] { "p1", "p2" })
+        {
+            await pagina.Cambiar(Campo("select", "ruta-parada-nueva"), parada);
+            await pagina.Clic(pagina.Boton("Agregar parada"));
+        }
+        var antes = Escrituras();
+        await Enviar();
+        True(Escrituras() == antes && pagina.Texto.Contains("Elegí el vehículo."), "creating requires a vehicle");
+        await pagina.Cambiar(Selector(), "VE-22");
+        await Enviar();
+        True(Escrituras() == antes + 1 && api.Pedidos.Last(p => p.Cuerpo != null).Clave.StartsWith("POST ") && Enviado().Contains("\"vehiculoId\":\"VE-22\""), "creating sends the vehicle");
+        True(pagina.Falla is null, "the page raised no error");
     }
 
     private static string RaizWeb()

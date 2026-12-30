@@ -134,6 +134,7 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
     {
         var datos = await lectura.ObtenerAsync();
         var (ruta, paradas) = ValidarRuta(datos, new RutaCatalogo(), dto);
+        await AsignarVehiculoAsync(ruta, dto.VehiculoId);
         await escritura.AgregarRutaAsync(ruta, paradas);
         return await RutaGuardadaAsync(ruta.Id);
     }
@@ -142,7 +143,8 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
     {
         var datos = await lectura.ObtenerAsync();
         var actual = RutaActiva(datos, id);
-        var (ruta, paradas) = ValidarRuta(datos, new RutaCatalogo { Id = actual.Id }, dto);
+        var (ruta, paradas) = ValidarRuta(datos, new RutaCatalogo { Id = actual.Id, VehiculoId = actual.VehiculoId }, dto);
+        await AsignarVehiculoAsync(ruta, dto.VehiculoId);
         var actuales = datos.ParadasRuta.Where(p => p.RutaId == id).OrderBy(p => p.Orden).Select(p => p.ParadaId);
         var cambianParadas = !actuales.SequenceEqual(paradas.Select(p => p.ParadaId));
         // Las horas de una salida se guardan por orden de parada: cambiar las paradas las dejaría apuntando a otras.
@@ -230,6 +232,16 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
         return (ruta, ids.Select((id, i) => new ParadaRuta { RutaId = ruta.Id, Orden = i + 1, ParadaId = id }).ToList());
     }
 
+    // FIN-049: sin valor se conserva el que ya tenga la ruta. El id se compara exacto (la base no distingue mayúsculas),
+    // porque la generación busca el vehículo por ese mismo texto.
+    private async Task AsignarVehiculoAsync(RutaCatalogo ruta, string? vehiculoId)
+    {
+        if (string.IsNullOrWhiteSpace(vehiculoId)) return;
+        if (!(await escritura.ListarVehiculosAsync()).Any(v => v.Id == vehiculoId))
+            throw new ArgumentException($"El vehículo {vehiculoId} no existe.");
+        ruta.VehiculoId = vehiculoId;
+    }
+
     private static (SalidaCatalogo, List<HoraSalida>) ValidarSalida(DatosCatalogo datos, SalidaCatalogo salida, SalidaEscrituraDto dto)
     {
         var activas = CatalogoActivo.Filtrar(datos);
@@ -277,7 +289,7 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
 
     private static RutaCatalogo Copia(RutaCatalogo r, bool activo) => new()
     {
-        Id = r.Id, BloqueId = r.BloqueId, Clave = r.Clave, Familia = r.Familia, Nombre = r.Nombre, Activo = activo
+        Id = r.Id, BloqueId = r.BloqueId, Clave = r.Clave, Familia = r.Familia, Nombre = r.Nombre, VehiculoId = r.VehiculoId, Activo = activo
     };
 
     private static string Texto(string? valor, int maximo, string mensaje)
@@ -308,6 +320,7 @@ public class CatalogoAdministracionService(ICatalogoRepository lectura, ICatalog
         return new RutaAdministracionDto
         {
             Id = ruta.Id, BloqueId = ruta.BloqueId, Clave = ruta.Clave, Familia = ruta.Familia, Nombre = ruta.Nombre,
+            VehiculoId = ruta.VehiculoId,
             Paradas = datos.ParadasRuta.Where(p => p.RutaId == ruta.Id).OrderBy(p => p.Orden)
                 .Select(p => new ParadaRutaDto { Orden = p.Orden, ParadaId = p.ParadaId, Nombre = nombres.GetValueOrDefault(p.ParadaId, string.Empty) }).ToList(),
             Salidas = datos.Salidas.Where(s => s.RutaId == ruta.Id && s.Activo)

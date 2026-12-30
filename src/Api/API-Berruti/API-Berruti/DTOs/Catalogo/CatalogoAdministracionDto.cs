@@ -58,6 +58,8 @@ public class RutaAdministracionDto
     public string Clave { get; set; } = string.Empty;
     public string Familia { get; set; } = string.Empty;
     public string Nombre { get; set; } = string.Empty;
+    // FIN-049: nulo si la ruta no tiene vehículo asignado; sin él no se generan sus Servicios.
+    public string? VehiculoId { get; set; }
     public List<ParadaRutaDto> Paradas { get; set; } = [];
     public List<SalidaAdministracionDto> Salidas { get; set; } = [];
 }
@@ -92,6 +94,8 @@ public class RutaEscrituraDto
     public string? Nombre { get; set; }
     // Paradas en el orden de recorrido; el orden 1 es la primera.
     public List<string> ParadaIds { get; set; } = [];
+    // FIN-049: opcional. Sin valor, la edición conserva el vehículo actual y el alta deja la ruta sin vehículo.
+    public string? VehiculoId { get; set; }
 }
 
 public class SalidaEscrituraDto
