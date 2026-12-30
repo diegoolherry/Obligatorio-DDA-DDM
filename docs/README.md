@@ -41,6 +41,7 @@ El [backlog](tasks.json) y el [informe académico](project-report.md) son las fu
 - [APK con EAS](how-to/mobile-apk-eas.md): publicar Mobile como APK de prueba.
 - [Ingreso Mobile](how-to/mobile-passenger-login.md): pasajero y cobrador.
 - [Persistencia MySQL](how-to/mysql-persistence-checks.md): comprobar cuentas y contadores.
+- [Pruebas en CI](how-to/pruebas-en-ci.md): qué corre en cada PR y cómo leer una falla.
 - [Verificar la compra](how-to/purchase-test-checks.md): Mercado Pago TEST.
 - [Problemas conocidos](how-to/troubleshooting.md): arranque local.
 - [Ingreso Web](how-to/web-passenger-login.md): ingreso de demostración.
