@@ -1,18 +1,29 @@
-@page "/mostrador"
+﻿@page "/mostrador"
+@using Web_App.Components.Counter
 @using Web_App.Models.Administration
 @using Web_App.Services.Authentication
 @using Web_App.Services.Operational
 @inject ISesionCliente Sesion
 @inject MostradorCliente Cliente
+@inject VentasEnCurso Ventas
 
-<PageTitle>Mi agencia · Berrutti</PageTitle>
-<div class="page-header"><h1>Mi agencia</h1></div>
+<PageTitle>@Titulo · Berrutti</PageTitle>
+<div class="page-header"><h1>@Titulo</h1></div>
 @if (!Sesion.Estado.Autenticada)
 {
     <Alerta Tipo="TipoAviso.Advertencia" Titulo="Necesitás ingresar">
         @(_error ?? "Ingresá con tu cuenta de vendedor para continuar.")
+        @if (Ventas.HaySinConfirmar)
+        {
+            <p>Quedó una venta sin confirmar. Ingresá con la misma cuenta y reintentala: no se duplica.</p>
+        }
         <br /><a class="btn btn-primary" href="ingreso">Ir al ingreso</a>
     </Alerta>
+}
+else if (Sesion.Estado.EsAdministrador)
+{
+    <p>La administración puede ver y reimprimir ventas. Vender es solo de las cuentas con rol Vendedor.</p>
+    <ReimpresionVenta AlPerderSesion="Actualizar" />
 }
 else if (!Sesion.Estado.EsVendedor)
 {
@@ -26,10 +37,19 @@ else if (_cargando)
 }
 else if (_agencia is not null)
 {
-    <Tarjeta>
-        <h2 class="h3">@_agencia.Nombre</h2>
-        <p>Tu cuenta está vinculada a esta agencia.</p>
-    </Tarjeta>
+    <p class="lead">Vendés en @_agencia.Nombre</p>
+    <div class="cluster mb-section">
+        <button type="button" class="btn btn-secondary" aria-pressed="@(!_reimprimiendo ? "true" : "false")" @onclick="() => _reimprimiendo = false">Vender</button>
+        <button type="button" class="btn btn-secondary" aria-pressed="@(_reimprimiendo ? "true" : "false")" disabled="@SinConfirmar" @onclick="() => _reimprimiendo = true">Reimprimir una venta</button>
+    </div>
+    @if (_reimprimiendo)
+    {
+        <ReimpresionVenta AlPerderSesion="Actualizar" />
+    }
+    else
+    {
+        <VentaMostrador AlCambiar="Actualizar" />
+    }
 }
 else
 {
@@ -45,6 +65,10 @@ else
     private AgenciaDto? _agencia;
     private string? _error;
     private bool _cargando;
+    private bool _reimprimiendo;
+
+    private string Titulo => Sesion.Estado.EsAdministrador ? "Ventas de mostrador" : "Mostrador";
+    private bool SinConfirmar => Ventas.De(Sesion.IdentificadorUsuario ?? "").SinConfirmar is not null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -61,7 +85,13 @@ else
         {
             _cargando = false;
             // Un 401 descarta la sesión: la barra superior también tiene que enterarse.
-            if (!Sesion.Estado.Autenticada) Layout?.Actualizar();
+            if (!Sesion.Estado.Autenticada) Actualizar();
         }
+    }
+
+    private void Actualizar()
+    {
+        Layout?.Actualizar();
+        StateHasChanged();
     }
 }

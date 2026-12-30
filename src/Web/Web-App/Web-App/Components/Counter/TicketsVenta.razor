@@ -1,0 +1,43 @@
+@using System.Globalization
+@using Web_App.Components.Abonos
+@using Web_App.Models.Operational
+@using Web_App.Models.Purchase
+@inject IJSRuntime JS
+
+<div class="cluster mb-card">
+    <button type="button" class="btn btn-primary btn-lg" @onclick="ImprimirAsync">Imprimir tickets</button>
+    @Acciones
+</div>
+@* Al imprimir solo sale lo marcado como .ticket (app.css). Nombre y contacto nunca van acá. *@
+<ol class="tickets list-plain" aria-label="Tickets de la venta @Venta.VentaId">
+    @foreach (var ticket in Venta.Tickets.OrderBy(t => t.Orden))
+    {
+        <li @key="ticket.TicketId" class="ticket">
+            <p class="ticket-marca">Berrutti</p>
+            <p>Vendido en @Venta.Agencia!.Nombre</p>
+            <p class="ticket-recorrido">@($"{ticket.OrigenNombre} a {ticket.DestinoNombre}")</p>
+            <p>@ticket.Salida.ToString("dd/MM/yyyy", Uruguay) · sale @ticket.Salida.ToString("HH:mm", CultureInfo.InvariantCulture)</p>
+            @if (ticket.Parado)
+            {
+                <p class="ticket-lugar">Va parado</p>
+            }
+            else if (ticket.NumeroAsiento is int asiento)
+            {
+                <p class="ticket-lugar">Asiento @asiento</p>
+            }
+            <p>Importe: @($"$ {ticket.Importe.ToString("N2", Uruguay)}")</p>
+            <CodigoQrSvg Codigo="@ticket.QrOpaco" Descripcion="@($"Código QR del pasaje {ticket.TicketId}")" />
+            <p>Pasaje @ticket.TicketId · Venta @Venta.VentaId@(Venta.Tickets.Count > 1 ? $" · Tramo {ticket.Orden} de {Venta.Tickets.Count}" : "")</p>
+            <p class="ticket-leyenda">No es un comprobante fiscal</p>
+        </li>
+    }
+</ol>
+
+@code {
+    private static readonly CultureInfo Uruguay = CultureInfo.GetCultureInfo("es-UY");
+
+    [Parameter, EditorRequired] public VentaMostradorDto Venta { get; set; } = null!;
+    [Parameter] public RenderFragment? Acciones { get; set; }
+
+    private async Task ImprimirAsync() => await JS.InvokeVoidAsync("print");
+}

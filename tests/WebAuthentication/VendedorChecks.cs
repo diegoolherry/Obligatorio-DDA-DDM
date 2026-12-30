@@ -42,7 +42,8 @@ static class VendedorChecks
             services.AddScoped<NavigationManager>(_ => new TestNavigation("https://web.example.invalid/"));
             services.AddSingleton<IJSRuntime>(Js);
             // Los clientes tipados de Web se registran por nombre: antes de existir, la página falla y la comprobación lo informa.
-            foreach (var nombre in new[] { "Administration.UsuariosAdministracionCliente", "Administration.AgenciasAdministracionCliente", "Operational.MostradorCliente", "Assistant.AsistenteCliente" })
+            foreach (var nombre in new[] { "Administration.UsuariosAdministracionCliente", "Administration.AgenciasAdministracionCliente", "Operational.MostradorCliente", "Assistant.AsistenteCliente",
+                "Operational.VentasEnCurso", "Operational.BusquedaItinerariosCliente", "Purchase.CompraCliente" })
                 if (typeof(ISesionCliente).Assembly.GetType("Web_App.Services." + nombre) is { } cliente) services.AddScoped(cliente);
             Proveedor = services.BuildServiceProvider();
             Alcance = Proveedor.CreateAsyncScope();
@@ -144,7 +145,7 @@ static class VendedorChecks
             if (vendedor is not null) parametros["EsVendedor"] = vendedor.GetValue(e.Sesion.Estado);
             var menu = await e.MontarAsync("Layout.NavMenu", parametros);
             var enlaces = menu.Arbol().Todos().Select(n => n.Valor("href")).Where(h => h is not null).ToList();
-            string[] esperados = ["", "itinerarios", "horarios", .. rol switch { "pasajero" => pasajero, "administrador" => admin, "vendedor" => ["mostrador"], _ => Array.Empty<string>() }];
+            string[] esperados = ["", "itinerarios", "horarios", .. rol switch { "pasajero" => pasajero, "administrador" => [.. admin, "mostrador"], "vendedor" => ["mostrador"], _ => Array.Empty<string>() }];
             check(enlaces.SequenceEqual(esperados), $"FIN-045 navigation for {rol}: {string.Join(", ", enlaces)}");
         }
     }
@@ -419,7 +420,8 @@ static class VendedorChecks
 
     static async Task Mostrador(Action<bool, string> check)
     {
-        foreach (var rol in new string?[] { null, "administrador", "pasajero" })
+        // FIN-045-03: la administración ahora entra a reimprimir (tests/WebCounter); los demás siguen afuera.
+        foreach (var rol in new string?[] { null, "cobrador", "pasajero" })
         {
             await using var x = new Escenario();
             if (rol is not null) await x.IngresarAsync(rol);
@@ -436,7 +438,7 @@ static class VendedorChecks
             "FIN-045 a seller without agency sees the API message");
         respuesta = () => Json(200, JsonSerializer.Serialize(Agencia("AG-2", "Terminal")));
         await page.Clic(page.Boton("Reintentar"));
-        check(page.Texto.Contains("Terminal") && e.Pedidos.Count == 2, "FIN-045 retrying shows the seller's agency");
+        check(page.Texto.Contains("Terminal") && e.Pedidos.Count(p => p == "GET /api/mostrador/agencia") == 2, "FIN-045 retrying shows the seller's agency");
         respuesta = () => Json(403, "{\"codigo\":\"vendedorNoAutorizado\",\"mensaje\":\"La cuenta no puede operar en el mostrador.\"}");
         var revocada = await e.MontarAsync("Pages.Vendedor.Mostrador");
         check(revocada.Texto.Contains("La cuenta no puede operar en el mostrador.") && !revocada.Texto.Contains("Terminal"), "FIN-045 a revoked seller sees the API message");

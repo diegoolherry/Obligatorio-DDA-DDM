@@ -13,6 +13,7 @@ sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
 {
     public readonly List<Pedido> Pedidos = [];
     public readonly List<string> Focos = []; // referencias de los elementos que pidieron el foco
+    public readonly List<string> Llamadas = []; // funciones de JavaScript invocadas
     public Func<string, string?, Task<(int Status, string Body)>?> Ruta = (_, _) => null;
     private readonly ServiceProvider _proveedor;
     private readonly AsyncServiceScope _alcance;
@@ -28,11 +29,14 @@ sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
         services.AddHttpClient("Autenticacion").ConfigurePrimaryHttpMessageHandler(() => this);
         services.AddScoped<ISesionCliente, SesionCliente>();
         services.AddScoped<NavigationManager, Navegacion>();
-        services.AddSingleton<IJSRuntime>(new SinNavegador(Focos));
+        services.AddSingleton<IJSRuntime>(new SinNavegador(Focos, Llamadas));
         services.AddScoped<Web_App.Services.Purchase.CompraCliente>();
         services.AddScoped<Web_App.Services.Purchase.MisComprasCliente>();
         services.AddScoped<Web_App.Services.Operational.BusquedaItinerariosCliente>();
         services.AddScoped<Web_App.Services.Operational.AdministracionOperativaCliente>();
+        // Por nombre: en las pruebas previas a FIN-045-03 estos servicios todavía no existían.
+        foreach (var nombre in new[] { "Operational.MostradorCliente", "Operational.VentasEnCurso", "Assistant.AsistenteCliente" })
+            if (typeof(ISesionCliente).Assembly.GetType("Web_App.Services." + nombre) is { } tipo) services.AddScoped(tipo);
         _proveedor = services.BuildServiceProvider();
         _alcance = _proveedor.CreateAsyncScope();
     }
@@ -48,15 +52,24 @@ sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
 
     public int Cantidad(string clave) => Pedidos.Count(p => p.Clave == clave);
 
-    public async Task IngresarAsync(string rol)
+    public async Task IngresarAsync(string rol, string? usuario = null)
     {
+        usuario ??= new string('A', 43);
         var anterior = Ruta;
         var vence = DateTime.UtcNow.AddDays(1).ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'", System.Globalization.CultureInfo.InvariantCulture);
-        Ruta = (_, _) => Task.FromResult((200, $$"""{"identificadorUsuario":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","rol":"{{rol}}","token":"aaa.bbb.ccc","venceEnUtc":"{{vence}}"}"""));
+        Ruta = (_, _) => Task.FromResult((200, $$"""{"identificadorUsuario":"{{usuario}}","rol":"{{rol}}","token":"aaa.bbb.ccc","venceEnUtc":"{{vence}}"}"""));
         var resultado = await Sesion.IngresarAsync(new() { Correo = "prueba@example.invalid", Contrasena = "ficticia-1" });
         if (!resultado.Exito) throw new InvalidOperationException("No se pudo ingresar: " + resultado.Mensaje);
         Ruta = anterior;
         Pedidos.Clear();
+    }
+
+    public async Task SalirAsync()
+    {
+        var anterior = Ruta;
+        Ruta = (_, _) => Task.FromResult((204, ""));
+        await Sesion.SalirAsync();
+        Ruta = anterior;
     }
 
     public async Task<Pantalla> MontarAsync(Type tipo, Dictionary<string, object?>? parametros = null)
@@ -71,13 +84,18 @@ sealed class ApiFalsa : HttpMessageHandler, IAsyncDisposable
     private sealed class Navegacion : NavigationManager
     {
         public Navegacion() => Initialize("https://web.example.invalid/", "https://web.example.invalid/");
-        protected override void NavigateToCore(string uri, bool forceLoad) { }
+        protected override void NavigateToCore(string uri, bool forceLoad)
+        {
+            Uri = ToAbsoluteUri(uri).ToString();
+            NotifyLocationChanged(false);
+        }
     }
 
-    private sealed class SinNavegador(List<string> focos) : IJSRuntime
+    private sealed class SinNavegador(List<string> focos, List<string> llamadas) : IJSRuntime
     {
         public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args)
         {
+            llamadas.Add(identifier);
             if (args is [ElementReference elemento, ..]) focos.Add(elemento.Id);
             return ValueTask.FromResult<TValue>(default!);
         }

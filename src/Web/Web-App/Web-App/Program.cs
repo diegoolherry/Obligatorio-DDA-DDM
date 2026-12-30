@@ -30,6 +30,7 @@ builder.Services.AddScoped<AsistenteCliente>();
 builder.Services.AddScoped<UsuariosAdministracionCliente>();
 builder.Services.AddScoped<AgenciasAdministracionCliente>();
 builder.Services.AddScoped<MostradorCliente>();
+builder.Services.AddScoped<VentasEnCurso>();
 builder.Services.AddHttpClient("Autenticacion", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(15);

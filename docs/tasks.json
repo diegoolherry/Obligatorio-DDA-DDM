@@ -2403,11 +2403,11 @@
         "API",
         "Docs"
       ],
-      "status": "pending",
+      "status": "in_progress",
       "assignee": "Diego",
       "reviewer": "Diego",
       "createdAt": "2026-12-23T00:23:21-03:00",
-      "startedAt": null,
+      "startedAt": "2026-12-28T00:11:47-03:00",
       "completedAt": null,
       "completedBy": null,
       "dependencies": [
@@ -2424,7 +2424,7 @@
         "El recorrido manual, con impresión y lectura del QR, queda descrito en el PR.",
         "Cuando no quedan asientos para el tramo, antes de cobrar se le dice al vendedor que no hay asientos y que el pasajero va parado, y el ticket impreso dice «Va parado»."
       ],
-      "evidence": "Plan: odd/tasks/fin-045-venta-agencia.md."
+      "evidence": "PR #257 (rama feat/fin-045-03-pantalla-venta, commits a222c4f, 14a8152, b8b308a y e382d2d). Dependencias fusionadas pero todavía no done: FIN-045-02 (PR #251) y FIN-048-01 (PR #253); FIN-004 según su registro. No puede pasar a done hasta que estén en done. Plan: odd/tasks/fin-045-venta-agencia.md.\nWebCounter 186/186, WebPurchase 429/429, WebAuthentication 419/419; demás Web* sin fallos; build Web sin advertencias; PDF de 80 mm y A4 en Edge sin interfaz; recorrido con API local y MySQL descartable; sin impresora, cámara ni Railway.\nVerificación independiente aprobada sobre e382d2d; aprobación de Diego de la tarea pendiente."
     },
     {
       "id": "FIN-045-04",
@@ -2666,7 +2666,7 @@
         "Las compras sentadas no cambian ni piden aceptación.",
         "Pruebas automatizadas cubren autorización, aviso y aceptación; el recorrido manual se describe en el PR y la documentación se actualiza."
       ],
-      "evidence": "PR pendiente (rama feat/fin-048-02-web-parados); commits 517ce08, 8677d25 y el siguiente (hallazgos de la verificación). FIN-048-01 fusionada en el PR #253 (9a74243) pero todavía no done: esta tarea no puede pasar a done antes. Plan: odd/tasks/fin-048-lugares-parados.md.\n2026-12-27: WebPurchase 429/429, demás Web* y AuthenticationContracts sin fallos; build Web sin advertencias; recorrido en Edge sin interfaz (sobre 8677d25) con MySQL descartable y proveedor de pago falso.\nVerificación independiente sobre 8677d25: un hallazgo bloqueante y otros menores, corregidos con pruebas; aprobación de Diego pendiente."
+      "evidence": "PR #254, fusionado como fa60420 (rama feat/fin-048-02-web-parados); commits 517ce08, 8677d25 y el siguiente (hallazgos de la verificación). FIN-048-01 fusionada en el PR #253 (9a74243) pero todavía no done: esta tarea no puede pasar a done antes. Plan: odd/tasks/fin-048-lugares-parados.md.\n2026-12-27: WebPurchase 429/429, demás Web* y AuthenticationContracts sin fallos; build Web sin advertencias; recorrido en Edge sin interfaz (sobre 8677d25) con MySQL descartable y proveedor de pago falso.\nVerificación independiente sobre 8677d25: un hallazgo bloqueante y otros menores, corregidos con pruebas; aprobación de Diego pendiente."
     },
     {
       "id": "FIN-048-03",

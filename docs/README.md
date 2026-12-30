@@ -38,6 +38,7 @@ El [backlog](tasks.json) y el [informe académico](project-report.md) son las fu
 - [Demostración 2027](how-to/fin-028-demo-2027.md): sembrar servicios de 2027.
 - [Bases MySQL locales](how-to/local-auth-database.md): preparar las bases para revisión.
 - [Recrear la base local](how-to/local-database-reset.md): migrar o reiniciar.
+- [Vender en el mostrador](how-to/vender-en-el-mostrador.md): vender, imprimir y reimprimir en la agencia.
 - [APK con EAS](how-to/mobile-apk-eas.md): publicar Mobile como APK de prueba.
 - [Ingreso Mobile](how-to/mobile-passenger-login.md): pasajero y cobrador.
 - [Persistencia MySQL](how-to/mysql-persistence-checks.md): comprobar cuentas y contadores.

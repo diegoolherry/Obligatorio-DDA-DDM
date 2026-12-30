@@ -2,8 +2,14 @@
 @implements IDisposable
 @inject ISesionCliente Sesion
 @inject NavigationManager Navegacion
+@inject VentasEnCurso Ventas
 @using Web_App.Services.Authentication
+@using Web_App.Services.Operational
 @using Web_App.Components.Assistant
+
+@* FIN-045-03: recargar o cerrar la pestaña perdería la clave de una venta sin confirmar. Va en el layout para que el
+   navegador pregunte en cualquier página del circuito, también sin sesión o con otra cuenta. *@
+<NavigationLock ConfirmExternalNavigation="Ventas.HaySinConfirmar" />
 
 <CascadingValue Value="this">
     <a class="skip-link" href="@EnlaceContenido" @onclick="IrAlContenidoAsync" @onclick:preventDefault>Saltar al contenido</a>
@@ -63,7 +69,7 @@
     private void AlNavegar(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs args) =>
         _ = InvokeAsync(StateHasChanged);
 
-    // Las páginas que cambian la sesión lo avisan para refrescar la barra superior.
+    // Las páginas que cambian la sesión o una venta sin confirmar lo avisan para refrescar la barra y el aviso al salir.
     public void Actualizar() => StateHasChanged();
 
     public void Dispose() => Navegacion.LocationChanged -= AlNavegar;

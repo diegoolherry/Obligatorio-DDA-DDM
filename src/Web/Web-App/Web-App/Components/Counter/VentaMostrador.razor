@@ -1,0 +1,569 @@
+@using System.ComponentModel.DataAnnotations
+@using System.Globalization
+@using Web_App.Components.Purchase
+@using Web_App.Models.Operational
+@using Web_App.Models.Purchase
+@using Web_App.Services.Abonos
+@using Web_App.Services.Authentication
+@using Web_App.Services.Operational
+@using Web_App.Services.Purchase
+@inject ISesionCliente Sesion
+@inject MostradorCliente Mostrador
+@inject BusquedaItinerariosCliente Busqueda
+@inject CompraCliente Asientos
+@inject VentasEnCurso Ventas
+@inject TimeProvider Reloj
+@inject ILogger<VentaMostrador> Registro
+@implements IDisposable
+
+@if (_venta.Registrada is { } registrada)
+{
+    <h2 class="h3" tabindex="-1" @ref="_tituloVendido">@($"Venta {registrada.Venta.VentaId} registrada. Cobrado: {Precio(registrada.Venta.ImporteTotal)}.")</h2>
+    @foreach (var ticket in registrada.Venta.Tickets.Where(t => t.Parado && !registrada.Avisados.Contains(t.Orden)))
+    {
+        <Alerta Tipo="TipoAviso.Error" Titulo="Atención: va parado sin aviso previo">
+            Antes de entregar el ticket, decile al pasajero: @Frase(ticket.OrigenNombre, ticket.DestinoNombre)
+        </Alerta>
+    }
+    @foreach (var ticket in registrada.Venta.Tickets.Where(t => !t.Parado && registrada.Avisados.Contains(t.Orden)))
+    {
+        <Alerta Tipo="TipoAviso.Advertencia">@($"Se liberó un asiento de {ticket.OrigenNombre} a {ticket.DestinoNombre}: va sentado. Avisale.")</Alerta>
+    }
+    <TicketsVenta Venta="registrada.Venta">
+        <Acciones>
+            <button type="button" class="btn btn-secondary btn-lg" @onclick="NuevaVenta">Nueva venta</button>
+        </Acciones>
+    </TicketsVenta>
+}
+else if (_venta.SinConfirmar is { } pendiente)
+{
+    <Tarjeta aria-busy="@_venta.Enviando.ToString().ToLowerInvariant()">
+        <h2 class="h3">Venta sin confirmar</h2>
+        <p>@Resumen(pendiente.Viaje) · @Precio(pendiente.Solicitud.ImporteEsperado)</p>
+        @if (!_venta.Enviando)
+        {
+            <Alerta Tipo="TipoAviso.Error">@(pendiente.Aviso ?? SinSaber)</Alerta>
+        }
+        <button type="button" class="btn btn-primary btn-lg" disabled="@_venta.Enviando" @onclick="ReintentarAsync">@(_venta.Enviando ? "Registrando la venta…" : "Reintentar la misma venta")</button>
+    </Tarjeta>
+}
+else
+{
+    @if (_mensaje is not null)
+    {
+        <Alerta Tipo="TipoAviso.Error">@_mensaje</Alerta>
+    }
+    @if (_paradas is null)
+    {
+        @if (_errorParadas is null)
+        {
+            <Alerta>Cargando paradas…</Alerta>
+        }
+        else
+        {
+            <Alerta Tipo="TipoAviso.Error" Titulo="No pudimos cargar las paradas">
+                @_errorParadas
+                <br /><button type="button" class="btn btn-secondary" @onclick="CargarParadasAsync">Reintentar</button>
+            </Alerta>
+        }
+    }
+    else
+    {
+        <Tarjeta Clase="mb-section">
+            <h2 class="h3">Vender un pasaje</h2>
+            <EditForm Model="_form" OnValidSubmit="BuscarAsync">
+                <DataAnnotationsValidator />
+                <div class="grid-search">
+                    <div class="field">
+                        <label for="venta-origen">Origen</label>
+                        <InputSelect id="venta-origen" @ref="_origen" @bind-Value="_form.OrigenId">
+                            <option value="">Seleccioná una parada</option>
+                            @foreach (var p in _paradas) { <option value="@p.Id">@p.Nombre</option> }
+                        </InputSelect>
+                        <ValidationMessage For="() => _form.OrigenId" />
+                    </div>
+                    <div class="field">
+                        <label for="venta-destino">Destino</label>
+                        <InputSelect id="venta-destino" @bind-Value="_form.DestinoId">
+                            <option value="">Seleccioná una parada</option>
+                            @foreach (var p in _paradas) { <option value="@p.Id">@p.Nombre</option> }
+                        </InputSelect>
+                        <ValidationMessage For="() => _form.DestinoId" />
+                    </div>
+                    <div class="field">
+                        <label for="venta-fecha">Fecha</label>
+                        <InputDate id="venta-fecha" @bind-Value="_form.Fecha" />
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-lg" disabled="@_buscando">@(_buscando ? "Buscando…" : "Buscar")</button>
+                </div>
+            </EditForm>
+        </Tarjeta>
+    }
+    @if (_errorBusqueda is not null)
+    {
+        <Alerta Tipo="TipoAviso.Error">@_errorBusqueda</Alerta>
+    }
+
+    @if (_viaje is null)
+    {
+        @if (_viajes is { Count: 0 })
+        {
+            <Alerta>No hay viajes para esas paradas y esa fecha.</Alerta>
+        }
+        @foreach (var viaje in _viajes ?? [])
+        {
+            <article class="card itinerario">
+                <h3 class="h4">@Resumen(viaje)</h3>
+                <p>@Precio(viaje.PrecioTotal)@(viaje.Transbordo is null ? "" : $" · transbordo en {viaje.Transbordo.Parada.Nombre}")</p>
+                @foreach (var tramo in viaje.Tramos.Where(t => t.Disponibilidad is not null).OrderBy(t => t.Orden))
+                {
+                    <p>@($"{tramo.Origen.Nombre} a {tramo.Destino.Nombre}: {(tramo.Disponibilidad == DisponibilidadTramo.Completo ? "completo, sin asientos ni lugares parados" : "sin asientos, se viaja parado")}.")</p>
+                }
+                @if (!viaje.Tramos.Any(t => t.Disponibilidad == DisponibilidadTramo.Completo))
+                {
+                    <button type="button" class="btn btn-primary" aria-label="@($"Elegir el viaje de las {Hora(viaje.Salida)}")" @onclick="() => ElegirAsync(viaje)">Elegir</button>
+                }
+            </article>
+        }
+    }
+    else
+    {
+        <Tarjeta>
+            <h2 class="h3">@Resumen(_viaje)</h2>
+            <p>@($"{_viaje.Tramos[0].Origen.Nombre} a {_viaje.Tramos[^1].Destino.Nombre}")</p>
+            <button type="button" class="btn btn-link" @onclick="QuitarViaje">Elegir otro viaje</button>
+
+            @if (_cargandoAsientos)
+            {
+                <p role="status">Consultando asientos…</p>
+            }
+            else if (_errorAsientos is not null)
+            {
+                <Alerta Tipo="TipoAviso.Error">
+                    @_errorAsientos
+                    <br /><button type="button" class="btn btn-secondary" @onclick="CargarAsientosAsync">Reintentar asientos</button>
+                </Alerta>
+            }
+            else
+            {
+                @foreach (var tramo in TramosConAsiento)
+                {
+                    @if (PlanoLleno(tramo.Orden))
+                    {
+                        @if (!EsParado(tramo.Orden))
+                        {
+                            <p role="status">@($"No quedan asientos en el tramo {tramo.Orden}: {tramo.Origen.Nombre} a {tramo.Destino.Nombre}.")</p>
+                        }
+                    }
+                    else if (_planos.TryGetValue(tramo.Orden, out var plano))
+                    {
+                        <SelectorAsiento @key="tramo.Orden" Orden="tramo.Orden" Disponibilidad="plano" NumeroSeleccionado="Elegido(tramo.Orden)"
+                                         AlCambiar="numero => CambiarAsiento(tramo.Orden, numero)" />
+                    }
+                }
+
+                @if (TramosParados.Count > 0)
+                {
+                    <fieldset class="aviso-parados">
+                        <legend>Va parado</legend>
+                        <div role="alert">
+                            <p>No hay asientos disponibles en:</p>
+                            <ul>
+                                @foreach (var tramo in TramosParados)
+                                {
+                                    <li>@($"Tramo {tramo.Orden}: {tramo.Origen.Nombre} a {tramo.Destino.Nombre}")</li>
+                                }
+                            </ul>
+                            <p>Antes de cobrar, decile al pasajero:</p>
+                            @foreach (var tramo in TramosParados)
+                            {
+                                <p><strong>@Frase(tramo.Origen.Nombre, tramo.Destino.Nombre)</strong></p>
+                            }
+                            <p>Paga lo mismo que sentado.</p>
+                        </div>
+                        <label class="aviso-parados-acepto">
+                            <input type="checkbox" checked="@_aceptaParados" @onchange="e => _aceptaParados = e.Value is true" />
+                            Ya le avisé que va parado y acepta.
+                        </label>
+                    </fieldset>
+                }
+
+                <div class="grid-form">
+                    <div class="field">
+                        <label for="venta-nombre">Nombre (opcional)</label>
+                        <input id="venta-nombre" maxlength="100" autocomplete="off" @bind="_nombre" />
+                    </div>
+                    <div class="field">
+                        <label for="venta-contacto">Contacto (opcional)</label>
+                        <input id="venta-contacto" maxlength="100" autocomplete="off" @bind="_contacto" />
+                    </div>
+                </div>
+                <p class="field-hint">No se imprimen en el ticket. Los ven los vendedores de tu agencia y la administración.</p>
+
+                <p class="venta-total">Total a cobrar: @Precio(Importe)</p>
+                @if (_importeAnterior is { } anterior)
+                {
+                    <Alerta Tipo="TipoAviso.Advertencia">@($"El importe cambió de {Precio(anterior)} a {Precio(Importe)}. No se vendió nada.")</Alerta>
+                    <label class="aviso-parados-acepto">
+                        <input type="checkbox" checked="@_confirmaImporte" @onchange="e => _confirmaImporte = e.Value is true" />
+                        @($"Confirmo cobrar {Precio(Importe)}.")
+                    </label>
+                }
+                <button type="button" class="btn btn-primary btn-lg venta-confirmar" disabled="@(!PuedeConfirmar)" @onclick="ConfirmarAsync">@($"Cobré {Precio(Importe)} en efectivo, confirmar venta")</button>
+            }
+        </Tarjeta>
+    }
+}
+
+@code {
+    private const string SinSaber = "No sabemos si la venta se registró. No cobres de nuevo ni empieces otra: reintentá la misma venta, no se duplica.";
+    private const string NoVendido = "No se vendió nada.";
+    private static readonly CultureInfo Uruguay = CultureInfo.GetCultureInfo("es-UY");
+
+    // El estado de la sesión o de la venta cambió: la página actualiza sus botones y la barra superior.
+    [Parameter] public EventCallback AlCambiar { get; set; }
+
+    private sealed class Formulario : IValidatableObject
+    {
+        [Required(ErrorMessage = "Elegí el origen.")] public string OrigenId { get; set; } = string.Empty;
+        [Required(ErrorMessage = "Elegí el destino.")] public string DestinoId { get; set; } = string.Empty;
+        public DateOnly Fecha { get; set; }
+
+        public IEnumerable<ValidationResult> Validate(ValidationContext contexto)
+        {
+            if (OrigenId == DestinoId) yield return new("El destino debe ser distinto del origen.", [nameof(DestinoId)]);
+        }
+    }
+
+    private VentaEnCurso _venta = new();
+    private Formulario _form = new();
+    private IReadOnlyList<ParadaDto>? _paradas;
+    private string? _errorParadas, _errorBusqueda, _errorAsientos, _mensaje, _nombre, _contacto;
+    private IReadOnlyList<ItinerarioDto>? _viajes;
+    private ItinerarioDto? _viaje;
+    private readonly Dictionary<int, AsientosServicioDto> _planos = [];
+    private readonly Dictionary<int, int> _elegidos = [];
+    // Tramos que la API informó sin asiento, y el aviso dado al pasajero en esta venta.
+    private readonly HashSet<int> _informados = [];
+    private bool _aceptaParados, _sinLugar, _confirmaImporte;
+    private decimal? _importeNuevo, _importeAnterior;
+    private bool _buscando, _cargandoAsientos, _enfocarVendido, _enfocarOrigen, _descartada;
+    private ElementReference _tituloVendido;
+    private Func<Task>? _avisar;
+    private InputSelect<string>? _origen;
+
+    private decimal Importe => _importeNuevo ?? _viaje?.PrecioTotal ?? 0;
+    private IEnumerable<TramoItinerarioDto> TramosConAsiento => _viaje?.Tramos
+        .Where(t => t.PoliticaAsiento == PoliticaAsiento.AsignacionAutomatica).OrderBy(t => t.Orden) ?? Enumerable.Empty<TramoItinerarioDto>();
+    // Las mismas reglas que la compra web: nombrado por la API, o soloParados en la búsqueda y sin asiento en el plano.
+    private IReadOnlyList<TramoItinerarioDto> TramosParados => TramosConAsiento.Where(t => EsParado(t.Orden)).ToArray();
+    private bool EsParado(int orden) => !_elegidos.ContainsKey(orden) && (_informados.Contains(orden)
+        || (!_sinLugar && PlanoLleno(orden) && _viaje!.Tramos.Any(t => t.Orden == orden && t.Disponibilidad == DisponibilidadTramo.SoloParados)));
+    private bool PlanoLleno(int orden) => _planos.TryGetValue(orden, out var plano) && !plano.Asientos.Any(a => a.Disponible);
+    private int? Elegido(int orden) => _elegidos.TryGetValue(orden, out var numero) ? numero : null;
+    private bool PuedeConfirmar => _viaje is not null && !_cargandoAsientos && _errorAsientos is null
+        && (TramosParados.Count == 0 || _aceptaParados) && (_importeAnterior is null || _confirmaImporte);
+
+    private static string Precio(decimal valor) => "$ " + valor.ToString("N2", Uruguay);
+    private static string Hora(DateTime valor) => valor.ToString("HH:mm", CultureInfo.InvariantCulture);
+    private static string Resumen(ItinerarioDto viaje) =>
+        $"{viaje.Salida.ToString("dd/MM/yyyy", Uruguay)} · {Hora(viaje.Salida)} a {Hora(viaje.Llegada)}";
+    private static string Frase(string origen, string destino) => $"«No hay asientos disponibles, te toca ir parado de {origen} a {destino}.»";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _venta = Ventas.De(Sesion.IdentificadorUsuario ?? "");
+        _form.Fecha = MesesAbono.HoyUruguay(Reloj);
+        _venta.AlTerminarAfuera = _avisar = () => InvokeAsync(async () =>
+        {
+            await MostrarRechazoAsync();
+            StateHasChanged();
+        });
+        await CargarParadasAsync();
+        await MostrarRechazoAsync();
+    }
+
+    private async Task MostrarRechazoAsync()
+    {
+        if (_venta.SinConfirmar is not null || _venta.Rechazo is not var (pendiente, resultado)) return;
+        _venta.Rechazo = null;
+        QuitarViaje();
+        _form = FormularioDe(pendiente.Viaje);
+        foreach (var tramo in pendiente.Solicitud.Tramos)
+            if (tramo.NumeroAsiento is int numero) _elegidos[tramo.Orden] = numero;
+        _informados.UnionWith(pendiente.Avisados);
+        _importeNuevo = pendiente.Solicitud.ImporteEsperado;
+        await RechazarAsync(pendiente, resultado);
+    }
+
+    public void Dispose()
+    {
+        _descartada = true;
+        if (_venta.AlTerminarAfuera == _avisar) _venta.AlTerminarAfuera = null;
+    }
+
+    private static Formulario FormularioDe(ItinerarioDto viaje) => new()
+    {
+        OrigenId = viaje.Tramos[0].Origen.Id ?? "",
+        DestinoId = viaje.Tramos[^1].Destino.Id ?? "",
+        Fecha = DateOnly.FromDateTime(viaje.Salida)
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (_enfocarVendido && _venta.Registrada is not null)
+            {
+                _enfocarVendido = false;
+                await _tituloVendido.FocusAsync();
+            }
+            else if (_enfocarOrigen && _origen?.Element is { } origen)
+            {
+                _enfocarOrigen = false;
+                await origen.FocusAsync();
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or JSException or JSDisconnectedException) { }
+    }
+
+    private async Task CargarParadasAsync()
+    {
+        _errorParadas = null;
+        var (paradas, error) = await Busqueda.ListarParadasAsync();
+        _paradas = error is null ? paradas : null;
+        _errorParadas = error;
+    }
+
+    private async Task BuscarAsync()
+    {
+        if (_buscando) return;
+        _mensaje = null;
+        QuitarViaje();
+        await EjecutarBusquedaAsync();
+    }
+
+    private async Task EjecutarBusquedaAsync()
+    {
+        _buscando = true;
+        _viajes = null;
+        var (viajes, error) = await Busqueda.BuscarAsync(_form.OrigenId, _form.DestinoId, _form.Fecha);
+        _viajes = error is null ? viajes : null;
+        _errorBusqueda = error;
+        _buscando = false;
+    }
+
+    // Otro viaje es otra venta: el aviso, la aceptación y los asientos no se arrastran.
+    private void QuitarViaje()
+    {
+        _viaje = null;
+        _planos.Clear();
+        _elegidos.Clear();
+        _informados.Clear();
+        _aceptaParados = _sinLugar = _confirmaImporte = false;
+        _importeNuevo = _importeAnterior = null;
+        _errorAsientos = null;
+    }
+
+    private async Task ElegirAsync(ItinerarioDto viaje)
+    {
+        QuitarViaje();
+        _mensaje = null;
+        _viaje = viaje;
+        await CargarAsientosAsync();
+    }
+
+    private async Task CargarAsientosAsync()
+    {
+        if (_viaje is not { } viaje || _cargandoAsientos) return;
+        _cargandoAsientos = true;
+        _errorAsientos = null;
+        _aceptaParados = false;
+        _planos.Clear();
+        foreach (var tramo in TramosConAsiento.ToArray())
+        {
+            var resultado = await Asientos.ConsultarDisponibilidadAsientosAsync(tramo.ServicioId);
+            if (!ReferenceEquals(viaje, _viaje)) break;
+            if (resultado.Tipo != TipoResultadoCompra.Exito || resultado.Datos is null)
+            {
+                _errorAsientos = "No pudimos cargar los asientos. Reintentá antes de cobrar.";
+                break;
+            }
+            _planos[tramo.Orden] = resultado.Datos;
+        }
+        foreach (var (orden, numero) in _elegidos.ToArray())
+            if (_planos.TryGetValue(orden, out var plano) && !plano.Asientos.Any(a => a.Numero == numero && a.Disponible))
+                _elegidos.Remove(orden);
+        _cargandoAsientos = false;
+    }
+
+    private void CambiarAsiento(int orden, int? numero)
+    {
+        var antes = TramosParados.Count;
+        if (numero is int elegido) _elegidos[orden] = elegido;
+        else _elegidos.Remove(orden);
+        if (TramosParados.Count != antes) _aceptaParados = false;
+    }
+
+    private async Task ConfirmarAsync()
+    {
+        if (_venta.SinConfirmar is not null || !PuedeConfirmar) return;
+        if (!Sesion.Estado.Autenticada)
+        {
+            await AlCambiar.InvokeAsync();
+            return;
+        }
+        // La aceptación vale para toda la venta: con otro tramo lleno sin avisar, primero contesta la API.
+        var acepta = TramosParados.Count > 0 && _aceptaParados && !TramosConAsiento.Any(t => PlanoLleno(t.Orden) && !EsParado(t.Orden));
+        var tramos = _viaje!.Tramos.OrderBy(t => t.Orden).Select(t => new SeleccionTramoCompraDto
+        {
+            Orden = t.Orden,
+            ServicioId = t.ServicioId,
+            // Con parados aceptados, cada tramo que se vende sentado lleva su asiento: así la API no puede dejarlo parado.
+            NumeroAsiento = t.PoliticaAsiento != PoliticaAsiento.AsignacionAutomatica ? null
+                : Elegido(t.Orden) ?? (acepta && !EsParado(t.Orden)
+                    ? _planos[t.Orden].Asientos.Where(a => a.Disponible).Min(a => (int?)a.Numero) : null)
+        }).ToArray();
+        _mensaje = null;
+        _venta.SinConfirmar = new(new()
+        {
+            ClaveVenta = Guid.NewGuid(),
+            Tramos = tramos,
+            ImporteEsperado = Importe,
+            Nombre = Recortado(_nombre),
+            Contacto = Recortado(_contacto),
+            AceptaParados = acepta
+        }, _viaje) { Avisados = acepta ? TramosParados.Select(t => t.Orden).ToArray() : [] };
+        await EnviarAsync();
+    }
+
+    private static string? Recortado(string? valor) => string.IsNullOrWhiteSpace(valor) ? null : valor.Trim();
+
+    private async Task ReintentarAsync()
+    {
+        if (_venta.Enviando || _venta.SinConfirmar is null) return;
+        await EnviarAsync();
+    }
+
+    private async Task EnviarAsync()
+    {
+        var pendiente = _venta.SinConfirmar!;
+        ResultadoVenta resultado;
+        _venta.Enviando = true;
+        try
+        {
+            await AlCambiar.InvokeAsync();
+            resultado = await Mostrador.VenderAsync(pendiente.Solicitud);
+        }
+        catch (Exception error)
+        {
+            // La venta pudo haberse registrado: se trata como una respuesta perdida.
+            Registro.LogError(error, "Error inesperado al enviar la venta.");
+            resultado = new(null, null);
+        }
+        finally { _venta.Enviando = false; }
+        if (_venta.SinConfirmar != pendiente)
+        {
+            // La respuesta es de una venta que ya no está pendiente: no cambia nada.
+        }
+        else if (resultado.Venta is not null)
+        {
+            _venta.SinConfirmar = null;
+            _venta.Registrada = new(resultado.Venta, pendiente.Avisados);
+            _nombre = _contacto = null;
+            _viajes = null;
+            QuitarViaje();
+            _enfocarVendido = true;
+        }
+        else if (resultado.SinRespuesta)
+        {
+            pendiente.SinRespuesta = true;
+            pendiente.Aviso = null;
+        }
+        else if (pendiente.SinRespuesta && !RechazaLaVenta(resultado))
+        {
+            // Solo un rechazo de la venta dice qué pasó con el envío anterior. El 401 y el 403 son de la cuenta.
+            pendiente.Aviso = resultado.EstadoHttp is 401 or 403
+                ? (resultado.Motivo ?? "No se pudo comprobar la venta.") + " " + SinSaber : null;
+        }
+        else if (resultado.Codigo == "ventaConcurrente")
+        {
+            pendiente.Aviso = "No se vendió: otra operación estaba usando los mismos datos. Reintentá la misma venta.";
+        }
+        else
+        {
+            _venta.SinConfirmar = null;
+            if (!_descartada) await RechazarAsync(pendiente, resultado);
+            // Nadie está mirando este formulario: se guarda sin consultar nada.
+            else if (resultado.EstadoHttp != 401) _venta.Rechazo = (pendiente, resultado);
+        }
+        await AlCambiar.InvokeAsync();
+        if (_descartada && _venta.AlTerminarAfuera is { } avisar) await avisar();
+    }
+
+    // La API busca la clave antes de cotizar: sus 400, 404 y estos códigos confirman que no hay venta que esperar.
+    // «ventaConcurrente» no: el primer envío puede estar todavía registrándose.
+    private static bool RechazaLaVenta(ResultadoVenta resultado) => resultado.EstadoHttp is 400 or 404
+        || (resultado.EstadoHttp == 409 && resultado.Codigo is "importeCambiado" or "requiereViajarParado"
+            or "asientoNoDisponible" or "servicioYaSalio" or "claveReutilizada");
+
+    private async Task RechazarAsync(VentaPorConfirmar pendiente, ResultadoVenta resultado)
+    {
+        var solicitud = pendiente.Solicitud;
+        // Se vuelve a la venta que se envió, aunque la página se haya abierto de nuevo mientras estaba pendiente.
+        _viaje = pendiente.Viaje;
+        (_nombre, _contacto) = (solicitud.Nombre, solicitud.Contacto);
+        if (resultado.Codigo == "importeCambiado" && resultado.ImporteActual is { } actual)
+        {
+            _importeAnterior = solicitud.ImporteEsperado;
+            _importeNuevo = actual;
+            _confirmaImporte = false;
+            if (_planos.Count == 0) await CargarAsientosAsync();
+        }
+        else if (resultado.Parados is { } parados)
+        {
+            _sinLugar = false;
+            _informados.Clear();
+            foreach (var tramo in parados)
+            {
+                _informados.Add(tramo.Orden);
+                _elegidos.Remove(tramo.Orden);
+            }
+            _mensaje = $"No quedan asientos. {NoVendido} Avisale al pasajero antes de confirmar.";
+            await CargarAsientosAsync();
+        }
+        else if (resultado.Codigo == "asientoNoDisponible")
+        {
+            var sinElegir = solicitud.Tramos.All(t => t.NumeroAsiento is null);
+            _elegidos.Clear();
+            _informados.Clear();
+            await CargarAsientosAsync();
+            _sinLugar = sinElegir && TramosConAsiento.Any(t => PlanoLleno(t.Orden));
+            _mensaje = _sinLugar
+                ? $"No quedan lugares para este viaje. {NoVendido} Si ya cobraste, devolvé el efectivo u ofrecé otro viaje."
+                : $"Ese lugar ya no está disponible. {NoVendido} Revisá los asientos y confirmá de nuevo.";
+        }
+        else if (resultado.Codigo == "servicioYaSalio")
+        {
+            QuitarViaje();
+            _form = FormularioDe(pendiente.Viaje);
+            _mensaje = $"El servicio ya salió. {NoVendido} Elegí otro viaje.";
+            await EjecutarBusquedaAsync();
+        }
+        else if (resultado.EstadoHttp != 401)
+        {
+            _mensaje = $"{resultado.Motivo ?? "La API rechazó la venta."} {NoVendido}";
+            if (_planos.Count == 0) await CargarAsientosAsync();
+        }
+    }
+
+    private void NuevaVenta()
+    {
+        _venta.Registrada = null;
+        _form = new() { Fecha = MesesAbono.HoyUruguay(Reloj) };
+        _viajes = null;
+        _mensaje = _errorBusqueda = _nombre = _contacto = null;
+        QuitarViaje();
+        _enfocarOrigen = true;
+    }
+}

@@ -5,6 +5,7 @@ sources:
   - src/Api/API-Berruti/API-Berruti/Controllers/Operational/TicketsController.cs
   - src/Api/API-Berruti/API-Berruti/Controllers/Operational/ValidacionesTicketController.cs
   - src/Api/API-Berruti/API-Berruti/Services/Operational/TicketsService.cs
+  - src/Web/Web-App/Web-App/Components/Counter/TicketsVenta.razor
   - src/Api/API-Berruti/API-Berruti/Repositories/Operational/TicketsRepository.cs
   - src/Api/API-Berruti/API-Berruti/Repositories/Operational/ValidacionesProcesadasRepository.cs
   - src/Api/API-Berruti/API-Berruti/Models/Operational/Ticket*.cs
@@ -24,6 +25,8 @@ status: current
 - El cobrador elige un servicio asignado, escanea un QR y la API decide el resultado. El mismo endpoint acepta [abonos](../abonos/README.md).
 
 La emisión de tickets pertenece a [compra y pagos](../compra-y-pagos/README.md), también la de una venta de mostrador (FIN-045-02): esos tickets se validan igual y no aparecen en la cuenta de ningún pasajero. Los contratos HTTP están en [api.md](../../../reference/api.md).
+
+El ticket de mostrador se imprime desde el navegador (`TicketsVenta.razor`, FIN-045-03): uno por tramo, con recorrido, fecha y hora, asiento o «Va parado», importe, agencia, identificadores, el QR con el código opaco y la leyenda «No es un comprobante fiscal». No lleva nombre ni contacto. Los estilos de impresión de `app.css` dejan solo los tickets, con 72 mm de ancho para rollo de 80 mm o A4, sin partir un ticket entre páginas. El vendedor de la agencia y la administración lo reimprimen por número de venta, con el mismo QR.
 
 ## Componentes (C4 nivel 3)
 
