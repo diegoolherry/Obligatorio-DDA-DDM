@@ -13,6 +13,7 @@
 @inject CompraCliente Asientos
 @inject VentasEnCurso Ventas
 @inject TimeProvider Reloj
+@inject ILogger<VentaMostrador> Registro
 @implements IDisposable
 
 @if (_venta.Registrada is { } registrada)
@@ -36,14 +37,14 @@
 }
 else if (_venta.SinConfirmar is { } pendiente)
 {
-    <Tarjeta aria-busy="@_enviando.ToString().ToLowerInvariant()">
+    <Tarjeta aria-busy="@_venta.Enviando.ToString().ToLowerInvariant()">
         <h2 class="h3">Venta sin confirmar</h2>
         <p>@Resumen(pendiente.Viaje) · @Precio(pendiente.Solicitud.ImporteEsperado)</p>
-        @if (!_enviando)
+        @if (!_venta.Enviando)
         {
             <Alerta Tipo="TipoAviso.Error">@(pendiente.Aviso ?? SinSaber)</Alerta>
         }
-        <button type="button" class="btn btn-primary btn-lg" disabled="@_enviando" @onclick="ReintentarAsync">@(_enviando ? "Registrando la venta…" : "Reintentar la misma venta")</button>
+        <button type="button" class="btn btn-primary btn-lg" disabled="@_venta.Enviando" @onclick="ReintentarAsync">@(_venta.Enviando ? "Registrando la venta…" : "Reintentar la misma venta")</button>
     </Tarjeta>
 }
 else
@@ -246,7 +247,7 @@ else
     private readonly HashSet<int> _informados = [];
     private bool _aceptaParados, _sinLugar, _confirmaImporte;
     private decimal? _importeNuevo, _importeAnterior;
-    private bool _buscando, _cargandoAsientos, _enviando, _enfocarVendido, _enfocarOrigen, _descartada;
+    private bool _buscando, _cargandoAsientos, _enfocarVendido, _enfocarOrigen, _descartada;
     private ElementReference _tituloVendido;
     private Func<Task>? _avisar;
     private InputSelect<string>? _origen;
@@ -273,7 +274,7 @@ else
     {
         _venta = Ventas.De(Sesion.IdentificadorUsuario ?? "");
         _form.Fecha = MesesAbono.HoyUruguay(Reloj);
-        _venta.AlResolverAfuera = _avisar = () => InvokeAsync(async () =>
+        _venta.AlTerminarAfuera = _avisar = () => InvokeAsync(async () =>
         {
             await MostrarRechazoAsync();
             StateHasChanged();
@@ -284,7 +285,7 @@ else
 
     private async Task MostrarRechazoAsync()
     {
-        if (_enviando || _venta.SinConfirmar is not null || _venta.Rechazo is not var (pendiente, resultado)) return;
+        if (_venta.SinConfirmar is not null || _venta.Rechazo is not var (pendiente, resultado)) return;
         _venta.Rechazo = null;
         QuitarViaje();
         _form = FormularioDe(pendiente.Viaje);
@@ -298,7 +299,7 @@ else
     public void Dispose()
     {
         _descartada = true;
-        if (_venta.AlResolverAfuera == _avisar) _venta.AlResolverAfuera = null;
+        if (_venta.AlTerminarAfuera == _avisar) _venta.AlTerminarAfuera = null;
     }
 
     private static Formulario FormularioDe(ItinerarioDto viaje) => new()
@@ -406,7 +407,7 @@ else
 
     private async Task ConfirmarAsync()
     {
-        if (_enviando || _venta.SinConfirmar is not null || !PuedeConfirmar) return;
+        if (_venta.SinConfirmar is not null || !PuedeConfirmar) return;
         if (!Sesion.Estado.Autenticada)
         {
             await AlCambiar.InvokeAsync();
@@ -440,20 +441,32 @@ else
 
     private async Task ReintentarAsync()
     {
-        if (_enviando || _venta.SinConfirmar is null) return;
+        if (_venta.Enviando || _venta.SinConfirmar is null) return;
         await EnviarAsync();
     }
 
     private async Task EnviarAsync()
     {
         var pendiente = _venta.SinConfirmar!;
-        _enviando = true;
-        await AlCambiar.InvokeAsync();
-        _venta.Envios++;
-        var resultado = await Mostrador.VenderAsync(pendiente.Solicitud);
-        _venta.Envios--;
-        _enviando = false;
-        if (resultado.Venta is not null)
+        ResultadoVenta resultado;
+        _venta.Enviando = true;
+        try
+        {
+            await AlCambiar.InvokeAsync();
+            resultado = await Mostrador.VenderAsync(pendiente.Solicitud);
+        }
+        catch (Exception error)
+        {
+            // La venta pudo haberse registrado: se trata como una respuesta perdida.
+            Registro.LogError(error, "Error inesperado al enviar la venta.");
+            resultado = new(null, null);
+        }
+        finally { _venta.Enviando = false; }
+        if (_venta.SinConfirmar != pendiente)
+        {
+            // La respuesta es de una venta que ya no está pendiente: no cambia nada.
+        }
+        else if (resultado.Venta is not null)
         {
             _venta.SinConfirmar = null;
             _venta.Registrada = new(resultado.Venta, pendiente.Avisados);
@@ -461,10 +474,6 @@ else
             _viajes = null;
             QuitarViaje();
             _enfocarVendido = true;
-        }
-        else if (_venta.SinConfirmar != pendiente)
-        {
-            // Otro envío de la misma venta ya la resolvió: esta respuesta no cambia nada.
         }
         else if (resultado.SinRespuesta)
         {
@@ -481,19 +490,15 @@ else
         {
             pendiente.Aviso = "No se vendió: otra operación estaba usando los mismos datos. Reintentá la misma venta.";
         }
-        else if (!_descartada)
+        else
         {
             _venta.SinConfirmar = null;
-            await RechazarAsync(pendiente, resultado);
-        }
-        else if (_venta.Envios == 0)
-        {
-            // Nadie está mirando este formulario: se guarda sin consultar nada. Con un reintento en vuelo decide él.
-            _venta.SinConfirmar = null;
-            if (resultado.EstadoHttp != 401) _venta.Rechazo = (pendiente, resultado);
+            if (!_descartada) await RechazarAsync(pendiente, resultado);
+            // Nadie está mirando este formulario: se guarda sin consultar nada.
+            else if (resultado.EstadoHttp != 401) _venta.Rechazo = (pendiente, resultado);
         }
         await AlCambiar.InvokeAsync();
-        if (_descartada && _venta.AlResolverAfuera is { } avisar) await avisar();
+        if (_descartada && _venta.AlTerminarAfuera is { } avisar) await avisar();
     }
 
     // La API busca la clave antes de cotizar: sus 400, 404 y estos códigos confirman que no hay venta que esperar.

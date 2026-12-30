@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Web_App.Components.Layout;
 using Web_App.Components.Pages.Vendedor;
 using Web_App.Services.Abonos;
+using Web_App.Services.Operational;
 
 var total = 0;
 var fallas = 0;
@@ -21,7 +22,7 @@ foreach (var caso in new Func<Action<bool, string>, Task>[]
     Casos.Acceso, Casos.VentaSentada, Casos.DatosOpcionalesYNuevaVenta, Casos.AsientoElegido, Casos.Parado, Casos.PlanoLlenoSinAviso,
     Casos.DosTramos, Casos.ImporteCambiado, Casos.RespuestaPerdida, Casos.SesionVencida, Casos.DobleClic, Casos.ContenidoNuevoClaveNueva,
     Casos.Rechazos, Casos.Reimpresion, Casos.ConcurrenteTrasRespuestaPerdida, Casos.EstadosAjenosTrasRespuestaPerdida,
-    Casos.AvisoAlSalir, Casos.RechazoEnOtraPagina
+    Casos.AvisoAlSalir, Casos.RechazoEnOtraPagina, Casos.UnSoloEnvio
 })
 {
     try { await caso(Check); }
@@ -704,25 +705,96 @@ static class Casos
             check(c.P.Texto.Contains(Cambio) && c.P.Boton(Reintentar) is null, "back before the answer: the rejection shows when it arrives");
             check(c.P.Boton("Reimprimir una venta") is { Deshabilitado: false }, "and the page stops treating the sale as pending");
         }
+    }
 
-        // Vuelve y reintenta: mientras el reintento está en vuelo, el primer rechazo no abre el formulario.
-        espera = new();
-        var segunda = new TaskCompletionSource<(int, string)>();
-        envios = 0;
-        await using (var c = await CircuitoAsync((r, _) => r == Ventas ? ++envios == 1 ? espera.Task : segunda.Task : null))
+    const string Registrando = "Registrando la venta…";
+
+    // Confirma, se va y vuelve antes de la respuesta: el formulario reabierto no puede mandar otro envío.
+    static async Task<Task> VolverEnVueloAsync(Circuito c, Action<bool, string> check, string nombre)
+    {
+        await ElegirAsync(c.P);
+        var envio = c.P.Clic(Confirmar(c.P));
+        await c.Ir(false);
+        await c.Ir(true);
+        check(c.P.Boton(Registrando)?.Deshabilitado == true && c.P.Boton(Reintentar) is null && !c.P.Texto.Contains("No se vendió")
+            && !c.P.Texto.Contains(NoSabemos), nombre + ": back before the answer the sale is still being sent");
+        _ = c.P.Clic(c.P.Boton(Registrando) ?? c.P.Boton(Reintentar)); // sin esperar: un segundo envío no contestaría todavía
+        check(c.Api.Cantidad(Ventas) == 1, nombre + ": and no second request is sent");
+        return envio;
+    }
+
+    public static async Task UnSoloEnvio(Action<bool, string> check)
+    {
+        foreach (var (nombre, respuesta, esperado) in new (string, (int, string)?, string)[]
         {
+            ("success", (201, Sentada), "Venta CO-12 registrada."),
+            ("rejection", (409, Codigo("asientoNoDisponible")), "Ese lugar ya no está disponible. No se vendió nada."),
+            ("account rejection", (403, Codigo("vendedorSinAgencia", "Sin agencia.")), "No se vendió nada."),
+            ("lost response", null, NoSabemos),
+            ("busy", (409, Codigo("ventaConcurrente")), "No se vendió: otra operación estaba usando los mismos datos."),
+            ("expired session", (401, ""), "Necesitás ingresar"),
+        })
+        {
+            var espera = new TaskCompletionSource<(int, string)>();
+            var envios = 0;
+            await using var c = await CircuitoAsync((r, _) => r == Ventas ? ++envios == 1 ? espera.Task : R(200, Sentada) : null);
+            var envio = await VolverEnVueloAsync(c, check, nombre);
+            if (respuesta is { } r) espera.SetResult(r);
+            else espera.SetException(new TaskCanceledException());
+            await envio;
+            check(c.P.Texto.Contains(esperado) && c.P.Boton(Registrando) is null, nombre + ": the reopened form shows the outcome");
+            if (nombre is "lost response" or "busy")
+            {
+                check(c.P.Boton(Reintentar) is { Deshabilitado: false }, nombre + ": and enables the retry");
+                await c.P.Clic(c.P.Boton(Reintentar));
+                var cuerpos = c.Api.Pedidos.Where(x => x.Clave == Ventas).Select(x => x.Cuerpo).ToList();
+                check(cuerpos.Count == 2 && cuerpos[0] == cuerpos[1] && Tickets(c.P).Count == 1, nombre + ": which sends the same sale");
+            }
+        }
+
+        // El éxito del primer envío no puede pisar la venta siguiente.
+        {
+            var espera = new TaskCompletionSource<(int, string)>();
+            var envios = 0;
+            await using var c = await CircuitoAsync((r, _) => r == Ventas ? ++envios == 1 ? espera.Task : R(500, "") : null);
+            var envio = await VolverEnVueloAsync(c, check, "next sale");
+            espera.SetResult((201, Sentada));
+            await envio;
+            await c.P.Clic(c.P.Boton("Nueva venta"));
+            await ElegirAsync(c.P);
+            await c.P.Clic(c.P.Buscar("button", "aria-label", "Asiento 3, disponible"));
+            await c.P.Clic(Confirmar(c.P));
+            var cuerpos = Cuerpos(c.Api);
+            check(cuerpos.Count == 2 && Clave(cuerpos[0]) != Clave(cuerpos[1]) && c.P.Texto.Contains(NoSabemos) && Tickets(c.P).Count == 0
+                && Pregunta(c.Api), "next sale: its lost response keeps it pending");
+        }
+
+        // Resguardo: una respuesta de una venta que ya no es la pendiente no cambia nada.
+        foreach (var respuesta in new[] { (201, Sentada), (409, Codigo("asientoNoDisponible")) })
+        {
+            var espera = new TaskCompletionSource<(int, string)>();
+            await using var c = await CircuitoAsync((r, _) => r == Ventas ? espera.Task : null);
             await ElegirAsync(c.P);
             var envio = c.P.Clic(Confirmar(c.P));
-            await c.Ir(false);
-            await c.Ir(true);
-            var reintento = c.P.Clic(c.P.Boton(Reintentar));
-            espera.SetResult(importe);
+            var venta = c.Api.Servicios.GetRequiredService<VentasEnCurso>().De(new string('A', 43));
+            var otra = venta.SinConfirmar! with { };
+            otra = otra with { Solicitud = new() { ClaveVenta = Guid.NewGuid(), Tramos = otra.Solicitud.Tramos, ImporteEsperado = 300 } };
+            venta.SinConfirmar = otra;
+            espera.SetResult(respuesta);
             await envio;
-            check(c.P.Buscar("select", "id", "venta-origen") is null && !c.P.Texto.Contains("No se vendió") && Pregunta(c.Api),
-                "the sale stays pending while a retry is in flight");
-            segunda.SetResult(importe);
-            await reintento;
-            check(c.P.Texto.Contains(Cambio) && !Pregunta(c.Api), "and the retry's answer shows the rejection");
+            check(ReferenceEquals(venta.SinConfirmar, otra) && venta.Registrada is null && venta.Rechazo is null,
+                $"a {respuesta.Item1} for a sale that is no longer pending changes nothing");
+        }
+
+        // Un error inesperado también libera el envío, y no dice qué pasó con la venta.
+        {
+            var espera = new TaskCompletionSource<(int, string)>();
+            await using var c = await CircuitoAsync((r, _) => r == Ventas ? espera.Task : null);
+            var envio = await VolverEnVueloAsync(c, check, "unexpected error");
+            espera.SetException(new InvalidOperationException("inesperado"));
+            await envio;
+            check(c.P.Boton(Reintentar) is { Deshabilitado: false } && c.P.Texto.Contains(NoSabemos) && Pregunta(c.Api),
+                "unexpected error: the retry is enabled and the sale stays unknown");
         }
     }
 

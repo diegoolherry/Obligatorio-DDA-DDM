@@ -17,9 +17,10 @@ public sealed class VentaEnCurso
     public VentaRegistrada? Registrada { get; set; }
     // Rechazo que llegó con el formulario ya cerrado: se muestra una vez al volver.
     public (VentaPorConfirmar Venta, ResultadoVenta Resultado)? Rechazo { get; set; }
-    public int Envios { get; set; } // envíos de la venta todavía sin contestar
-    // El formulario abierto, para que se entere de lo que contestó un envío hecho desde uno ya cerrado.
-    public Func<Task>? AlResolverAfuera { get; set; }
+    // De la cuenta y no del formulario: nunca hay más de un envío de la venta en vuelo.
+    public bool Enviando { get; set; }
+    // El formulario abierto, para que se entere de cómo terminó un envío hecho desde uno ya cerrado.
+    public Func<Task>? AlTerminarAfuera { get; set; }
 }
 
 public sealed record VentaPorConfirmar(SolicitudVentaMostradorDto Solicitud, ItinerarioDto Viaje)
