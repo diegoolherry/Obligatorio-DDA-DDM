@@ -88,10 +88,10 @@ test('JSON inválido y claves desconocidas conservan rechazo seguro', () => {
     }
   }
 });
-test('--unit conserva 17 PASS e ignora la configuración sintética inválida', () => {
+test('--unit conserva 19 PASS e ignora la configuración sintética inválida', () => {
   const r = escenario('JSON SECRETO deliberadamente inválido')(['--unit']);
   assert.equal(r.status, 0);
   assert.equal(r.stderr, '');
-  assert.equal((r.stdout.match(/^PASS:/gm) ?? []).length, 17);
+  assert.equal((r.stdout.match(/^PASS:/gm) ?? []).length, 19);
   assert.match(r.stdout, /Unit no abre MySQL ni demuestra persistencia\/atomicidad\./);
 });
